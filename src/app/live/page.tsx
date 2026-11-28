@@ -32,12 +32,18 @@ export default function LivePage() {
       setRows((data as Hit[]) ?? []);
     };
     void load();
-    const ch = supabase
-      .channel("live-hits")
-      .on("postgres_changes", { event: "INSERT", schema: "public", table: "tcg_pull_items" }, () => void load())
-      .subscribe();
+    const timer = setInterval(() => void load(), 20000);
+    let ch: ReturnType<typeof supabase.channel> | null = null;
+    void supabase.auth.getSession().then(({ data }) => {
+      if (!data.session) return;
+      ch = supabase
+        .channel("live-pulls")
+        .on("postgres_changes", { event: "INSERT", schema: "public", table: "tcg_pull_items" }, () => void load())
+        .subscribe();
+    });
     return () => {
-      void supabase.removeChannel(ch);
+      clearInterval(timer);
+      if (ch) void supabase.removeChannel(ch);
     };
   }, []);
 

@@ -1,7 +1,7 @@
 "use client";
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { FlaskConical, Save, Sparkles } from "lucide-react";
+import { FlaskConical, Save, Sparkles, Wand2 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { useToast } from "@/components/providers";
 import { useI18n } from "@/lib/i18n";
@@ -89,6 +89,19 @@ function RatesInner() {
     }
     push(t("common.save") + " ✓", "success");
     setOriginal({ ...weights });
+  };
+
+  const autoBalance = async () => {
+    setBusy(true);
+    const { data, error } = await supabase.rpc("tcg_admin_rebalance_pack", { p_pack: packId, p_target: 0.75 });
+    setBusy(false);
+    if (error) {
+      push(error.message, "error");
+      return;
+    }
+    push(lang === "th" ? `ปรับอัตโนมัติแล้ว · RTP ${data?.rtp_pct}%` : `Rebalanced · RTP ${data?.rtp_pct}%`, "success");
+    await loadRates();
+    void simulate();
   };
 
   const simulate = async () => {
@@ -181,6 +194,9 @@ function RatesInner() {
             </Button>
             <Button variant="ghost" onClick={simulate} loading={simBusy}>
               <FlaskConical className="h-4 w-4" /> {t("admin.sim")}
+            </Button>
+            <Button variant="gold" onClick={autoBalance} loading={busy} disabled={!packId}>
+              <Wand2 className="h-4 w-4" /> {lang === "th" ? "ปรับสมดุลอัตโนมัติ (RTP 75%)" : "Auto-balance to 75% RTP"}
             </Button>
           </div>
           <p className="mt-3 text-[11px] text-white/30">

@@ -26,12 +26,8 @@ export default function HomePage() {
         .order("release_date", { ascending: false, nullsFirst: false })
         .limit(60);
       setPacks((data as PackRow[]) ?? []);
-      const [{ count: packCount }, { count: cardCount }, { count: setCount }] = await Promise.all([
-        supabase.from("tcg_packs").select("*", { count: "exact", head: true }).eq("status", "active"),
-        supabase.from("tcg_cards").select("*", { count: "exact", head: true }),
-        supabase.from("tcg_sets").select("*", { count: "exact", head: true }),
-      ]);
-      setStats({ packs: packCount ?? 0, cards: cardCount ?? 0, sets: setCount ?? 0 });
+      const { data: s } = await supabase.rpc("tcg_public_stats");
+      if (s) setStats({ packs: Number(s.packs ?? 0), cards: Number(s.cards ?? 0), sets: Number(s.sets ?? 0) });
     };
     void load();
   }, []);
