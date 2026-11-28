@@ -71,7 +71,7 @@ export default async function StatusPage() {
     : [];
 
   const checks = [
-    { name: "ฐานข้อมูล (Supabase REST)", ok: dbOk, detail: dbOk ? `ปกติ · ${ms} ms` : `ผิดปกติ · ${error ?? "unknown"}` },
+    { name: "ฐานข้อมูล (Supabase REST)", ok: dbOk, detail: dbOk ? `ตอบสนองใน ${ms} ms` : `เชื่อมต่อไม่ได้ · ${error ?? "unknown"}` },
     { name: "สไตล์ชีต (Tailwind CSS)", ok: css.ok, detail: css.detail },
   ];
 

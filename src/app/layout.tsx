@@ -3,10 +3,32 @@ import "./globals.css";
 import { Providers } from "@/components/providers";
 import { AppShell } from "@/components/app-shell";
 
+const SITE_URL = "https://tcg-bet.vercel.app";
+
 export const metadata: Metadata = {
-  title: "TCGBet — Premium Pokémon Pack Opening",
+  metadataBase: new URL(SITE_URL),
+  title: {
+    default: "TCGBet — แพลตฟอร์มเปิดซองการ์ดออนไลน์",
+    template: "%s",
+  },
   description:
-    "เปิดซองการ์ด Pokémon ทุกยุคตั้งแต่ Base Set 1999 ถึงชุดล่าสุด พร้อมแอนิเมชัน 3D ระบบคลังการ์ด ขายคืนเป็นพอยต์ และจัดส่งการ์ดจริง",
+    "เปิดซองการ์ดสะสมออนไลน์ทุกยุค ตั้งแต่ Base Set 1999 ถึงชุดล่าสุด พร้อมแอนิเมชัน 3D ระบบคลังการ์ด ขายคืนเป็นพอยต์ และจัดส่งการ์ดจริงถึงบ้าน",
+  applicationName: "TCGBet",
+  alternates: { canonical: "/" },
+  openGraph: {
+    type: "website",
+    siteName: "TCGBet",
+    locale: "th_TH",
+    url: SITE_URL,
+    title: "TCGBet — แพลตฟอร์มเปิดซองการ์ดออนไลน์",
+    description: "เปิดซองการ์ดสะสมออนไลน์ เก็บเข้าคลัง ขายคืนเป็นพอยต์ หรือขอรับการ์ดจริง",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "TCGBet — แพลตฟอร์มเปิดซองการ์ดออนไลน์",
+    description: "เปิดซองการ์ดสะสมออนไลน์ เก็บเข้าคลัง ขายคืนเป็นพอยต์ หรือขอรับการ์ดจริง",
+  },
+  robots: { index: true, follow: true },
 };
 
 export const viewport: Viewport = {
