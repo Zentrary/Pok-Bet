@@ -215,7 +215,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </div>
         </div>
         <div className="border-t border-white/6 py-4 text-center text-xs text-white/30">
-          © 2026 TCGBet · {lang === "th" ? "ผลิตภัณฑ์ทดลองเพื่อสาธิตระบบ" : "Demo deployment"} · 18+
+          © 2026 TCGBet · {lang === "th" ? "สงวนลิขสิทธิ์ · เล่นอย่างมีสติ · 18+" : "All rights reserved · Play responsibly · 18+"}
         </div>
       </footer>
     </div>

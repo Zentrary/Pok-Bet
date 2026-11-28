@@ -26,15 +26,14 @@ cp .env.example .env.local   # ใส่ NEXT_PUBLIC_SUPABASE_URL / NEXT_PUBLIC_
 npm run dev
 ```
 
-## บัญชีทดลอง
+## บัญชีผู้ดูแลระบบ
 | บทบาท | อีเมล | รหัสผ่าน |
 |---|---|---|
-| ลูกค้า | player@tcg.bet | Player1234! |
-| แอดมิน | admin@tcg.bet | Admin1234! |
+| แอดมิน | admin@tcg.bet | (ดูในคู่มือที่ส่งให้เจ้าของร้าน) |
 
 ## เอกสาร
 - [คู่มือแอดมิน](docs/ADMIN-GUIDE.md)
 - [รายงานตรวจรับ Phase 4](docs/PHASE-4-QA-REPORT.md)
 - [สถาปัตยกรรม Phase 1](docs/PHASE-1-ARCHITECTURE-BLUEPRINT.md)
 
-> Demo deployment — ยังไม่เชื่อม payment gateway จริง (ใช้ PromptPay QR + สลิป + อนุมัติโดยแอดมิน)
+> การเติมเงินใช้ PromptPay QR + อัปโหลดสลิป และแอดมินอนุมัติ (โครงสร้างพร้อมต่อ payment gateway ภายหลัง)

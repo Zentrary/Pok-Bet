@@ -59,13 +59,9 @@ export default function LoginPage() {
           </Link>
         </div>
       </Card>
-      <div className="mt-4 rounded-xl border border-white/8 bg-white/[0.03] p-3 text-center text-[11px] leading-relaxed text-white/40">
-        {lang === "th" ? "บัญชีทดสอบ" : "Demo accounts"}
-        <br />
-        player@tcg.bet / Player1234!
-        <br />
-        admin@tcg.bet / Admin1234!
-      </div>
+      <p className="mt-4 text-center text-[11px] leading-relaxed text-white/35">
+        {lang === "th" ? "หากเข้าสู่ระบบไม่ได้ ติดต่อทีมงานได้ที่ support@tcg.bet" : "Trouble signing in? Contact support@tcg.bet"}
+      </p>
     </div>
   );
 }
