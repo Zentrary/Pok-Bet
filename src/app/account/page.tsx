@@ -69,10 +69,12 @@ export default function WalletPage() {
     setRedeeming(false);
     if (error) {
       const map: Record<string, string> = {
-        COUPON_NOT_FOUND: lang === "th" ? "ไม่พบโค้ดนี้" : "Coupon not found",
+        COUPON_INVALID: lang === "th" ? "โค้ดไม่ถูกต้องหรือปิดใช้งาน" : "Invalid or inactive code",
         COUPON_EXPIRED: lang === "th" ? "โค้ดหมดอายุแล้ว" : "Coupon expired",
-        COUPON_LIMIT_REACHED: lang === "th" ? "โค้ดถูกใช้ครบแล้ว" : "Coupon fully redeemed",
-        ALREADY_REDEEMED: lang === "th" ? "คุณใช้โค้ดนี้แล้ว" : "You already used this code",
+        COUPON_NOT_STARTED: lang === "th" ? "โค้ดยังไม่เริ่มใช้" : "Coupon not started",
+        COUPON_EXHAUSTED: lang === "th" ? "โค้ดถูกใช้ครบแล้ว" : "Coupon fully redeemed",
+        COUPON_ALREADY_USED: lang === "th" ? "คุณใช้โค้ดนี้แล้ว" : "You already used this code",
+        COUPON_NOT_POINTS: lang === "th" ? "โค้ดนี้ไม่ใช่ประเภทพอยต์" : "Not a points coupon",
       };
       const key = Object.keys(map).find((k) => error.message.includes(k));
       push(key ? map[key] : error.message, "error");
