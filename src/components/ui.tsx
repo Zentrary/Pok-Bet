@@ -1,0 +1,127 @@
+"use client";
+import { cn } from "@/lib/utils";
+import { Loader2 } from "lucide-react";
+import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, SelectHTMLAttributes } from "react";
+
+export function Button({
+  className,
+  variant = "primary",
+  size = "md",
+  loading,
+  children,
+  ...props
+}: ButtonHTMLAttributes<HTMLButtonElement> & {
+  variant?: "primary" | "ghost" | "gold" | "danger" | "outline";
+  size?: "sm" | "md" | "lg";
+  loading?: boolean;
+}) {
+  const variants = {
+    primary:
+      "bg-gradient-to-r from-violet to-[#9d7bff] text-white shadow-[0_10px_30px_-12px_#7c5cffcc] hover:brightness-110",
+    gold: "bg-gradient-to-r from-[#f5c24b] to-[#ffdf8a] text-[#1a1405] hover:brightness-105",
+    ghost: "bg-white/5 text-white hover:bg-white/10 border border-white/10",
+    outline: "border border-white/20 text-white hover:bg-white/10",
+    danger: "bg-red-500/90 text-white hover:bg-red-500",
+  };
+  const sizes = { sm: "h-9 px-3 text-xs", md: "h-11 px-5 text-sm", lg: "h-13 px-7 text-base" };
+  return (
+    <button
+      className={cn(
+        "inline-flex items-center justify-center gap-2 rounded-xl font-semibold transition disabled:cursor-not-allowed disabled:opacity-50",
+        variants[variant],
+        sizes[size],
+        className,
+      )}
+      disabled={loading || props.disabled}
+      {...props}
+    >
+      {loading && <Loader2 className="h-4 w-4 animate-spin" />}
+      {children}
+    </button>
+  );
+}
+
+export function Input({ className, ...props }: InputHTMLAttributes<HTMLInputElement>) {
+  return (
+    <input
+      className={cn(
+        "h-11 w-full rounded-xl border border-white/12 bg-black/30 px-3.5 text-sm text-white placeholder:text-white/35 outline-none transition focus:border-violet/70 focus:ring-2 focus:ring-violet/25",
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+
+export function Select({ className, children, ...props }: SelectHTMLAttributes<HTMLSelectElement>) {
+  return (
+    <select
+      className={cn(
+        "h-11 w-full appearance-none rounded-xl border border-white/12 bg-black/30 px-3.5 text-sm text-white outline-none transition focus:border-violet/70",
+        className,
+      )}
+      {...props}
+    >
+      {children}
+    </select>
+  );
+}
+
+export function Card({ className, children }: { className?: string; children: ReactNode }) {
+  return <div className={cn("glass rounded-2xl", className)}>{children}</div>;
+}
+
+export function Badge({ children, className }: { children: ReactNode; className?: string }) {
+  return (
+    <span className={cn("inline-flex items-center gap-1 rounded-full border border-white/12 bg-white/5 px-2.5 py-1 text-[11px] font-medium text-white/80", className)}>
+      {children}
+    </span>
+  );
+}
+
+export function Skeleton({ className }: { className?: string }) {
+  return <div className={cn("shimmer rounded-xl", className)} />;
+}
+
+export function Modal({
+  open,
+  onClose,
+  children,
+  wide,
+}: {
+  open: boolean;
+  onClose: () => void;
+  children: ReactNode;
+  wide?: boolean;
+}) {
+  if (!open) return null;
+  return (
+    <div className="fixed inset-0 z-[90] flex items-end justify-center bg-black/80 p-0 backdrop-blur-sm sm:items-center sm:p-6">
+      <div
+        className={cn(
+          "glass relative max-h-[92dvh] w-full overflow-y-auto rounded-t-3xl sm:rounded-3xl",
+          wide ? "sm:max-w-5xl" : "sm:max-w-lg",
+        )}
+      >
+        <button
+          onClick={onClose}
+          className="absolute right-3 top-3 z-10 flex h-9 w-9 items-center justify-center rounded-full bg-black/50 text-white/70 hover:text-white"
+          aria-label="close"
+        >
+          ✕
+        </button>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+export function Stat({ label, value, hint, accent }: { label: string; value: string; hint?: string; accent?: string }) {
+  return (
+    <Card className="p-4">
+      <div className="text-[11px] uppercase tracking-wide text-white/45">{label}</div>
+      <div className={cn("mt-1 font-display text-2xl font-bold", accent)}>{value}</div>
+      {hint && <div className="mt-0.5 text-xs text-white/40">{hint}</div>}
+    </Card>
+  );
+}

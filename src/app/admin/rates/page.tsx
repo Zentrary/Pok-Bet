@@ -1,0 +1,263 @@
+"use client";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { FlaskConical, Save, Sparkles, Wand2 } from "lucide-react";
+import { supabase } from "@/lib/supabase";
+import { useToast } from "@/components/providers";
+import { useI18n } from "@/lib/i18n";
+import { Badge, Button, Card, Select, Skeleton, Stat } from "@/components/ui";
+import { fmt } from "@/lib/utils";
+
+type Pack = { id: string; name: string; name_en: string | null; price_points: number; cards_per_pack: number };
+type Tier = { code: string; name_th: string; name_en: string; color: string; sort_order: number };
+type Row = { tier: string; weight: number };
+
+type Sim = {
+  expected_value: number;
+  rtp_pct: number;
+  margin_pct: number;
+  tier_counts: Record<string, number>;
+  ultra_plus_pct: number;
+  secret_hits: number;
+  runs: number;
+};
+
+function RatesInner() {
+  const params = useSearchParams();
+  const { t, lang } = useI18n();
+  const { push } = useToast();
+  const [packs, setPacks] = useState<Pack[]>([]);
+  const [packId, setPackId] = useState(params.get("pack") ?? "");
+  const [tiers, setTiers] = useState<Tier[]>([]);
+  const [weights, setWeights] = useState<Record<string, number>>({});
+  const [original, setOriginal] = useState<Record<string, number>>({});
+  const [sim, setSim] = useState<Sim | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [simBusy, setSimBusy] = useState(false);
+
+  useEffect(() => {
+    void supabase
+      .from("tcg_v_packs")
+      .select("id,name,name_en,price_points,cards_per_pack")
+      .order("name")
+      .limit(400)
+      .then(({ data }) => {
+        const list = (data as Pack[]) ?? [];
+        setPacks(list);
+        if (!packId && list[0]) setPackId(list[0].id);
+      });
+  }, [packId]);
+
+  const loadRates = useCallback(async () => {
+    if (!packId) return;
+    const [{ data: meta }, { data: rows }] = await Promise.all([
+      supabase.from("tcg_rarity_tiers").select("code,name_th,name_en,color,sort_order").order("sort_order"),
+      supabase.from("tcg_pack_tiers").select("tier,weight").eq("pack_id", packId),
+    ]);
+    setTiers((meta as Tier[]) ?? []);
+    const w: Record<string, number> = {};
+    (rows ?? []).forEach((r) => (w[r.tier] = Number(r.weight)));
+    (meta as Tier[] ?? []).forEach((m) => {
+      if (w[m.code] === undefined) w[m.code] = 0;
+    });
+    setWeights(w);
+    setOriginal(w);
+    setSim(null);
+  }, [packId]);
+
+  useEffect(() => {
+    void loadRates();
+  }, [loadRates]);
+
+  const total = useMemo(() => Object.values(weights).reduce((s, x) => s + (Number(x) || 0), 0), [weights]);
+  const pack = packs.find((p) => p.id === packId);
+
+  const save = async () => {
+    if (Math.abs(total - 100) > 0.01) {
+      push(t("admin.sum.warning") + ` (${total})`, "error");
+      return;
+    }
+    const payload = Object.entries(weights)
+      .filter(([, w]) => w > 0)
+      .map(([tier, w]) => ({ tier, weight: w, min: 0 }));
+    setBusy(true);
+    const { error } = await supabase.rpc("tcg_admin_set_pack_rates", { p_pack: packId, p_tiers: payload });
+    setBusy(false);
+    if (error) {
+      push(error.message.replace(/_/g, " "), "error");
+      return;
+    }
+    push(t("common.save") + " ✓", "success");
+    setOriginal({ ...weights });
+  };
+
+  const autoBalance = async () => {
+    setBusy(true);
+    const { data, error } = await supabase.rpc("tcg_admin_rebalance_pack", { p_pack: packId, p_target: 0.75 });
+    setBusy(false);
+    if (error) {
+      push(error.message, "error");
+      return;
+    }
+    push(lang === "th" ? `ปรับอัตโนมัติแล้ว · RTP ${data?.rtp_pct}%` : `Rebalanced · RTP ${data?.rtp_pct}%`, "success");
+    await loadRates();
+    void simulate();
+  };
+
+  const simulate = async () => {
+    setSimBusy(true);
+    const { data, error } = await supabase.rpc("tcg_admin_simulate_pack", { p_pack: packId, p_runs: 1000 });
+    setSimBusy(false);
+    if (error) {
+      push(error.message, "error");
+      return;
+    }
+    setSim(data as Sim);
+  };
+
+  const dirty = JSON.stringify(weights) !== JSON.stringify(original);
+
+  return (
+    <div>
+      <div className="flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <h1 className="font-display text-2xl font-extrabold">{t("admin.rates")}</h1>
+          <p className="mt-1 text-xs text-white/45">
+            {lang === "th" ? "ปรับสัดส่วนดรอป แล้วดู EV / RTP ก่อนบันทึก" : "Tune tier weights, preview EV/RTP, then save."}
+          </p>
+        </div>
+        <Select className="h-10 w-full sm:w-72" value={packId} onChange={(e) => setPackId(e.target.value)}>
+          {packs.map((p) => (
+            <option key={p.id} value={p.id}>
+              {lang === "th" ? p.name : p.name_en || p.name} · {p.price_points} pts
+            </option>
+          ))}
+        </Select>
+      </div>
+
+      <div className="mt-4 grid gap-4 lg:grid-cols-[1.15fr_0.85fr]">
+        <Card className="p-5">
+          <div className="flex items-center justify-between">
+            <div className="font-display text-sm font-semibold">{lang === "th" ? "สัดส่วนน้ำหนัก (%)" : "Tier weights (%)"}</div>
+            <Badge className={Math.abs(total - 100) < 0.01 ? "border-emerald-400/30 bg-emerald-500/10 text-emerald-300" : "border-red-400/30 bg-red-500/10 text-red-300"}>
+              {lang === "th" ? "รวม" : "Sum"} {total.toFixed(2)}%
+            </Badge>
+          </div>
+          <div className="mt-4 space-y-3">
+            {tiers.map((tr) => {
+              const val = weights[tr.code] ?? 0;
+              const orig = original[tr.code] ?? 0;
+              return (
+                <div key={tr.code}>
+                  <div className="mb-1 flex items-center justify-between text-xs">
+                    <span className="flex items-center gap-1.5 text-white/70">
+                      <span className="h-2 w-2 rounded-full" style={{ background: tr.color }} />
+                      {lang === "th" ? tr.name_th : tr.name_en}
+                    </span>
+                    <div className="flex items-center gap-2">
+                      {orig !== val && (
+                        <span className={val > orig ? "text-emerald-400" : "text-red-300"}>
+                          {val > orig ? "▲" : "▼"} {Math.abs(val - orig).toFixed(1)}
+                        </span>
+                      )}
+                      <input
+                        type="number"
+                        step="0.01"
+                        min={0}
+                        max={100}
+                        value={val}
+                        onChange={(e) => setWeights((w) => ({ ...w, [tr.code]: Math.max(0, Number(e.target.value)) }))}
+                        className="w-20 rounded-lg border border-white/10 bg-black/40 px-2 py-1 text-right font-mono text-xs"
+                      />
+                    </div>
+                  </div>
+                  <input
+                    type="range"
+                    min={0}
+                    max={50}
+                    step={0.5}
+                    value={Math.min(50, val)}
+                    onChange={(e) => setWeights((w) => ({ ...w, [tr.code]: Number(e.target.value) }))}
+                    className="h-1.5 w-full accent-violet"
+                    style={{ accentColor: tr.color }}
+                  />
+                </div>
+              );
+            })}
+          </div>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <Button onClick={save} loading={busy} disabled={!dirty || Math.abs(total - 100) > 0.01}>
+              <Save className="h-4 w-4" /> {t("admin.save.rates")}
+            </Button>
+            <Button variant="ghost" onClick={() => setWeights({ ...original })} disabled={!dirty}>
+              {lang === "th" ? "ย้อนกลับ" : "Revert"}
+            </Button>
+            <Button variant="ghost" onClick={simulate} loading={simBusy}>
+              <FlaskConical className="h-4 w-4" /> {t("admin.sim")}
+            </Button>
+            <Button variant="gold" onClick={autoBalance} loading={busy} disabled={!packId}>
+              <Wand2 className="h-4 w-4" /> {lang === "th" ? "ปรับสมดุลอัตโนมัติ (RTP 75%)" : "Auto-balance to 75% RTP"}
+            </Button>
+          </div>
+          <p className="mt-3 text-[11px] text-white/30">
+            {lang === "th"
+              ? "ระบบต้องบันทึกได้เฉพาะเมื่อน้ำหนักรวม = 100% ทุกครั้งจะถูกบันทึกใน Audit Log"
+              : "Saving requires weights to total 100%. Every change is audit-logged."}
+          </p>
+        </Card>
+
+        <div className="space-y-3">
+          {sim ? (
+            <>
+              <div className="grid grid-cols-2 gap-3">
+                <Stat label={t("admin.ev")} value={fmt(Math.round(sim.expected_value))} hint={`${pack?.price_points ?? 0} pts / pack`} />
+                <Stat label={t("admin.rtp")} value={`${sim.rtp_pct}%`} accent={sim.rtp_pct > 85 ? "text-red-400" : sim.rtp_pct > 65 ? "text-amber-400" : "text-emerald-400"} />
+                <Stat label={t("admin.margin")} value={`${sim.margin_pct}%`} accent="text-gold" />
+                <Stat label="Ultra+" value={`${sim.ultra_plus_pct}%`} hint={`secret ${sim.secret_hits}/${sim.runs}`} />
+              </div>
+              <Card className="p-4">
+                <div className="mb-2 text-xs font-semibold text-white/70">{lang === "th" ? "การกระจายที่ได้ (1,000 ซอง)" : "Distribution (1,000 packs)"}</div>
+                <div className="space-y-1.5">
+                  {Object.entries(sim.tier_counts).map(([tier, count]) => {
+                    const meta = tiers.find((x) => x.code === tier);
+                    const maxCount = Math.max(...Object.values(sim.tier_counts));
+                    return (
+                      <div key={tier} className="flex items-center gap-2 text-[11px]">
+                        <span className="w-20 text-white/55">{meta ? (lang === "th" ? meta.name_th : meta.name_en) : tier}</span>
+                        <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/8">
+                          <div className="h-full rounded-full" style={{ width: `${(count / maxCount) * 100}%`, background: meta?.color ?? "#888" }} />
+                        </div>
+                        <span className="w-10 text-right font-mono text-white/40">{count}</span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </Card>
+            </>
+          ) : (
+            <Card className="p-6 text-center">
+              <Sparkles className="mx-auto h-8 w-8 text-white/20" />
+              <p className="mt-2 text-sm text-white/40">
+                {lang === "th" ? "กดจำลองเพื่อดู EV, RTP และการกระจายการ์ดก่อนบันทึกจริง" : "Run a simulation to preview EV, RTP and distribution."}
+              </p>
+            </Card>
+          )}
+          <Card className="p-4 text-[11px] leading-relaxed text-white/40">
+            <div className="mb-1 font-semibold text-white/60">{lang === "th" ? "อ่านค่านี้ยังไง" : "How to read this"}</div>
+            {lang === "th"
+              ? "RTP = มูลค่าขายคืนที่จ่ายให้ผู้เล่นหารด้วยราคาซอง ถ้า RTP 70% ร้านเหลือ margin 30% ของทุกพอยต์ที่ถูกใช้ แนะนำช่วง 60–80%"
+              : "RTP = buyback value paid ÷ pack price. 70% RTP leaves ~30% margin. 60–80% is the healthy range."}
+          </Card>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default function AdminRates() {
+  return (
+    <Suspense fallback={<Skeleton className="h-96 w-full" />}>
+      <RatesInner />
+    </Suspense>
+  );
+}
