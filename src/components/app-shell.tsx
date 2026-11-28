@@ -22,7 +22,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const links = [
     { href: "/", label: t("nav.home") },
     { href: "/packs", label: t("nav.packs") },
-    { href: "/#live", label: t("nav.live") },
+    { href: "/live", label: t("nav.live") },
+    { href: "/leaderboard", label: t("nav.leaderboard") },
     { href: "/account/vault", label: t("nav.vault") },
     { href: "/account", label: t("nav.wallet") },
   ];
@@ -193,6 +194,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <li><Link href="/packs" className="hover:text-white">{t("nav.packs")}</Link></li>
               <li><Link href="/account/vault" className="hover:text-white">{t("nav.vault")}</Link></li>
               <li><Link href="/account/pokedex" className="hover:text-white">{t("pokedex.title")}</Link></li>
+              <li><Link href="/leaderboard" className="hover:text-white">{t("nav.leaderboard")}</Link></li>
             </ul>
           </div>
           <div className="text-sm">

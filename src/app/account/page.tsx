@@ -1,11 +1,11 @@
 "use client";
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowDownLeft, ArrowUpRight, Coins, Plus, ShieldCheck } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, Coins, Gift, Plus, ShieldCheck } from "lucide-react";
 import { supabase } from "@/lib/supabase";
-import { useAuth } from "@/components/providers";
+import { useAuth, useToast } from "@/components/providers";
 import { useI18n } from "@/lib/i18n";
-import { Button, Card, Skeleton, Badge } from "@/components/ui";
+import { Button, Card, Input, Skeleton, Badge } from "@/components/ui";
 import { fmt } from "@/lib/utils";
 
 type Ledger = {
@@ -30,9 +30,12 @@ const kindLabel: Record<string, [string, string]> = {
 
 export default function WalletPage() {
   const { t, lang } = useI18n();
-  const { profile, balance, loading } = useAuth();
+  const { profile, balance, loading, refresh } = useAuth();
+  const { push } = useToast();
   const [rows, setRows] = useState<Ledger[] | null>(null);
   const [notif, setNotif] = useState(0);
+  const [code, setCode] = useState("");
+  const [redeeming, setRedeeming] = useState(false);
 
   useEffect(() => {
     if (!profile) return;
@@ -58,6 +61,34 @@ export default function WalletPage() {
       void supabase.removeChannel(ch);
     };
   }, [profile]);
+
+  const redeem = async () => {
+    if (!code.trim() || !profile) return;
+    setRedeeming(true);
+    const { data, error } = await supabase.rpc("tcg_redeem_coupon", { p_code: code.trim() });
+    setRedeeming(false);
+    if (error) {
+      const map: Record<string, string> = {
+        COUPON_NOT_FOUND: lang === "th" ? "ไม่พบโค้ดนี้" : "Coupon not found",
+        COUPON_EXPIRED: lang === "th" ? "โค้ดหมดอายุแล้ว" : "Coupon expired",
+        COUPON_LIMIT_REACHED: lang === "th" ? "โค้ดถูกใช้ครบแล้ว" : "Coupon fully redeemed",
+        ALREADY_REDEEMED: lang === "th" ? "คุณใช้โค้ดนี้แล้ว" : "You already used this code",
+      };
+      const key = Object.keys(map).find((k) => error.message.includes(k));
+      push(key ? map[key] : error.message, "error");
+      return;
+    }
+    push(lang === "th" ? `ใช้โค้ดสำเร็จ +${data?.points ?? 0} พอยต์` : `Redeemed +${data?.points ?? 0} pts`, "success");
+    setCode("");
+    await refresh();
+    const { data: fresh } = await supabase
+      .from("tcg_ledger")
+      .select("id,delta_points,balance_after,kind,note,created_at")
+      .eq("user_id", profile.id)
+      .order("created_at", { ascending: false })
+      .limit(40);
+    setRows((fresh as Ledger[]) ?? []);
+  };
 
   if (!loading && !profile)
     return (
@@ -121,6 +152,26 @@ export default function WalletPage() {
           </Link>
         </div>
       </div>
+
+      <Card className="mt-4 flex flex-wrap items-end gap-3 p-4">
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-1.5 text-xs font-semibold text-white/70">
+            <Gift className="h-4 w-4 text-gold" /> {lang === "th" ? "มีโค้ดส่วนลด/โค้ดพอยต์?" : "Have a coupon code?"}
+          </div>
+          <p className="mt-0.5 text-[11px] text-white/35">
+            {lang === "th" ? "กรอกโค้ดเพื่อรับพอยต์เข้าถึงทันที" : "Redeem a code for instant points."}
+          </p>
+        </div>
+        <Input
+          className="h-10 w-full sm:w-52"
+          value={code}
+          onChange={(e) => setCode(e.target.value.toUpperCase())}
+          placeholder="TCGBET100"
+        />
+        <Button variant="gold" onClick={redeem} loading={redeeming} disabled={!code.trim()}>
+          {lang === "th" ? "ใช้โค้ด" : "Redeem"}
+        </Button>
+      </Card>
 
       <div className="mt-8">
         <h2 className="mb-3 font-display text-lg font-bold">{t("wallet.history")}</h2>

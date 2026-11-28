@@ -8,6 +8,7 @@ const dict = {
   "nav.packs": ["ซองการ์ด", "Packs"],
   "nav.live": ["เปิดล่าสุด", "Live Hits"],
   "nav.vault": ["คลังการ์ด", "My Vault"],
+  "nav.leaderboard": ["กระดานผู้นำ", "Leaderboard"],
   "nav.wallet": ["กระเป๋าพอยต์", "Wallet"],
   "nav.admin": ["หลังบ้าน", "Admin"],
   "nav.login": ["เข้าสู่ระบบ", "Sign in"],
