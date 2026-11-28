@@ -35,6 +35,8 @@ export default function TopupPage() {
   const [busy, setBusy] = useState(false);
   const [list, setList] = useState<Topup[] | null>(null);
   const [tick, setTick] = useState(0);
+  const [payName, setPayName] = useState("TCGBet");
+  const [payId, setPayId] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
 
   const loadList = useCallback(async () => {
@@ -50,6 +52,17 @@ export default function TopupPage() {
 
   useEffect(() => {
     void loadList();
+    void supabase
+      .from("tcg_settings")
+      .select("key,value")
+      .in("key", ["promptpay_name", "promptpay_id"])
+      .then(({ data }) => {
+        (data ?? []).forEach((row) => {
+          const v = String(row.value ?? "").replace(/^"|"$/g, "");
+          if (row.key === "promptpay_name" && v) setPayName(v);
+          if (row.key === "promptpay_id") setPayId(v);
+        });
+      });
   }, [loadList]);
 
   useEffect(() => {
@@ -267,7 +280,8 @@ export default function TopupPage() {
                     <Copy className="h-3 w-3" /> {active.ref_code}
                   </button>
                 </div>
-                <div className="mt-1">{lang === "th" ? "ชื่อบัญชี" : "Account name"}: {lang === "th" ? "TCGBet (บัญชีทดสอบ)" : "TCGBet (test)"}</div>
+                <div className="mt-1">{lang === "th" ? "ชื่อบัญชี" : "Account name"}: {payName}</div>
+                {payId && <div className="mt-1">{lang === "th" ? "พร้อมเพย์" : "PromptPay"}: {payId}</div>}
                 <div className="mt-1">{lang === "th" ? "หมายเหตุ" : "Reference"}: {profile.username}</div>
               </div>
 

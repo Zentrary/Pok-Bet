@@ -4,6 +4,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Coins, LayoutDashboard, LogOut, Menu, Shield, Sparkles, Volume2, VolumeX, Wallet, X } from "lucide-react";
 import { useAuth } from "@/components/providers";
+import { supabase } from "@/lib/supabase";
 import { useI18n, type Lang } from "@/lib/i18n";
 import { isSoundEnabled, setSoundEnabled } from "@/lib/sound";
 import { fmt } from "@/lib/utils";
@@ -15,9 +16,24 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const [sound, setSound] = useState(true);
+  const [maintenance, setMaintenance] = useState<{ active: boolean; message: string | null }>({ active: false, message: null });
 
   useEffect(() => setSound(isSoundEnabled()), []);
   useEffect(() => setOpen(false), [pathname]);
+  useEffect(() => {
+    void supabase
+      .from("tcg_settings")
+      .select("key,value")
+      .in("key", ["store_status", "maintenance_message"])
+      .then(({ data }) => {
+        const map = new Map((data ?? []).map((r) => [r.key, r.value]));
+        const status = String(map.get("store_status") ?? "open").replace(/"/g, "");
+        setMaintenance({
+          active: status !== "open",
+          message: map.get("maintenance_message") ? String(map.get("maintenance_message")).replace(/"/g, "") : null,
+        });
+      });
+  }, []);
 
   const links = [
     { href: "/", label: t("nav.home") },
@@ -30,6 +46,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="flex min-h-dvh flex-col">
+      {maintenance.active && (
+        <div className="bg-amber-500 px-4 py-2 text-center text-xs font-semibold text-black">
+          {maintenance.message || (lang === "th" ? "ขณะนี้ร้านปิดปรับปรุงชั่วคราว กรุณากลับมาใหม่ภายหลัง" : "We are temporarily under maintenance. Please check back soon.")}
+        </div>
+      )}
       <header className="sticky top-0 z-50 border-b border-white/8 bg-[#07080bd9] backdrop-blur-xl">
         <div className="mx-auto flex h-16 max-w-7xl items-center gap-3 px-4 sm:px-6">
           <Link href="/" className="flex shrink-0 items-center gap-2">
