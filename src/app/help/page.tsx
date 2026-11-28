@@ -1,0 +1,104 @@
+"use client";
+import { useState } from "react";
+import { ChevronDown, CreditCard, HelpCircle, Package, ShieldCheck } from "lucide-react";
+import { useI18n } from "@/lib/i18n";
+import { Card } from "@/components/ui";
+
+const faq = [
+  {
+    q: ["TCGBet คืออะไร", "What is TCGBet?"],
+    a: [
+      "เป็นแพลตฟอร์มเปิดซองการ์ด Pokémon TCG ออนไลน์ ทุกซองใช้การ์ดจริงจากแค็ตตาล็อกจริงตั้งแต่ชุดปี 1999 จนถึงชุดล่าสุด เมื่อเปิดได้การ์ดจะเข้ากระเป๋าของคุณทันที แล้วเลือกได้ว่าจะเก็บเป็นพอยต์ ขายคืน หรือขอรับการ์ดจริงทางไปรษณีย์",
+      "TCGBet is an online Pokémon TCG pack-opening platform. Every pack draws from the real card catalog (1999 → today). Cards land in your vault instantly — keep them, sell them back for points, or request physical shipping.",
+    ],
+  },
+  {
+    q: ["1 พอยต์เท่ากับกี่บาท", "How much is a point?"],
+    a: [
+      "1 บาท = 1 พอยต์ เติม 300 บาท ได้ 300 พอยต์ ใช้เปิดซองได้ทุกซองโดยไม่หมดอายุ",
+      "1 THB = 1 point. Top up 300 THB and get 300 points, usable on any pack with no expiry.",
+    ],
+  },
+  {
+    q: ["เติมเงินยังไง ใช้เวลานานไหม", "How do top-ups work?"],
+    a: [
+      "ไปที่ กระเป๋าพอยต์ → เติมพอยต์ เลือกจำนวน ระบบจะสร้าง QR PromptPay พร้อมยอดที่ต้องโอนเป๊ะ ๆ โอนเสร็จให้แนบสลิป แอดมินจะตรวจและอนุมัติพอยต์ให้ (ปกติภายในไม่กี่นาทีในเวลาทำการ) หากยอดในสลิปไม่ตรงหรือสลิปซ้ำ ระบบจะปฏิเสธพร้อมแจ้งเหตุผล",
+      "Open Wallet → Top up, pick an amount and scan the PromptPay QR, then upload the slip. An admin reviews and credits your points (usually minutes during business hours). Mismatched or duplicate slips are rejected with a reason.",
+    ],
+  },
+  {
+    q: ["ขายคืนการ์ดได้เท่าไหร่", "What is the buyback value?"],
+    a: [
+      "ราคาขายคืนกำหนดตามระดับความหายากของการ์ด และแสดงตรงบนการ์ดทุกใบก่อนกดขายคืน ไม่มีค่าธรรมเนียมแอบแฝง พอยต์เข้าทันทีแบบทันทีทันใด",
+      "Buyback is set by rarity tier and shown on every card before you sell. No hidden fees — points credit instantly.",
+    ],
+  },
+  {
+    q: ["ขอรับการ์ดจริงต้องทำยังไง", "How do I get physical cards?"],
+    a: [
+      "ไปที่ คลังการ์ด เลือกการ์ดที่ต้องการ → ขอรับการ์ดจริง กรอกที่อยู่ จ่ายค่าส่งเป็นพอยต์ ระบบจะออกเลขพัสดุให้ติดตามได้ในหน้าคำขอจัดส่ง",
+      "In My Vault, select cards → Request shipping, fill in your address and pay the shipping fee in points. Tracking appears under Shipping.",
+    ],
+  },
+  {
+    q: ["ผลการเปิดซองตรวจสอบย้อนหลังได้ไหม", "Are pulls auditable?"],
+    a: [
+      "ได้ ทุกครั้งที่เปิดซอง เซิร์ฟเวอร์จะสุ่มและบันทึก seed ไว้ พร้อมบันทึก audit log แบบแก้ไม่ได้ การ์ดที่ได้จึงตรวจสอบย้อนหลังได้เสมอ",
+      "Yes. Every open is rolled server-side with a stored seed and an immutable audit-log entry, so results are always verifiable.",
+    ],
+  },
+];
+
+export default function HelpPage() {
+  const { lang } = useI18n();
+  const [open, setOpen] = useState(0);
+
+  return (
+    <div className="mx-auto max-w-3xl px-4 py-12 sm:px-6">
+      <div className="text-center">
+        <HelpCircle className="mx-auto h-10 w-10 text-violet-300" />
+        <h1 className="mt-3 font-display text-3xl font-extrabold">{lang === "th" ? "ศูนย์ช่วยเหลือ" : "Help center"}</h1>
+        <p className="mt-1 text-sm text-white/45">
+          {lang === "th" ? "คำถามที่พบบ่อยและวิธีใช้งานระบบ" : "Frequently asked questions and how it all works."}
+        </p>
+      </div>
+
+      <div className="mt-6 grid gap-3 sm:grid-cols-3">
+        {[
+          { icon: CreditCard, t: ["เติมเงิน", "Top-up"], d: ["PromptPay + สลิป", "PromptPay + slip"] },
+          { icon: Package, t: ["เปิดซอง", "Open packs"], d: ["1 / 5 / 10 ซอง", "1 / 5 / 10 packs"] },
+          { icon: ShieldCheck, t: ["ความปลอดภัย", "Fairness"], d: ["เซิร์ฟเวอร์เป็นผู้สุ่ม", "Server-authoritative"] },
+        ].map((c, i) => (
+          <Card key={i} className="p-4 text-center">
+            <c.icon className="mx-auto h-5 w-5 text-gold" />
+            <div className="mt-2 text-sm font-semibold">{lang === "th" ? c.t[0] : c.t[1]}</div>
+            <div className="text-[11px] text-white/40">{lang === "th" ? c.d[0] : c.d[1]}</div>
+          </Card>
+        ))}
+      </div>
+
+      <div className="mt-8 space-y-2">
+        {faq.map((f, i) => (
+          <Card key={i} className="overflow-hidden">
+            <button onClick={() => setOpen(open === i ? -1 : i)} className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left">
+              <span className="text-sm font-medium">{lang === "th" ? f.q[0] : f.q[1]}</span>
+              <ChevronDown className={`h-4 w-4 shrink-0 text-white/40 transition ${open === i ? "rotate-180" : ""}`} />
+            </button>
+            {open === i && (
+              <div className="border-t border-white/8 px-4 py-3 text-xs leading-relaxed text-white/55">
+                {lang === "th" ? f.a[0] : f.a[1]}
+              </div>
+            )}
+          </Card>
+        ))}
+      </div>
+
+      <Card className="mt-6 p-5 text-center">
+        <div className="text-sm font-semibold">{lang === "th" ? "ยังมีคำถามอยู่?" : "Still stuck?"}</div>
+        <p className="mt-1 text-xs text-white/45">
+          {lang === "th" ? "ติดต่อทีมงานได้ที่ support@tcg.bet (ตอบในเวลาทำการ)" : "Email support@tcg.bet — we reply during business hours."}
+        </p>
+      </Card>
+    </div>
+  );
+}

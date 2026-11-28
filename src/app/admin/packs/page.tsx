@@ -1,0 +1,265 @@
+"use client";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { Gauge, Pause, Play, Power, Search, Star } from "lucide-react";
+import { supabase } from "@/lib/supabase";
+import { useToast } from "@/components/providers";
+import { useI18n } from "@/lib/i18n";
+import { Badge, Button, Card, Input, Modal, Select, Skeleton } from "@/components/ui";
+import { fmt } from "@/lib/utils";
+
+type Pack = {
+  id: string;
+  slug: string;
+  name: string;
+  name_en: string | null;
+  price_points: number;
+  status: string;
+  is_featured: boolean;
+  stock_total: number | null;
+  stock_sold: number | null;
+  per_user_daily_limit: number | null;
+  cards_per_pack: number;
+  pool_size: number;
+  cover_url: string | null;
+  hero_image: string | null;
+  set_logo: string | null;
+  set_symbol: string | null;
+  cover_mode: string;
+  series_name: string | null;
+  set_name: string | null;
+};
+
+export default function AdminPacks() {
+  const { t, lang } = useI18n();
+  const { push } = useToast();
+  const [rows, setRows] = useState<Pack[] | null>(null);
+  const [q, setQ] = useState("");
+  const [status, setStatus] = useState("all");
+  const [editing, setEditing] = useState<Pack | null>(null);
+  const [form, setForm] = useState({ price: "", stock: "", daily: "", featured: false });
+  const [busy, setBusy] = useState(false);
+  const [store, setStore] = useState("open");
+
+  const load = useCallback(async () => {
+    let query = supabase
+      .from("tcg_v_packs")
+      .select("id,slug,name,name_en,price_points,status,is_featured,stock_total,stock_sold,per_user_daily_limit,cards_per_pack,pool_size,cover_url,hero_image,set_logo,set_symbol,cover_mode,series_name,set_name")
+      .order("is_featured", { ascending: false })
+      .order("name");
+    if (status !== "all") query = query.eq("status", status);
+    const { data, error } = await query.limit(400);
+    if (error) {
+      push(error.message, "error");
+      return;
+    }
+    setRows((data as Pack[]) ?? []);
+  }, [status, push]);
+
+  useEffect(() => {
+    void load();
+    void supabase.from("tcg_settings").select("value").eq("key", "store_status").maybeSingle().then(({ data }) => setStore(String(data?.value ?? "open").replace(/"/g, "")));
+  }, [load]);
+
+  const filtered = useMemo(
+    () => (q ? (rows ?? []).filter((r) => `${r.name} ${r.name_en} ${r.set_name}`.toLowerCase().includes(q.toLowerCase())) : rows ?? []),
+    [rows, q],
+  );
+
+  const setPackStatus = async (p: Pack, next: string) => {
+    const { error } = await supabase.rpc("tcg_admin_set_pack_status", { p_pack: p.id, p_status: next });
+    if (error) {
+      push(error.message, "error");
+      return;
+    }
+    setRows((prev) => prev?.map((r) => (r.id === p.id ? { ...r, status: next } : r)) ?? null);
+  };
+
+  const saveEdit = async () => {
+    if (!editing) return;
+    setBusy(true);
+    const { error } = await supabase.rpc("tcg_admin_update_pack", {
+      p_pack: editing.id,
+      p_price: form.price ? Number(form.price) : null,
+      p_stock: form.stock ? Number(form.stock) : null,
+      p_daily_limit: form.daily ? Number(form.daily) : null,
+      p_featured: form.featured,
+    });
+    setBusy(false);
+    if (error) {
+      push(error.message, "error");
+      return;
+    }
+    push(t("common.save") + " ✓", "success");
+    setEditing(null);
+    void load();
+  };
+
+  const bulk = async (next: string) => {
+    const { data, error } = await supabase.rpc("tcg_admin_bulk_status", { p_status: next, p_from_status: null, p_series: null });
+    if (error) {
+      push(error.message, "error");
+      return;
+    }
+    push(lang === "th" ? `อัปเดต ${data?.updated ?? 0} ซอง` : `Updated ${data?.updated ?? 0} packs`, "success");
+    void load();
+  };
+
+  const killSwitch = async () => {
+    const next = store === "open" ? "maintenance" : "open";
+    const { error } = await supabase.rpc("tcg_admin_kill_switch", {
+      p_enabled: next === "maintenance",
+      p_message: lang === "th" ? "ปิดปรับปรุงชั่วคราว อีกไม่นานกลับมา" : "Temporarily under maintenance.",
+    });
+    if (error) {
+      push(error.message, "error");
+      return;
+    }
+    setStore(next);
+    push(lang === "th" ? `ร้านอยู่ในโหมด ${next}` : `Store is now ${next}`, "success");
+  };
+
+  return (
+    <div>
+      <div className="flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <h1 className="font-display text-2xl font-extrabold">{t("admin.packs")}</h1>
+          <p className="mt-1 text-xs text-white/45">{lang === "th" ? "ควบคุมราคา สต็อก สถานะ และซองแนะนำ" : "Control price, stock, status and features."}</p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" variant="ghost" onClick={() => void bulk("active")}><Play className="h-3.5 w-3.5" /> {lang === "th" ? "เปิดทั้งหมด" : "Activate all"}</Button>
+          <Button size="sm" variant="ghost" onClick={() => void bulk("paused")}><Pause className="h-3.5 w-3.5" /> {lang === "th" ? "หยุดทั้งหมด" : "Pause all"}</Button>
+          <Button size="sm" variant={store === "open" ? "danger" : "gold"} onClick={killSwitch}>
+            <Power className="h-3.5 w-3.5" /> {store === "open" ? t("admin.kill") : lang === "th" ? "เปิดร้าน" : "Open store"}
+          </Button>
+        </div>
+      </div>
+
+      <div className="mt-4 grid gap-2 sm:grid-cols-[1fr_170px]">
+        <div className="relative">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-white/30" />
+          <Input className="pl-9" value={q} onChange={(e) => setQ(e.target.value)} placeholder={lang === "th" ? "ค้นหาซอง / ชุด" : "Search pack or set"} />
+        </div>
+        <Select value={status} onChange={(e) => setStatus(e.target.value)}>
+          <option value="all">{lang === "th" ? "ทุกสถานะ" : "All statuses"}</option>
+          <option value="active">active</option>
+          <option value="paused">paused</option>
+          <option value="draft">draft</option>
+          <option value="sold_out">sold_out</option>
+          <option value="archived">archived</option>
+        </Select>
+      </div>
+
+      {rows === null ? (
+        <div className="mt-4 space-y-2">{Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-16" />)}</div>
+      ) : (
+        <Card className="mt-4 overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="border-b border-white/10 text-[10px] uppercase tracking-wide text-white/35">
+                <tr>
+                  <th className="px-3 py-2">{lang === "th" ? "ซอง" : "Pack"}</th>
+                  <th className="px-3 py-2">{lang === "th" ? "ราคา" : "Price"}</th>
+                  <th className="px-3 py-2">Cards</th>
+                  <th className="px-3 py-2">{lang === "th" ? "สต็อก" : "Stock"}</th>
+                  <th className="px-3 py-2">{lang === "th" ? "สถานะ" : "Status"}</th>
+                  <th className="px-3 py-2" />
+                </tr>
+              </thead>
+              <tbody>
+                {filtered.map((p) => (
+                  <tr key={p.id} className="border-b border-white/5 hover:bg-white/[0.02]">
+                    <td className="px-3 py-2">
+                      <div className="flex items-center gap-2">
+                        <div className="h-10 w-8 overflow-hidden rounded bg-white/5">
+                          {p.hero_image && (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img src={p.hero_image} alt="" className="h-full w-full object-contain" loading="lazy" />
+                          )}
+                        </div>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1 truncate font-medium text-white/85">
+                            {p.is_featured && <Star className="h-3 w-3 shrink-0 text-gold" />}
+                            {lang === "th" ? p.name : p.name_en || p.name}
+                          </div>
+                          <div className="truncate text-[10px] text-white/35">{p.set_name} · {p.slug}</div>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-2 font-mono text-gold">{fmt(p.price_points)}</td>
+                    <td className="px-3 py-2 text-white/60">{p.cards_per_pack}</td>
+                    <td className="px-3 py-2 text-white/60">{p.stock_sold ?? 0}/{p.stock_total ?? "∞"}</td>
+                    <td className="px-3 py-2">
+                      <select
+                        value={p.status}
+                        onChange={(e) => void setPackStatus(p, e.target.value)}
+                        className="rounded-lg border border-white/10 bg-black/40 px-2 py-1 text-[11px]"
+                      >
+                        <option value="active">active</option>
+                        <option value="paused">paused</option>
+                        <option value="draft">draft</option>
+                        <option value="sold_out">sold_out</option>
+                        <option value="archived">archived</option>
+                      </select>
+                    </td>
+                    <td className="px-3 py-2">
+                      <div className="flex justify-end gap-1">
+                        <Link href={`/admin/rates?pack=${p.id}`}>
+                          <Button size="sm" variant="ghost"><Gauge className="h-3.5 w-3.5" /></Button>
+                        </Link>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => {
+                            setEditing(p);
+                            setForm({ price: String(p.price_points), stock: String(p.stock_total ?? ""), daily: String(p.per_user_daily_limit ?? ""), featured: p.is_featured });
+                          }}
+                        >
+                          {lang === "th" ? "แก้ไข" : "Edit"}
+                        </Button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+      )}
+      <p className="mt-2 text-[11px] text-white/30">{filtered.length} {lang === "th" ? "ซองที่แสดง" : "packs shown"}</p>
+
+      <Modal open={!!editing} onClose={() => setEditing(null)}>
+        <div className="p-6">
+          <h3 className="font-display text-lg font-bold">{editing && (lang === "th" ? editing.name : editing.name_en || editing.name)}</h3>
+          <div className="mt-1 flex gap-2">
+            <Badge>{editing?.series_name}</Badge>
+            <Badge>{editing?.cards_per_pack} cards</Badge>
+            <Badge>{fmt(editing?.pool_size ?? 0)} pool</Badge>
+          </div>
+          <div className="mt-4 grid gap-3 sm:grid-cols-3">
+            <label className="text-xs text-white/50">
+              {lang === "th" ? "ราคา (พอยต์)" : "Price (pts)"}
+              <Input className="mt-1" type="number" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} />
+            </label>
+            <label className="text-xs text-white/50">
+              {lang === "th" ? "สต็อกรวม" : "Stock"}
+              <Input className="mt-1" type="number" value={form.stock} onChange={(e) => setForm({ ...form, stock: e.target.value })} placeholder="∞" />
+            </label>
+            <label className="text-xs text-white/50">
+              {lang === "th" ? "ลิมิต/วัน/คน" : "Daily limit"}
+              <Input className="mt-1" type="number" value={form.daily} onChange={(e) => setForm({ ...form, daily: e.target.value })} placeholder="∞" />
+            </label>
+          </div>
+          <label className="mt-3 flex items-center gap-2 text-xs text-white/60">
+            <input type="checkbox" checked={form.featured} onChange={(e) => setForm({ ...form, featured: e.target.checked })} />
+            {lang === "th" ? "ปักหมุดเป็นซองแนะนำในหน้าแรก" : "Feature on home page"}
+          </label>
+          <div className="mt-5 flex justify-end gap-2">
+            <Button variant="ghost" onClick={() => setEditing(null)}>{t("common.cancel")}</Button>
+            <Button onClick={saveEdit} loading={busy}>{t("common.save")}</Button>
+          </div>
+        </div>
+      </Modal>
+    </div>
+  );
+}
