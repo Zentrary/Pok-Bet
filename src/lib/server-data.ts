@@ -77,6 +77,8 @@ export type RecentHit = {
   created_at: string;
   card_name: string;
   image_small: string | null;
+  image_large: string | null;
+  buyback_points: number | null;
   tier_name_th: string | null;
   tier_name_en: string | null;
   tier_color: string | null;
@@ -87,7 +89,7 @@ export type RecentHit = {
 /** Latest Rare+ pulls, newest first (public view). */
 export async function getRecentHits<T>(limit = 60): Promise<T[] | null> {
   const rows = await rest<T[]>(
-    `tcg_v_recent_hits?select=id,created_at,card_name,image_small,tier_name_th,tier_name_en,tier_color,player_name,pack_name&order=created_at.desc&limit=${limit}`,
+    `tcg_v_recent_hits?select=id,created_at,card_name,image_small,image_large,buyback_points,tier_name_th,tier_name_en,tier_color,player_name,pack_name&order=created_at.desc&limit=${limit}`,
     { revalidate: 20 },
   );
   return rows ?? null;

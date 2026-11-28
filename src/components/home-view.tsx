@@ -8,15 +8,17 @@ import { Button, Card, Skeleton } from "@/components/ui";
 import { PackCard, type PackRow } from "@/components/pack-card";
 import { PackCover } from "@/components/pack-cover";
 import { toCover } from "@/components/pack-card";
-import { LiveTicker } from "@/components/ticker";
+import { LiveTicker, type Hit as LiveHit } from "@/components/ticker";
 import { fmt } from "@/lib/utils";
 
 export default function HomeView({
   initialPacks = null,
   initialStats = null,
+  initialHits = null,
 }: {
   initialPacks?: PackRow[] | null;
   initialStats?: { packs: number; cards: number; sets: number } | null;
+  initialHits?: LiveHit[] | null;
 }) {
   const { t, lang } = useI18n();
   const [packs, setPacks] = useState<PackRow[] | null>(initialPacks);
@@ -137,14 +139,14 @@ export default function HomeView({
           <div>
             <h2 className="font-display text-xl font-bold sm:text-2xl">{t("home.ticker")}</h2>
             <p className="mt-1 text-xs text-white/45">
-              {lang === "th" ? "การ์ด niv Rare ขึ้นไปที่เพิ่งถูกเปิดได้จริง อัปเดตทันที" : "Real pulls, Rare+ and above, streaming live."}
+              {lang === "th" ? "การ์ดระดับ Rare ขึ้นไปที่เพิ่งถูกเปิดได้จริง อัปเดตทันที" : "Real pulls, Rare+ and above, streaming live."}
             </p>
           </div>
           <Link href="/packs" className="hidden text-xs text-white/50 hover:text-white sm:block">
             {t("home.allpacks")} →
           </Link>
         </div>
-        <LiveTicker />
+        <LiveTicker initialHits={initialHits} />
       </section>
 
       {/* FEATURED */}

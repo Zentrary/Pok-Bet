@@ -5,7 +5,7 @@ import { useI18n } from "@/lib/i18n";
 import { fmt } from "@/lib/utils";
 import { Flame } from "lucide-react";
 
-type Hit = {
+export type Hit = {
   id: number;
   created_at: string;
   card_name: string;
@@ -19,9 +19,9 @@ type Hit = {
   buyback_points: number | null;
 };
 
-export function LiveTicker() {
+export function LiveTicker({ initialHits = null }: { initialHits?: Hit[] | null }) {
   const { lang, t } = useI18n();
-  const [hits, setHits] = useState<Hit[]>([]);
+  const [hits, setHits] = useState<Hit[]>(initialHits ?? []);
   const mounted = useRef(true);
 
   useEffect(() => {
