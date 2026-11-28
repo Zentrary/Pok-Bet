@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { title: "สถานะระบบ — TCGBet" };
@@ -52,7 +53,10 @@ async function checkCss(origin: string): Promise<{ ok: boolean; detail: string }
 }
 
 export default async function StatusPage() {
-  const [{ stats, error, ms }, css] = await Promise.all([getStats(), checkCss("https://tcg-bet.vercel.app")]);
+  const h = await headers();
+  const host = h.get("x-forwarded-host") ?? h.get("host") ?? "tcg-bet.vercel.app";
+  const proto = h.get("x-forwarded-proto") ?? "https";
+  const [{ stats, error, ms }, css] = await Promise.all([getStats(), checkCss(`${proto}://${host}`)]);
   const dbOk = Boolean(stats && stats.cards > 0);
   const rows: [string, string][] = stats
     ? [
