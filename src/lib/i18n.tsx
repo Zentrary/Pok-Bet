@@ -51,7 +51,7 @@ const dict = {
   "packs.title": ["ซองการ์ดทั้งหมด", "All packs"],
   "packs.sub": ["กรองตามยุค ซีรีส์ ราคา และค้นหาชื่อการ์ดที่อยากล่า", "Filter by era, series, price or chase card."],
   "packs.sort.new": ["มาใหม่ก่อน", "Newest"],
-  "packs.sort.price": ["ราคาน้อยไปมาก", "Price ↑"],
+  "packs.sort.price": ["ราคาน้อยไปมาก", "Price: low to high"],
   "packs.sort.featured": ["แนะนำ", "Featured"],
   "packs.search.ph": ["ค้นหาชื่อซอง / ชุด / โปเกมอน", "Search pack, set or Pokémon"],
   "pack.cards": ["การ์ดต่อซอง", "cards per pack"],

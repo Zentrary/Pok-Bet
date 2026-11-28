@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Coins, LayoutDashboard, LogOut, Menu, Shield, Sparkles, Volume2, VolumeX, Wallet, X } from "lucide-react";
+import { ChevronRight, Coins, LayoutDashboard, LogOut, Menu, Shield, Volume2, VolumeX, Wallet, X } from "lucide-react";
 import { useAuth } from "@/components/providers";
 import { supabase } from "@/lib/supabase";
 import { useI18n, type Lang } from "@/lib/i18n";
@@ -51,11 +51,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           {maintenance.message || (lang === "th" ? "ขณะนี้ร้านปิดปรับปรุงชั่วคราว กรุณากลับมาใหม่ภายหลัง" : "We are temporarily under maintenance. Please check back soon.")}
         </div>
       )}
-      <header className="sticky top-0 z-50 border-b border-white/8 bg-[#07080bd9] backdrop-blur-xl">
+      <header className="sticky top-0 z-50 border-b border-white/10 bg-[#07080b]/85 backdrop-blur-xl">
         <div className="mx-auto flex h-16 max-w-7xl items-center gap-3 px-4 sm:px-6">
           <Link href="/" className="flex shrink-0 items-center gap-2">
-            <span className="relative flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-violet via-[#a78bfa] to-cyan text-black shadow-[0_8px_24px_-8px_#7c5cff]">
-              <Sparkles className="h-5 w-5" strokeWidth={2.4} />
+            <span className="relative flex h-9 w-9 items-center justify-center overflow-hidden rounded-[10px] bg-[linear-gradient(145deg,#8f74ff,#5b8cff)] font-display text-[15px] font-extrabold text-white shadow-[0_10px_22px_-12px_#7c5cff]">
+              T
+              <span className="pointer-events-none absolute -right-2 -top-3 h-6 w-6 rotate-45 bg-white/25" />
             </span>
             <span className="font-display text-lg font-extrabold tracking-tight">
               TCG<span className="gold-text">Bet</span>
@@ -67,8 +68,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <Link
                 key={l.href}
                 href={l.href}
-                className={`rounded-lg px-3 py-2 text-sm transition ${
-                  pathname === l.href ? "bg-white/10 text-white" : "text-white/60 hover:bg-white/5 hover:text-white"
+                className={`relative rounded-md px-3 py-2 text-[13px] font-medium tracking-tight transition ${
+                  pathname === l.href
+                    ? "text-white after:absolute after:inset-x-3 after:-bottom-[9px] after:h-[2px] after:rounded-full after:bg-gold"
+                    : "text-white/55 hover:text-white"
                 }`}
               >
                 {l.label}
@@ -156,8 +159,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <div className="border-t border-white/8 bg-[#07080b] px-4 pb-4 lg:hidden">
             <nav className="grid gap-1 py-2">
               {links.map((l) => (
-                <Link key={l.href} href={l.href} className="rounded-lg px-3 py-2.5 text-sm text-white/75 hover:bg-white/5">
+                <Link key={l.href} href={l.href} className="flex items-center justify-between rounded-md px-3 py-2.5 text-sm text-white/75 hover:bg-white/5">
                   {l.label}
+                  <ChevronRight className="h-4 w-4 text-white/25" />
                 </Link>
               ))}
               {isStaff && (

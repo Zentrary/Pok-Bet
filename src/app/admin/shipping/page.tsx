@@ -151,7 +151,7 @@ export default function AdminShipping() {
                       {s.items.slice(0, 6).map((i) => (
                         <div key={i.vault_item_id} className="w-8 overflow-hidden rounded border border-white/10">
                           {i.image_small && (
-                            // eslint-disable-next-line @next/next/no-img-element
+
                             <img src={i.image_small} alt={i.card_name} className="aspect-[5/7] w-full object-contain" loading="lazy" />
                           )}
                         </div>

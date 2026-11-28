@@ -20,7 +20,7 @@ export function CardImage({
     <div className={cn("relative aspect-[5/7] w-full overflow-hidden rounded-lg bg-[#12141b]", className)}>
       {!loaded && !failed && <div className="shimmer absolute inset-0" />}
       {src && !failed ? (
-        // eslint-disable-next-line @next/next/no-img-element
+
         <img
           src={src}
           alt={alt}

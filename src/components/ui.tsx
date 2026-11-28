@@ -1,6 +1,6 @@
 "use client";
 import { cn } from "@/lib/utils";
-import { Loader2 } from "lucide-react";
+import { Loader2, X } from "lucide-react";
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, SelectHTMLAttributes } from "react";
 
 export function Button({
@@ -27,7 +27,7 @@ export function Button({
   return (
     <button
       className={cn(
-        "inline-flex items-center justify-center gap-2 rounded-xl font-semibold transition disabled:cursor-not-allowed disabled:opacity-50",
+        "inline-flex items-center justify-center gap-2 rounded-[10px] font-semibold transition disabled:cursor-not-allowed disabled:opacity-50",
         variants[variant],
         sizes[size],
         className,
@@ -45,7 +45,7 @@ export function Input({ className, ...props }: InputHTMLAttributes<HTMLInputElem
   return (
     <input
       className={cn(
-        "h-11 w-full rounded-xl border border-white/12 bg-black/30 px-3.5 text-sm text-white placeholder:text-white/35 outline-none transition focus:border-violet/70 focus:ring-2 focus:ring-violet/25",
+        "h-11 w-full rounded-[10px] border border-white/12 bg-black/30 px-3.5 text-sm text-white placeholder:text-white/35 outline-none transition focus:border-violet/70 focus:ring-2 focus:ring-violet/25",
         className,
       )}
       {...props}
@@ -57,7 +57,7 @@ export function Select({ className, children, ...props }: SelectHTMLAttributes<H
   return (
     <select
       className={cn(
-        "h-11 w-full appearance-none rounded-xl border border-white/12 bg-black/30 px-3.5 text-sm text-white outline-none transition focus:border-violet/70",
+        "h-11 w-full appearance-none rounded-[10px] border border-white/12 bg-black/30 px-3.5 text-sm text-white outline-none transition focus:border-violet/70",
         className,
       )}
       {...props}
@@ -108,7 +108,7 @@ export function Modal({
           className="absolute right-3 top-3 z-10 flex h-9 w-9 items-center justify-center rounded-full bg-black/50 text-white/70 hover:text-white"
           aria-label="close"
         >
-          ✕
+          <X className="h-4 w-4" />
         </button>
         {children}
       </div>

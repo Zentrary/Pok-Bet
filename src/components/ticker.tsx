@@ -68,7 +68,7 @@ export function LiveTicker({ initialHits = null }: { initialHits?: Hit[] | null 
           style={{ boxShadow: `0 12px 34px -22px ${h.tier_color}` }}
         >
           <div className="relative aspect-[5/7] overflow-hidden rounded-md bg-[#0a0b10]">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
+            
             <img
               src={h.image_small || h.image_large || ""}
               alt={h.card_name}

@@ -23,13 +23,31 @@ body {
 }
 
 body {
-  background:
-    radial-gradient(1200px 600px at 15% -10%, #7c5cff26, transparent 60%),
-    radial-gradient(900px 500px at 90% 0%, #22d3ee1a, transparent 55%),
-    #07080b;
+  background-color: #07080b;
+  background-image:
+    radial-gradient(rgba(255,255,255,0.038) 1px, transparent 1px),
+    radial-gradient(900px 480px at 10% -10%, #7c5cff1f, transparent 62%),
+    radial-gradient(700px 420px at 92% -6%, #22d3ee14, transparent 58%);
+  background-size: 3px 3px, 100% 100%, 100% 100%;
   color: #edeff5;
   font-family: var(--font-body);
   -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+::selection {
+  background: #7c5cff55;
+  color: #fff;
+}
+
+:focus-visible {
+  outline: 2px solid #7c5cffcc;
+  outline-offset: 2px;
+}
+
+.tnum {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
 }
 
 h1, h2, h3, h4, .font-display {

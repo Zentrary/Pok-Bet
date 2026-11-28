@@ -1,8 +1,4 @@
-/**
- * Server-side data helpers (REST / anon key).
- * Used to render real content in the first HTML response so pages never show
- * empty grids / zero counters before hydration (and stay readable for crawlers).
- */
+
 import type { PackRow } from "@/components/pack-card";
 
 const URL_BASE = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -43,7 +39,6 @@ async function rpc<T>(fn: string, body: unknown = {}, opts: FetchOpts = {}): Pro
   }
 }
 
-/** Active, featured-first packs for the home page. */
 export async function getHomePacks(): Promise<PackRow[] | null> {
   const rows = await rest<PackRow[]>(
     `tcg_v_packs?select=${PACK_FIELDS}&status=eq.active&order=is_featured.desc,release_date.desc.nullslast&limit=60`,
@@ -51,7 +46,6 @@ export async function getHomePacks(): Promise<PackRow[] | null> {
   return rows && rows.length ? rows : null;
 }
 
-/** Every non-archived pack (catalog + on-sale) for the packs browser. */
 export async function getCatalogPacks(): Promise<PackRow[] | null> {
   const rows = await rest<PackRow[]>(`tcg_v_packs?select=${PACK_FIELDS}&status=neq.archived&limit=500`);
   return rows && rows.length ? rows : null;
@@ -86,7 +80,6 @@ export type RecentHit = {
   pack_name: string | null;
 };
 
-/** Latest Rare+ pulls, newest first (public view). */
 export async function getRecentHits<T>(limit = 60): Promise<T[] | null> {
   const rows = await rest<T[]>(
     `tcg_v_recent_hits?select=id,created_at,card_name,image_small,image_large,buyback_points,tier_name_th,tier_name_en,tier_color,player_name,pack_name&order=created_at.desc&limit=${limit}`,

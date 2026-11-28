@@ -5,6 +5,7 @@ import { supabase } from "@/lib/supabase";
 import { useI18n } from "@/lib/i18n";
 import { Card, Skeleton, Stat, Badge } from "@/components/ui";
 import { fmt } from "@/lib/utils";
+import { ArrowRight } from "lucide-react";
 
 type Dash = {
   revenue_today: number;
@@ -92,9 +93,18 @@ export default function AdminHome() {
       </Card>
 
       <div className="mt-4 grid gap-3 sm:grid-cols-3">
-        <Link href="/admin/topups"><Card className="p-4 text-sm transition hover:border-white/25">{lang === "th" ? "ตรวจสลิปเติมเงิน →" : "Review top-ups →"}</Card></Link>
-        <Link href="/admin/rates"><Card className="p-4 text-sm transition hover:border-white/25">{lang === "th" ? "ปรับเรตดรอป & ดู RTP →" : "Tune drop rates & RTP →"}</Card></Link>
-        <Link href="/admin/sync"><Card className="p-4 text-sm transition hover:border-white/25">{lang === "th" ? "ซิงก์ชุดการ์ดใหม่ →" : "Sync new sets →"}</Card></Link>
+        {[
+          { href: "/admin/topups", th: "ตรวจสลิปเติมเงิน", en: "Review top-ups" },
+          { href: "/admin/rates", th: "ปรับเรตดรอป & ดู RTP", en: "Tune drop rates & RTP" },
+          { href: "/admin/sync", th: "ซิงก์ชุดการ์ดใหม่", en: "Sync new sets" },
+        ].map((item) => (
+          <Link key={item.href} href={item.href} className="group">
+            <Card className="flex items-center justify-between p-4 text-sm transition hover:border-white/25">
+              {lang === "th" ? item.th : item.en}
+              <ArrowRight className="h-4 w-4 text-white/30 transition group-hover:translate-x-0.5 group-hover:text-white/70" />
+            </Card>
+          </Link>
+        ))}
       </div>
     </div>
   );

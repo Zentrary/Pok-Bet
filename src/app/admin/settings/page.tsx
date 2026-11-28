@@ -57,7 +57,7 @@ export default function AdminSettings() {
       push(err.message, "error");
       return;
     }
-    push(t("common.save") + " ✓", "success");
+    push(t("common.save"), "success");
   };
 
   if (loading) return <Skeleton className="h-96 w-full" />;

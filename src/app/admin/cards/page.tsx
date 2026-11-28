@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
-import { Coins, Search } from "lucide-react";
+import { ArrowRight, Coins, Search } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { useToast } from "@/components/providers";
 import { useI18n } from "@/lib/i18n";
@@ -103,7 +103,7 @@ export default function AdminCards() {
               className="group relative overflow-hidden rounded-xl border border-white/8 bg-black/30 p-1 text-left hover:border-violet/50"
             >
               {c.image_small ? (
-                // eslint-disable-next-line @next/next/no-img-element
+
                 <img src={c.image_small} alt={c.name} className="aspect-[5/7] w-full rounded-lg object-contain" loading="lazy" />
               ) : (
                 <div className="aspect-[5/7] rounded-lg bg-white/5" />
@@ -125,14 +125,14 @@ export default function AdminCards() {
         <div className="p-6">
           <div className="flex gap-4">
             {editing?.image_small && (
-              // eslint-disable-next-line @next/next/no-img-element
+
               <img src={editing.image_small} alt="" className="h-40 w-28 rounded-lg object-contain" />
             )}
             <div className="min-w-0">
               <h3 className="font-display text-lg font-bold">{editing?.name}</h3>
               <div className="mt-1 space-y-1 text-[11px] text-white/45">
                 <div>{editing?.set_id} · {editing?.local_id}</div>
-                <div>{editing?.rarity} → <span className="text-violet-300">{editing?.rarity_tier}</span></div>
+                <div className="flex items-center gap-1">{editing?.rarity} <ArrowRight className="h-3 w-3" /> <span className="text-violet-300">{editing?.rarity_tier}</span></div>
                 <div>{lang === "th" ? "ราคาตลาด" : "Market"} ฿{fmt(editing?.market_price_thb ?? 0)}</div>
               </div>
             </div>

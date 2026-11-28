@@ -33,7 +33,6 @@ async function getStats(): Promise<{ stats: Stats | null; error: string | null; 
   }
 }
 
-/** ตรวจว่า CSS (Tailwind) ถูกคอมไพล์และเสิร์ฟจริง — กันเคสหน้าเว็บไม่มีสไตล์ */
 async function checkCss(origin: string): Promise<{ ok: boolean; detail: string }> {
   try {
     const html = await fetch(`${origin}/`, { cache: "no-store" }).then((r) => r.text());

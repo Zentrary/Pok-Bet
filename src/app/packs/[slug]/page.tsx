@@ -259,7 +259,7 @@ export default function PackPage({ params }: { params: Promise<{ slug: string }>
             </p>
           )}
 
-          {/* ODDS */}
+          
           <Card className="mt-7 p-5">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2 font-display text-sm font-semibold">
@@ -298,7 +298,7 @@ export default function PackPage({ params }: { params: Promise<{ slug: string }>
             </button>
           </Card>
 
-          {/* CHASE */}
+          
           {chase.length > 0 && (
             <div className="mt-7">
               <div className="mb-3 font-display text-sm font-semibold">{t("pack.chase")}</div>
@@ -353,7 +353,20 @@ export default function PackPage({ params }: { params: Promise<{ slug: string }>
 
       {opening && (
         <OpeningStudio
-          pack={{ id: pack.id, name: pack.name, name_en: pack.name_en, price_points: pack.price_points, hero_image: pack.hero_image }}
+          pack={{
+            id: pack.id,
+            slug: pack.slug,
+            name: pack.name,
+            name_en: pack.name_en,
+            price_points: pack.price_points,
+            cover_mode: pack.cover_mode,
+            cover_url: pack.cover_url,
+            set_logo: pack.set_logo,
+            set_symbol: pack.set_symbol,
+            hero_image: pack.hero_image,
+            hero_name: pack.hero_name,
+            cards_per_pack: pack.cards_per_pack,
+          }}
           tiers={tiers.map((x) => ({ tier: x.tier, weight: x.weight }))}
           quantity={opening}
           onClose={() => {

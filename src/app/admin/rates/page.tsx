@@ -87,7 +87,7 @@ function RatesInner() {
       push(error.message.replace(/_/g, " "), "error");
       return;
     }
-    push(t("common.save") + " ✓", "success");
+    push(t("common.save"), "success");
     setOriginal({ ...weights });
   };
 
