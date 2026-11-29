@@ -274,6 +274,66 @@ export async function GET(request: Request) {
       });
     }
 
+    // ---- scry pass: ?scry=1&lim=… → scrydex serves scans under the very same
+    // {set}-{localId} keys this DB uses, so every still-dead row gets an exact-match try.
+    if (params.get("scry")) {
+      const todo = (await readFix("dead|dead2|dead3")).slice(0, lim);
+      // map set|urlId → the card's own local id
+      const localOf = new Map<string, string>();
+      const uniqSets = [...new Set(todo.map((t) => t.set_id))];
+      for (let i = 0; i < uniqSets.length; i += 15) {
+        const slice = uniqSets.slice(i, i + 15);
+        for (let off = 0; ; off += 1000) {
+          const { data, error } = await sb
+            .from("tcg_cards")
+            .select("set_id,local_id,image_base")
+            .in("set_id", slice)
+            .order("set_id")
+            .order("local_id")
+            .range(off, off + 999);
+          if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+          const arr = (data as { set_id: string; local_id: string; image_base: string | null }[]) ?? [];
+          for (const r of arr) {
+            localOf.set(`${r.set_id}|${r.local_id}`, r.local_id);
+            const uid = parse(r.image_base ?? "").id;
+            if (uid) localOf.set(`${r.set_id}|${uid}`, r.local_id);
+          }
+          if (arr.length < 1000) break;
+        }
+      }
+      const buf: Rec[] = [];
+      const recs = await mapPool(todo, 8, async (d): Promise<Rec> => {
+        const key = `${d.set_id}|${d.url_id}`;
+        const localId = localOf.get(key) ?? d.url_id;
+        let safe = localId;
+        try {
+          safe = decodeURIComponent(localId);
+        } catch {
+          safe = localId;
+        }
+        const pre = `https://images.scrydex.com/pokemon/${encodeURIComponent(d.set_id)}-${encodeURIComponent(safe)}`;
+        const small = `${pre}/small`;
+        const rec: Rec = { set_id: d.set_id, url_id: d.url_id, status: "dead3", new_small: null, new_large: null, source: null };
+        if (await alive(small)) {
+          const large = `${pre}/large`;
+          rec.status = "scry";
+          rec.new_small = small;
+          rec.new_large = (await alive(large)) ? large : small;
+          rec.source = `scrydex/${d.set_id}-${safe}`;
+        }
+        buf.push(rec);
+        if (buf.length >= 20) await writeRecs(buf.splice(0, buf.length));
+        return rec;
+      });
+      await writeRecs(buf);
+      return NextResponse.json({
+        scanned: todo.length,
+        scry: recs.filter((r) => r.status === "scry").length,
+        stillDead: recs.filter((r) => r.status !== "scry").length,
+        stillDeadSets: [...new Set(recs.filter((r) => r.status !== "scry").map((r) => r.set_id))],
+      });
+    }
+
     // ---- mirror card lists (pokemontcg.io), cached per set code -----------
     type Mirror = { byNum: Map<string, { small: string; large: string }>; byName: Map<string, { small: string; large: string }>; n: number };
     const mirrorCache = new Map<string, Mirror | null>();
