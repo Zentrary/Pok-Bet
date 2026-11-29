@@ -152,6 +152,12 @@ export default function WalletPage() {
               <div className="text-xs text-white/40">{lang === "th" ? "ขอรับการ์ดจริง + ติดตามพัสดุ" : "Request physical cards & tracking"}</div>
             </Card>
           </Link>
+          <Link href="/account/profile">
+            <Card className="p-4 transition hover:border-white/20">
+              <div className="text-sm font-semibold">{lang === "th" ? "โปรไฟล์ของฉัน" : "My profile"}</div>
+              <div className="text-xs text-white/40">{lang === "th" ? "แก้ไขรูปโปรไฟล์ ชื่อ ชื่อเล่น อายุ" : "Avatar, name, nickname & age"}</div>
+            </Card>
+          </Link>
         </div>
       </div>
 

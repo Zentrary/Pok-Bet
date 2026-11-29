@@ -64,7 +64,7 @@ export default function HomeView({
         <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(700px_400px_at_20%_0%,#7c5cff33,transparent_65%)]" />
         <div className="mx-auto grid max-w-7xl items-center gap-10 px-4 pt-12 pb-14 sm:px-6 lg:grid-cols-[1.15fr_0.85fr] lg:pt-20">
           <div className="relative z-10">
-            <div className="inline-flex items-center gap-2 rounded-full border border-white/12 bg-white/5 px-3 py-1.5 text-[11px] font-medium text-white/70">
+            <div className="inline-flex items-center gap-2 rounded-lg border border-white/12 bg-white/5 px-3 py-1.5 text-[11px] font-medium text-white/70">
               <Sparkles className="h-3.5 w-3.5 text-gold" /> {t("home.badge")}
             </div>
             <h1 className="mt-5 font-display text-[2.6rem] leading-[1.02] font-extrabold tracking-tight sm:text-6xl">

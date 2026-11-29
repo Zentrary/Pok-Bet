@@ -131,6 +131,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   <Coins className="h-4 w-4" /> {fmt(balance)}
                 </Link>
                 <div className="hidden items-center gap-2 sm:flex">
+                  {profile.avatar_url ? (
+                    <img
+                      src={profile.avatar_url}
+                      alt=""
+                      className="h-8 w-8 rounded-full border border-white/15 object-cover"
+                      onError={(e) => {
+                        e.currentTarget.style.display = "none";
+                      }}
+                    />
+                  ) : null}
                   <span className="max-w-24 truncate text-sm text-white/70">{profile.display_name || profile.username}</span>
                   <button
                     onClick={() => void signOut()}

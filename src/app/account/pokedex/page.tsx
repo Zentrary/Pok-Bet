@@ -1,7 +1,7 @@
 "use client";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { BookOpen, Check, Search } from "lucide-react";
+import { BookOpen, Check, ChevronLeft, ChevronRight, Search } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/components/providers";
 import { useI18n } from "@/lib/i18n";
@@ -21,7 +21,9 @@ export default function CollectionBookPage() {
   const [rows, setRows] = useState<Species[] | null>(null);
   const [total, setTotal] = useState<number | null>(null);
   const [q, setQ] = useState("");
-  const [limit, setLimit] = useState(PAGE);
+  const [page, setPage] = useState(1);
+  const allCount = total ?? 0;
+  const pageCount = Math.max(1, Math.ceil(allCount / PAGE));
 
   useEffect(() => {
     if (!profile) return;
@@ -37,13 +39,13 @@ export default function CollectionBookPage() {
   useEffect(() => {
     if (!profile || tab !== "all") return;
     let alive = true;
-    setRows(null);
     void (async () => {
+      setRows(null);
       let query = supabase
         .from("tcg_v_species")
         .select("species,card_count,set_count,image_small", { count: "exact" })
         .order("species", { ascending: true })
-        .limit(limit);
+        .range((page - 1) * PAGE, page * PAGE - 1);
       if (q.trim()) query = query.ilike("species", `%${q.trim()}%`);
       const { data, count } = await query;
       if (!alive) return;
@@ -53,7 +55,7 @@ export default function CollectionBookPage() {
     return () => {
       alive = false;
     };
-  }, [profile, tab, q, limit]);
+  }, [profile, tab, q, page]);
 
   const ownedMap = useMemo(() => {
     const m = new Map<string, Owned>();
@@ -111,7 +113,7 @@ export default function CollectionBookPage() {
             key={key}
             onClick={() => {
               setTab(key);
-              setLimit(PAGE);
+              setPage(1);
             }}
             className={`rounded-lg px-3 py-1.5 text-sm transition ${
               tab === key ? "bg-white/10 text-white" : "text-white/50 hover:text-white"
@@ -127,7 +129,7 @@ export default function CollectionBookPage() {
               value={q}
               onChange={(e) => {
                 setQ(e.target.value);
-                setLimit(PAGE);
+                setPage(1);
               }}
               placeholder={lang === "th" ? "ค้นหาชื่อการ์ด" : "Search a card"}
               className="pl-9"
@@ -162,11 +164,52 @@ export default function CollectionBookPage() {
               {lang === "th" ? "ไม่พบการ์ดที่ค้นหา" : "No cards match that search."}
             </p>
           )}
-          {total !== null && rows.length < total && (
-            <div className="mt-8 flex justify-center">
-              <Button variant="ghost" onClick={() => setLimit((l) => l + PAGE)}>
-                {lang === "th" ? "โหลดเพิ่ม" : "Load more"}
-              </Button>
+          {total !== null && pageCount > 1 && (
+            <div className="mt-8 flex flex-wrap items-center justify-center gap-2">
+              <button
+                type="button"
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                disabled={page === 1}
+                className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/10 bg-white/5 text-white/60 transition enabled:hover:border-white/25 enabled:hover:text-white disabled:opacity-30"
+                aria-label={lang === "th" ? "หน้าก่อน" : "Previous page"}
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </button>
+              {Array.from({ length: pageCount }, (_, i) => i + 1)
+                .filter((n) => n === 1 || n === pageCount || Math.abs(n - page) <= 1)
+                .flatMap((n, idx, arr) =>
+                  idx > 0 && n - arr[idx - 1] > 1 ? ["…", n] : [n],
+                )
+                .map((n, i) =>
+                  n === "…" ? (
+                    <span key={`e${i}`} className="px-1 text-sm text-white/35">…</span>
+                  ) : (
+                    <button
+                      key={n}
+                      type="button"
+                      onClick={() => setPage(Number(n))}
+                      className={
+                        n === page
+                          ? "h-9 min-w-9 rounded-lg border border-violet-400/60 bg-violet-500/20 px-2 text-sm font-semibold text-white"
+                          : "h-9 min-w-9 rounded-lg border border-white/10 bg-white/5 px-2 text-sm font-semibold text-white/55 transition hover:border-white/25 hover:text-white"
+                      }
+                    >
+                      {n}
+                    </button>
+                  ),
+                )}
+              <button
+                type="button"
+                onClick={() => setPage((p) => Math.min(pageCount, p + 1))}
+                disabled={page === pageCount}
+                className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/10 bg-white/5 text-white/60 transition enabled:hover:border-white/25 enabled:hover:text-white disabled:opacity-30"
+                aria-label={lang === "th" ? "หน้าถัดไป" : "Next page"}
+              >
+                <ChevronRight className="h-4 w-4" />
+              </button>
+              <span className="ml-2 text-xs text-white/40">
+                {lang === "th" ? `หน้า ${page} / ${pageCount}` : `Page ${page} / ${pageCount}`}
+              </span>
             </div>
           )}
         </>
@@ -189,7 +232,7 @@ function Tile({ name, image, owned, lang }: { name: string; image: string | null
       <div className="flex items-center justify-between gap-1 border-t border-white/6 px-2 py-1.5">
         <span className="truncate text-[11px] font-medium text-white/80">{name}</span>
         {owned > 0 ? (
-          <span className="flex shrink-0 items-center gap-0.5 rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-bold text-emerald-300">
+          <span className="flex shrink-0 items-center gap-0.5 rounded-md bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-bold text-emerald-300">
             <Check className="h-2.5 w-2.5" />×{owned}
           </span>
         ) : (

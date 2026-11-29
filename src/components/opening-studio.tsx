@@ -484,14 +484,14 @@ export function OpeningStudio({
               <span className="ml-1 text-[11px] text-white/35">{lang === "th" ? "ใบ" : "cards"}</span>
             </div>
             <div className="flex items-center gap-1.5">
-              <div className="flex items-center rounded-full border border-white/10 bg-black/40 p-0.5">
+              <div className="flex items-center rounded-lg border border-white/10 bg-black/40 p-0.5">
                 {[1, 2, 3].map((sp) => (
                   <button
                     key={sp}
                     type="button"
                     onClick={() => setSpeed(sp)}
                     className={cn(
-                      "h-7 rounded-full px-2 text-[11px] font-bold tabular-nums transition",
+                      "h-7 rounded-md px-2 text-[11px] font-bold tabular-nums transition",
                       speed === sp ? "bg-gold text-[#1a1405]" : "text-white/50",
                     )}
                   >

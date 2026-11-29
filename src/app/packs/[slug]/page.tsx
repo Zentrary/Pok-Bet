@@ -351,7 +351,7 @@ export default function PackPage({ params }: { params: Promise<{ slug: string }>
                     setQtyText(String(q));
                   }}
                   className={cn(
-                    "rounded-full border px-2.5 py-1 text-[11px] font-semibold transition",
+                    "rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition",
                     qty === q
                       ? "border-violet-400/50 bg-violet-500/20 text-violet-200"
                       : "border-white/10 bg-white/5 text-white/45 hover:text-white/80",

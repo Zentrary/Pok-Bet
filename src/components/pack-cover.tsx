@@ -138,7 +138,7 @@ export function PackCover({ pack, className }: { pack: CoverPack; className?: st
           )}
 
           <div
-            className="mt-[4cqw] flex items-center gap-[1.6cqw] rounded-full border border-white/15 bg-black/35 px-[4cqw] py-[1.6cqw] backdrop-blur-sm"
+            className="mt-[4cqw] flex items-center gap-[1.6cqw] rounded-lg border border-white/15 bg-black/35 px-[4cqw] py-[1.6cqw] backdrop-blur-sm"
             style={{ maxWidth: "92%" }}
           >
             {symbol && (

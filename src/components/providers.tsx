@@ -75,7 +75,7 @@ function AuthProvider({ children }: { children: React.ReactNode }) {
       return;
     }
     const [{ data: p }, { data: w }] = await Promise.all([
-      supabase.from("tcg_profiles").select("id,username,display_name,avatar_url,role,status,locale").eq("id", uid).maybeSingle(),
+      supabase.from("tcg_profiles").select("id,username,display_name,avatar_url,first_name,last_name,nickname,age,role,status,locale").eq("id", uid).maybeSingle(),
       supabase.from("tcg_wallets").select("balance_points").eq("user_id", uid).maybeSingle(),
     ]);
     setProfile((p as Profile) ?? null);

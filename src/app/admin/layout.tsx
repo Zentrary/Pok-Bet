@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BarChart3, CreditCard, Database, Gauge, Package, Receipt, Settings, ShieldAlert, Truck, Users } from "lucide-react";
+import { BarChart3, CreditCard, Database, Gauge, Package, Receipt, Settings, ShieldAlert, Ticket, Truck, Users } from "lucide-react";
 import { useAuth } from "@/components/providers";
 import { useI18n } from "@/lib/i18n";
 import { Card } from "@/components/ui";
@@ -12,6 +12,7 @@ const items = [
   { href: "/admin/packs", icon: Package, key: "admin.packs" },
   { href: "/admin/cards", icon: CreditCard, key: "admin.cards" },
   { href: "/admin/rates", icon: Gauge, key: "admin.rates" },
+  { href: "/admin/codes", icon: Ticket, key: "admin.codes" },
   { href: "/admin/shipping", icon: Truck, key: "admin.shipping" },
   { href: "/admin/users", icon: Users, key: "admin.users" },
   { href: "/admin/sync", icon: Database, key: "admin.sync" },
