@@ -14,6 +14,9 @@ type Field = {
   label: [string, string];
   type: "text" | "number" | "image" | "toggle";
   folder?: string;
+  min?: number;
+  max?: number;
+  step?: number;
   hint?: [string, string];
   options?: { value: string; label: [string, string] }[];
 };
@@ -61,6 +64,37 @@ const editable: Field[] = [
       { value: "0", label: ["ปิดชั่วคราว", "Disabled"] },
     ],
   },
+  {
+    key: "upgrade_enabled",
+    label: ["เกมตีบวกการ์ด", "Card-upgrade game"],
+    type: "toggle",
+    hint: [
+      "ปิดไว้เป็นค่าเริ่มต้น — เปิดได้หลังตรวจสอบข้อกำหนดทางกฎหมายและความพร้อมของระบบแล้วเท่านั้น",
+      "Off by default. Enable only after reviewing legal requirements and operational readiness.",
+    ],
+    options: [
+      { value: "1", label: ["เปิดเกม", "Enabled"] },
+      { value: "0", label: ["ปิดเกม", "Disabled"] },
+    ],
+  },
+  {
+    key: "upgrade_max_chance",
+    label: ["เพดานโอกาสสำเร็จ (%)", "Maximum success chance (%)"],
+    type: "number",
+    min: 1,
+    max: 70,
+    step: 1,
+    hint: ["กำหนดได้ 1–70% เท่านั้น ฐานข้อมูลจะปฏิเสธค่าที่เกิน 70%", "Set from 1–70% only. The database rejects anything above 70%."],
+  },
+  {
+    key: "upgrade_difficulty",
+    label: ["ตัวปรับความยาก (%)", "Difficulty multiplier (%)"],
+    type: "number",
+    min: 25,
+    max: 200,
+    step: 1,
+    hint: ["25–200% · ค่าสูงขึ้นทำให้โอกาสมากขึ้น ค่าต่ำลงทำให้ยากขึ้น", "25–200% · Higher makes upgrades easier; lower makes them harder."],
+  },
   { key: "min_withdrawal_thb", label: ["ถอนขั้นต่ำ (บาท)", "Min withdrawal (THB)"], type: "number" },
   { key: "max_withdrawal_thb", label: ["ถอนสูงสุด/ครั้ง (บาท)", "Max per withdrawal (THB)"], type: "number" },
   { key: "withdrawal_fee_thb", label: ["ค่าธรรมเนียมถอน (บาท)", "Withdrawal fee (THB)"], type: "number" },
@@ -71,6 +105,12 @@ const editable: Field[] = [
     hint: ["แสดงบนหน้าถอนเงินของผู้เล่น", "Shown on the player's withdrawal page"],
   },
 ];
+
+const SETTINGS_DEFAULTS: Record<string, string> = {
+  upgrade_enabled: "0",
+  upgrade_max_chance: "70",
+  upgrade_difficulty: "100",
+};
 
 export default function AdminSettings() {
   const { t, lang } = useI18n();
@@ -91,8 +131,9 @@ export default function AdminSettings() {
           const v = row.value;
           map[row.key] = typeof v === "string" ? v : String(v ?? "");
         });
-        setValues(map);
-        setOriginal(map);
+        const merged = { ...SETTINGS_DEFAULTS, ...map };
+        setValues(merged);
+        setOriginal(merged);
         setLoading(false);
       });
   }, []);
@@ -106,6 +147,20 @@ export default function AdminSettings() {
     if (!changed.length) {
       push(lang === "th" ? "ยังไม่มีการเปลี่ยนแปลง" : "Nothing changed yet", "info");
       return;
+    }
+    if (changed.some((f) => f.key === "upgrade_max_chance")) {
+      const cap = Number(values.upgrade_max_chance);
+      if (!Number.isInteger(cap) || cap < 1 || cap > 70) {
+        push(lang === "th" ? "เพดานโอกาสต้องเป็นจำนวนเต็มตั้งแต่ 1 ถึง 70 เท่านั้น" : "Maximum success chance must be a whole number from 1 to 70.", "error");
+        return;
+      }
+    }
+    if (changed.some((f) => f.key === "upgrade_difficulty")) {
+      const difficulty = Number(values.upgrade_difficulty);
+      if (!Number.isInteger(difficulty) || difficulty < 25 || difficulty > 200) {
+        push(lang === "th" ? "ตัวปรับความยากต้องอยู่ระหว่าง 25 ถึง 200" : "Difficulty multiplier must be from 25 to 200.", "error");
+        return;
+      }
     }
     const ok = await confirm({
       title: lang === "th" ? "บันทึกการตั้งค่า?" : "Save these settings?",
@@ -123,13 +178,24 @@ export default function AdminSettings() {
     if (!ok) return;
 
     setBusy(true);
-    const results = await Promise.all(
-      changed.map((f) => {
-        const raw = values[f.key] ?? "";
-        const value = f.type === "number" ? Number(raw || 0) : raw;
-        return supabase.rpc("tcg_admin_upsert_setting", { p_key: f.key, p_value: value });
+    const upgradeKeys = new Set(["upgrade_enabled", "upgrade_max_chance", "upgrade_difficulty"]);
+    const regularChanges = changed.filter((field) => !upgradeKeys.has(field.key));
+    const results = await Promise.all([
+      ...regularChanges.map((field) => {
+        const raw = values[field.key] ?? "";
+        const value = field.type === "number" ? Number(raw || 0) : raw;
+        return supabase.rpc("tcg_admin_upsert_setting", { p_key: field.key, p_value: value });
       }),
-    );
+      ...(changed.some((field) => upgradeKeys.has(field.key))
+        ? [
+            supabase.rpc("tcg_admin_save_upgrade_config", {
+              p_enabled: values.upgrade_enabled === "1",
+              p_max_chance: Number(values.upgrade_max_chance),
+              p_difficulty: Number(values.upgrade_difficulty),
+            }),
+          ]
+        : []),
+    ]);
     setBusy(false);
     const err = results.find((r) => r.error)?.error;
     if (err) {
@@ -217,6 +283,9 @@ export default function AdminSettings() {
               <Input
                 className="mt-1"
                 type={f.type === "number" ? "number" : "text"}
+                min={f.min}
+                max={f.max}
+                step={f.step}
                 value={values[f.key] ?? ""}
                 onChange={(e) => setValues((v) => ({ ...v, [f.key]: e.target.value }))}
               />

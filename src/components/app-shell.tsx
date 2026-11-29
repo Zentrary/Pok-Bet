@@ -57,9 +57,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const links = [
     { href: "/", label: t("nav.home") },
     { href: "/packs", label: t("nav.packs") },
+    { href: "/games", label: t("nav.games") },
     { href: "/live", label: t("nav.live") },
     { href: "/leaderboard", label: t("nav.leaderboard") },
   ];
+  const isLinkActive = (href: string) => (href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`));
 
   return (
     <div className="flex min-h-dvh flex-col">
@@ -91,7 +93,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 key={l.href}
                 href={l.href}
                 className={`relative rounded-md pl-5 pr-3 py-2 text-[13px] font-medium tracking-tight transition ${
-                  pathname === l.href
+                  isLinkActive(l.href)
                     ? "text-white before:absolute before:left-1 before:top-1/2 before:h-4 before:w-[3px] before:-translate-y-1/2 before:rounded-full before:bg-gold"
                     : "text-white/55 hover:text-white"
                 }`}
@@ -224,7 +226,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           <div className="max-h-[calc(100dvh-4rem)] overflow-y-auto overscroll-contain touch-pan-y border-t border-white/8 bg-[#07080b] px-4 pb-4 lg:hidden">
             <nav className="grid gap-1 py-2">
               {links.map((l) => (
-                <Link key={l.href} href={l.href} className="flex items-center justify-between rounded-md px-3 py-2.5 text-sm text-white/75 hover:bg-white/5">
+                <Link
+                  key={l.href}
+                  href={l.href}
+                  className={`flex items-center justify-between rounded-md px-3 py-2.5 text-sm transition ${
+                    isLinkActive(l.href) ? "bg-white/10 text-white" : "text-white/75 hover:bg-white/5"
+                  }`}
+                >
                   {l.label}
                   <ChevronRight className="h-4 w-4 text-white/25" />
                 </Link>
@@ -315,6 +323,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             <div className="mb-2 font-semibold text-white/80">{lang === "th" ? "แพลตฟอร์ม" : "Platform"}</div>
             <ul className="space-y-1.5 text-white/45">
               <li><Link href="/packs" className="hover:text-white">{t("nav.packs")}</Link></li>
+              <li><Link href="/games" className="hover:text-white">{t("nav.games")}</Link></li>
               <li><Link href="/account/vault" className="hover:text-white">{t("nav.vault")}</Link></li>
               <li><Link href="/account/pokedex" className="hover:text-white">{t("pokedex.title")}</Link></li>
               <li><Link href="/leaderboard" className="hover:text-white">{t("nav.leaderboard")}</Link></li>
