@@ -271,7 +271,7 @@ export default function TopupPage() {
                 <div className="py-4 text-center text-xs text-white/35">{lang === "th" ? "ยังไม่มีรายการ" : "No top-ups yet"}</div>
               ) : (
                 list.map((row) => (
-                  <div key={row.id} className="flex items-center justify-between gap-2 rounded-xl border border-white/8 bg-black/20 px-3 py-2.5 text-xs">
+                  <div key={row.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/8 bg-black/20 px-3 py-2.5 text-xs">
                     <div>
                       <div className="font-semibold text-white/80">฿{fmt(row.amount_thb)}</div>
                       <div className="text-[10px] text-white/35">{row.ref_code} · {new Date(row.created_at).toLocaleString(lang === "th" ? "th-TH" : "en-GB")}</div>

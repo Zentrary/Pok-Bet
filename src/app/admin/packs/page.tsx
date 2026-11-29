@@ -221,6 +221,8 @@ export default function AdminPacks() {
       {rows === null ? (
         <div className="mt-4 space-y-2">{Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-16" />)}</div>
       ) : (
+        <>
+        <div className="hidden md:block">
         <Card className="mt-4 overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
@@ -298,6 +300,76 @@ export default function AdminPacks() {
             </table>
           </div>
         </Card>
+        </div>
+
+        {/* mobile: card per pack so status + actions are reachable without sideways scrolling */}
+        <div className="mt-4 space-y-2 md:hidden">
+          {pageRows.map((p) => (
+            <Card key={p.id} className="p-3.5">
+              <div className="flex items-center gap-3">
+                <div className="h-14 w-11 shrink-0 overflow-hidden rounded bg-white/5">
+                  {p.hero_image && (
+                    <img src={p.hero_image} alt="" className="h-full w-full object-contain" loading="lazy" />
+                  )}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1 text-sm font-medium text-white/85">
+                    {p.is_featured && <Star className="h-3 w-3 shrink-0 text-gold" />}
+                    <span className="truncate">{lang === "th" ? p.name : p.name_en || p.name}</span>
+                  </div>
+                  <div className="truncate text-[11px] text-white/35">{p.set_name} · {p.slug}</div>
+                </div>
+              </div>
+              <div className="mt-2.5 grid grid-cols-3 gap-2 text-center">
+                <div className="rounded-lg border border-white/8 bg-black/25 px-2 py-1.5">
+                  <div className="text-[9px] uppercase tracking-wide text-white/40">{lang === "th" ? "ราคา" : "Price"}</div>
+                  <div className="font-mono text-xs font-semibold text-gold">{fmt(p.price_points)}</div>
+                </div>
+                <div className="rounded-lg border border-white/8 bg-black/25 px-2 py-1.5">
+                  <div className="text-[9px] uppercase tracking-wide text-white/40">Cards</div>
+                  <div className="font-mono text-xs text-white/70">{p.cards_per_pack}</div>
+                </div>
+                <div className="rounded-lg border border-white/8 bg-black/25 px-2 py-1.5">
+                  <div className="text-[9px] uppercase tracking-wide text-white/40">{lang === "th" ? "สต็อก" : "Stock"}</div>
+                  <div className="font-mono text-xs text-white/70">{p.stock_sold ?? 0}/{p.stock_total ?? "∞"}</div>
+                </div>
+              </div>
+              <div className="mt-2.5 flex items-center gap-2">
+                <select
+                  value={p.status}
+                  onChange={(e) => void setPackStatus(p, e.target.value)}
+                  className="min-w-0 flex-1 rounded-lg border border-white/10 bg-black/40 px-2 py-2 text-[11px]"
+                >
+                  <option value="active">active</option>
+                  <option value="paused">paused</option>
+                  <option value="draft">draft</option>
+                  <option value="sold_out">sold_out</option>
+                  <option value="archived">archived</option>
+                </select>
+                <Link href={`/admin/rates?pack=${p.id}`}>
+                  <Button size="sm" variant="ghost" className="min-h-10"><Gauge className="h-3.5 w-3.5" /></Button>
+                </Link>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="min-h-10"
+                  onClick={() => {
+                    setEditing(p);
+                    setForm({
+                      price: String(p.price_points),
+                      stock: String(p.stock_total ?? ""),
+                      daily: String(p.per_user_daily_limit ?? ""),
+                      featured: p.is_featured,
+                    });
+                  }}
+                >
+                  {lang === "th" ? "แก้ไข" : "Edit"}
+                </Button>
+              </div>
+            </Card>
+          ))}
+        </div>
+        </>
       )}
       {rows !== null && pageCount > 1 && (
         <div className="mt-4 flex items-center justify-center gap-2">

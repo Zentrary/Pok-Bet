@@ -220,15 +220,18 @@ export default function LeaderboardPage() {
         <>
           {/* ── podium ───────────────────────────────────────────── */}
           <div className="mt-5 grid gap-3 sm:grid-cols-3">
-            {[1, 0, 2].map((slot, order) => {
+            {/* DOM order = rank order (1,2,3) so phones read top-down correctly;
+                on sm+ the order utilities rebuild the podium look (2,1,3) */}
+            {[0, 1, 2].map((slot) => {
               const r = podium[slot];
-              if (!r) return <div key={order} />;
+              if (!r) return <div key={slot} />;
               const first = slot === 0;
               return (
                 <Card
                   key={r.username}
                   className={cn(
                     "relative overflow-hidden p-4 text-center",
+                    slot === 0 ? "order-1 sm:order-2" : slot === 1 ? "order-2 sm:order-1" : "order-3",
                     podiumTone[slot],
                     first && "sm:-mt-3 sm:pb-6",
                     profile?.username === r.username && "ring-2 ring-gold/40",

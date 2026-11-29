@@ -260,7 +260,7 @@ export default function AdminCodesPage() {
           </Card>
         ) : (
           filtered.map((c) => (
-            <Card key={String(c.code)} className="flex flex-wrap items-center gap-3 p-4">
+            <Card key={String(c.code)} className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:gap-3">
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-mono text-sm font-bold text-gold">{String(c.code)}</span>
@@ -273,7 +273,7 @@ export default function AdminCodesPage() {
                   {c.ends_label ? ` · ${th ? "หมดอายุ" : "ends"} ${c.ends_label}` : ""}
                 </div>
               </div>
-              <div className="flex shrink-0 items-center gap-1.5">
+              <div className="flex flex-wrap items-center gap-1.5 sm:shrink-0">
                 <Button variant="ghost" onClick={() => void copyCode(String(c.code))}>
                   <Copy className="h-3.5 w-3.5" /> {th ? "คัดลอก" : "Copy"}
                 </Button>

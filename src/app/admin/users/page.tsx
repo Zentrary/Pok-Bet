@@ -131,6 +131,8 @@ export default function AdminUsers() {
       {rows === null ? (
         <div className="mt-4 space-y-2">{Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-14" />)}</div>
       ) : (
+        <>
+        <div className="hidden md:block">
         <Card className="mt-4 overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
@@ -183,6 +185,50 @@ export default function AdminUsers() {
             </table>
           </div>
         </Card>
+        </div>
+
+        {/* mobile: one card per member — every action visible without sideways scrolling */}
+        <div className="mt-4 space-y-2 md:hidden">
+          {rows.map((u) => (
+            <Card key={u.id} className="p-3.5">
+              <div className="flex items-center gap-2.5">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-violet/20 text-[11px] font-bold text-violet-200">
+                  {u.username.slice(0, 2).toUpperCase()}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5 text-sm font-medium text-white/85">
+                    <span className="truncate">{u.username}</span>
+                    {u.role !== "customer" && <Badge className="border-gold/30 bg-gold/10 text-[9px] text-gold">{u.role}</Badge>}
+                  </div>
+                  <div className="text-[10px] text-white/35">{new Date(u.created_at).toLocaleDateString("th-TH")}</div>
+                </div>
+                <Badge className={u.status === "active" ? "border-emerald-400/30 bg-emerald-500/10 text-emerald-300" : "border-red-400/30 bg-red-500/10 text-red-300"}>
+                  {u.status}
+                </Badge>
+              </div>
+              <div className="mt-2.5 grid grid-cols-2 gap-2">
+                <div className="rounded-lg border border-white/8 bg-black/25 px-2.5 py-1.5">
+                  <div className="text-[10px] uppercase tracking-wide text-white/40">{lang === "th" ? "พอยต์" : "Balance"}</div>
+                  <div className="font-mono text-sm text-gold">{fmt(u.balance ?? 0)}</div>
+                </div>
+                <div className="rounded-lg border border-white/8 bg-black/25 px-2.5 py-1.5">
+                  <div className="text-[10px] uppercase tracking-wide text-white/40">{lang === "th" ? "เติมสะสม" : "Lifetime"}</div>
+                  <div className="font-mono text-sm text-white/60">฿{fmt(u.lifetime_topup ?? 0)}</div>
+                </div>
+              </div>
+              <div className="mt-2.5 flex gap-2">
+                <Button size="sm" variant="ghost" className="min-h-10 flex-1" onClick={() => setEditing(u)}>
+                  <Wallet className="h-3.5 w-3.5" /> {lang === "th" ? "ปรับพอยต์" : "Adjust"}
+                </Button>
+                <Button size="sm" variant="ghost" className="min-h-10 flex-1" onClick={() => void setStatus(u, u.status === "active" ? "suspended" : "active")}>
+                  {u.status === "active" ? <ShieldBan className="h-3.5 w-3.5 text-red-400" /> : <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />}
+                  {u.status === "active" ? (lang === "th" ? "ระงับ" : "Suspend") : (lang === "th" ? "ปลดระงับ" : "Restore")}
+                </Button>
+              </div>
+            </Card>
+          ))}
+        </div>
+        </>
       )}
 
       <Modal open={!!editing} onClose={() => setEditing(null)}>
