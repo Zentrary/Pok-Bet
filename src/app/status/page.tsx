@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { headers } from "next/headers";
 
 export const dynamic = "force-dynamic";
-export const metadata: Metadata = { title: "สถานะระบบ — TCGBet" };
+export const metadata: Metadata = { title: "สถานะระบบ" };
 
 type Stats = {
   packs: number;
