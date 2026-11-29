@@ -133,7 +133,7 @@ export default function ShippingPage() {
                   {s.items.slice(0, 10).map((i) => (
                     <div key={i.vault_item_id} className="w-12 overflow-hidden rounded border" style={{ borderColor: `${i.tier_color}55` }}>
                       {i.image_small ? (
-                        // eslint-disable-next-line @next/next/no-img-element
+
                         <img src={i.image_small} alt={i.card_name} className="aspect-[5/7] w-full object-contain" loading="lazy" />
                       ) : (
                         <div className="aspect-[5/7] bg-white/5" />

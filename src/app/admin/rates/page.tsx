@@ -1,7 +1,7 @@
 "use client";
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { FlaskConical, Save, Sparkles, Wand2 } from "lucide-react";
+import { FlaskConical, RotateCcw, Save, Sparkles, Wand2 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { useToast } from "@/components/providers";
 import { useI18n } from "@/lib/i18n";
@@ -87,7 +87,7 @@ function RatesInner() {
       push(error.message.replace(/_/g, " "), "error");
       return;
     }
-    push(t("common.save") + " ✓", "success");
+    push(t("common.save"), "success");
     setOriginal({ ...weights });
   };
 
@@ -100,6 +100,44 @@ function RatesInner() {
       return;
     }
     push(lang === "th" ? `ปรับอัตโนมัติแล้ว · RTP ${data?.rtp_pct}%` : `Rebalanced · RTP ${data?.rtp_pct}%`, "success");
+    await loadRates();
+    void simulate();
+  };
+
+  const resetDefaults = async () => {
+    const ok = window.confirm(
+      lang === "th"
+        ? "คืนค่าโอกาสดรอปของซองนี้กลับเป็นค่าเริ่มต้นจากระบบ?"
+        : "Reset this pack's drop rates back to the system defaults?",
+    );
+    if (!ok) return;
+    setBusy(true);
+    const { data, error } = await supabase.rpc("tcg_admin_reset_pack_rates", { p_pack: packId });
+    setBusy(false);
+    if (error) {
+      push(error.message.replace(/_/g, " "), "error");
+      return;
+    }
+    push(lang === "th" ? `คืนค่าเริ่มต้นแล้ว · ${data?.packs ?? 1} ซอง` : `Default rates restored`, "success");
+    await loadRates();
+    void simulate();
+  };
+
+  const resetAll = async () => {
+    const ok = window.confirm(
+      lang === "th"
+        ? "คืนค่าโอกาสดรอปของทุกซองกลับเป็นค่าเริ่มต้น? การกระทำนี้มีผลกับทุกซองที่เปิดขาย"
+        : "Reset drop rates for ALL packs back to defaults? This affects every live pack.",
+    );
+    if (!ok) return;
+    setBusy(true);
+    const { data, error } = await supabase.rpc("tcg_admin_reset_pack_rates");
+    setBusy(false);
+    if (error) {
+      push(error.message.replace(/_/g, " "), "error");
+      return;
+    }
+    push(lang === "th" ? `คืนค่าทุกซองแล้ว · ${data?.packs ?? 0} ซอง` : `Restored defaults for ${data?.packs ?? 0} packs`, "success");
     await loadRates();
     void simulate();
   };
@@ -193,10 +231,16 @@ function RatesInner() {
               {lang === "th" ? "ย้อนกลับ" : "Revert"}
             </Button>
             <Button variant="ghost" onClick={simulate} loading={simBusy}>
-              <FlaskConical className="h-4 w-4" /> {t("admin.sim")}
+              <FlaskConical className="h-4 w-4" /> {lang === "th" ? "จำลอง 1,000 ซอง" : "Simulate 1,000"}
             </Button>
             <Button variant="gold" onClick={autoBalance} loading={busy} disabled={!packId}>
-              <Wand2 className="h-4 w-4" /> {lang === "th" ? "ปรับสมดุลอัตโนมัติ (RTP 75%)" : "Auto-balance to 75% RTP"}
+              <Wand2 className="h-4 w-4" /> {lang === "th" ? "ปรับอัตโนมัติ" : "Auto-balance"}
+            </Button>
+            <Button variant="ghost" onClick={resetDefaults} loading={busy} disabled={!packId}>
+              <RotateCcw className="h-4 w-4" /> {lang === "th" ? "คืนค่าเริ่มต้นซองนี้" : "Reset this pack"}
+            </Button>
+            <Button variant="ghost" onClick={resetAll} loading={busy}>
+              <RotateCcw className="h-4 w-4" /> {lang === "th" ? "คืนค่าทุกซอง" : "Reset all packs"}
             </Button>
           </div>
           <p className="mt-3 text-[11px] text-white/30">

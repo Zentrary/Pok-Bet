@@ -17,84 +17,99 @@ export type CoverPack = {
   } | null;
 };
 
-function hashAccent(seed: string) {
+function hue(seed: string) {
   let h = 0;
   for (let i = 0; i < seed.length; i++) h = (h * 31 + seed.charCodeAt(i)) % 360;
   return h;
 }
 
 /**
- * Official-Style Foil Pack Renderer.
- * Composes the real set logo + real hero card artwork + set symbol inside one
- * consistent foil design — used when no official booster artwork is available.
+ * Booster pack cover.
+ * - `manual` + cover_url  -> real product photo (full bleed)
+ * - otherwise             -> sealed-foil wrapper rendered from the set art:
+ *                            logo forward, crimped edges, holo sweep, no card pasted in the middle.
  */
-export function PackCover({ pack, className }: { pack: CoverPack; className?: string }) {
-  if (pack.cover_mode === "manual" && pack.cover_url) {
+export function PackCover({ pack, className, compact = false }: { pack: CoverPack; className?: string; compact?: boolean }) {
+  if ((pack.cover_mode === "manual" || pack.cover_mode === "image") && pack.cover_url) {
     return (
-      <div className={cn("relative aspect-[3/4.15] w-full overflow-hidden rounded-2xl bg-[#12141b]", className)}>
-        {/* eslint-disable-next-line @next/next/no-img-element */}
+      <div className={cn("relative aspect-[3/4.2] w-full overflow-hidden rounded-xl bg-[#0b0d13]", className)}>
         <img src={pack.cover_url} alt={pack.name} className="h-full w-full object-cover" loading="lazy" />
+        <div className="pointer-events-none absolute inset-0 rounded-xl ring-1 ring-inset ring-white/15" />
+        <div className="pointer-events-none absolute inset-0 rounded-xl shadow-[inset_0_-40px_60px_-30px_rgba(0,0,0,0.8)]" />
       </div>
     );
   }
 
-  const hue = hashAccent(pack.slug);
+  const h = hue(pack.slug);
   const logo = pack.config?.logo;
   const symbol = pack.config?.symbol;
   const hero = pack.config?.hero_image;
-  const cardsLine = `${pack.config?.cards_per_pack ?? 10} CARDS`;
-  const label = pack.name_en || pack.name;
+  const cards = pack.config?.cards_per_pack ?? 10;
+  const title = (pack.name_en || pack.name).replace(/\s*Booster$/i, "").replace(/^ซอง\s*/, "");
+  const accent = `hsl(${h} 85% 62%)`;
+  const accent2 = `hsl(${(h + 45) % 360} 85% 62%)`;
 
   return (
     <div
-      className={cn("group relative aspect-[3/4.15] w-full overflow-hidden rounded-2xl border border-white/10 shadow-[0_24px_60px_-30px_rgba(0,0,0,0.9)]", className)}
-      style={{
-        background: `linear-gradient(160deg, hsl(${hue} 55% 12%) 0%, #0d0f15 42%, hsl(${(hue + 40) % 360} 60% 16%) 100%)`,
-      }}
+      className={cn(
+        "relative aspect-[3/4.2] w-full overflow-hidden rounded-[10px] border border-white/15",
+        "shadow-[0_26px_60px_-28px_rgba(0,0,0,0.95)]",
+        className,
+      )}
+      style={{ background: "#07090f" }}
     >
-      {/* foil sweep */}
-      <div className="pointer-events-none absolute inset-0 opacity-70">
-        <div className="absolute -inset-x-10 -top-24 h-72 rotate-[18deg] bg-gradient-to-b from-white/20 via-white/0 to-transparent blur-2xl" />
-        <div className="absolute inset-y-0 -left-1/3 w-1/2 rotate-12 bg-gradient-to-r from-transparent via-white/12 to-transparent transition-transform duration-700 group-hover:translate-x-24" />
-      </div>
-      {/* crimped top */}
-      <div className="absolute inset-x-0 top-0 h-5 bg-[repeating-linear-gradient(90deg,#ffffff22_0_3px,#ffffff08_3px_6px)] opacity-60" />
-      <div className="absolute inset-x-0 bottom-0 h-5 bg-[repeating-linear-gradient(90deg,#ffffff22_0_3px,#ffffff08_3px_6px)] opacity-60" />
+      {/* real sealed-foil wrapper, recoloured per set */}
+      <img
+        src="/foil-pack.jpg"
+        alt=""
+        aria-hidden
+        loading="lazy"
+        className="absolute inset-0 h-full w-full object-cover"
+        style={{ filter: `hue-rotate(${h}deg) saturate(1.15) contrast(1.05)` }}
+      />
+      <div
+        className="pointer-events-none absolute inset-0 mix-blend-soft-light"
+        style={{ background: `radial-gradient(120% 70% at 50% 20%, ${accent}55, transparent 62%)` }}
+      />
+      <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,rgba(3,5,10,0.72)_0%,rgba(3,5,10,0.12)_26%,rgba(3,5,10,0.08)_52%,rgba(3,5,10,0.78)_88%,rgba(3,5,10,0.92)_100%)]" />
 
-      <div className="relative flex h-full flex-col justify-between p-3 sm:p-4">
-        <div className="flex items-start justify-between gap-2">
+      <div className="relative flex h-full flex-col items-center px-3 pb-4 pt-6 text-center">
+        {/* set logo */}
+        <div className="flex w-full items-center justify-center">
           {logo ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={`${logo}.webp`} alt={label} className="max-h-10 w-auto max-w-[70%] object-contain drop-shadow-[0_2px_8px_rgba(0,0,0,0.6)]" loading="lazy" />
-          ) : (
-            <span className="font-display text-xs font-bold uppercase tracking-wide text-white/80">{label}</span>
-          )}
-          {symbol && (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={`${symbol}.webp`} alt="" className="h-6 w-6 object-contain opacity-80" loading="lazy" />
-          )}
-        </div>
-
-        <div className="relative my-1 flex flex-1 items-center justify-center">
-          {hero ? (
-            // eslint-disable-next-line @next/next/no-img-element
             <img
-              src={hero}
-              alt={pack.config?.hero_name || label}
+              src={logo}
+              alt={title}
+              className="max-h-[22%] w-[88%] object-contain drop-shadow-[0_6px_16px_rgba(0,0,0,0.75)]"
               loading="lazy"
-              className="max-h-full w-auto rotate-[-4deg] rounded-md shadow-[0_18px_40px_-12px_rgba(0,0,0,0.9)] ring-1 ring-white/20 transition-transform duration-500 group-hover:rotate-0 group-hover:scale-[1.03]"
             />
           ) : (
-            <div className="font-display text-center text-sm text-white/50">{label}</div>
+            <span className="font-display text-[13px] font-extrabold uppercase leading-tight tracking-[0.12em] text-white/95 drop-shadow">
+              {title}
+            </span>
           )}
-          <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/40 via-transparent to-transparent" />
         </div>
 
-        <div className="flex items-end justify-between gap-2">
-          <div className="rounded-full border border-white/15 bg-black/40 px-2 py-0.5 text-[9px] font-bold tracking-widest text-white/70">
-            {cardsLine}
+        {!compact && (
+          <div className="mt-1 flex items-center gap-1.5 rounded-full bg-black/30 px-2 py-0.5 backdrop-blur-sm">
+            {symbol && <img src={symbol} alt="" className="h-3 w-3 object-contain opacity-85" loading="lazy" />}
+            <span className="text-[7px] font-bold uppercase tracking-[0.26em] text-white/60">Trading Card Game</span>
           </div>
-          <div className="text-right text-[9px] font-semibold uppercase tracking-widest text-white/40">TCGBet</div>
+        )}
+
+        <div className="mt-auto flex w-full flex-col items-center gap-1.5">
+          <div
+            className="rounded-[5px] px-2.5 py-1 shadow-[0_6px_18px_-8px_rgba(0,0,0,0.9)]"
+            style={{ background: `linear-gradient(180deg, ${accent}dd, ${accent2}aa)`, color: "#0a0c12" }}
+          >
+            <span className="font-display text-[10px] font-black uppercase tracking-[0.14em]">
+              {cards} cards
+            </span>
+          </div>
+          <div className="w-full rounded-[4px] bg-black/60 px-2 py-1 backdrop-blur-sm">
+            <div className="truncate text-[9px] font-bold text-white/85">{title}</div>
+            <div className="text-[7px] font-semibold uppercase tracking-[0.28em] text-white/45">Sealed · TCGBet</div>
+          </div>
         </div>
       </div>
     </div>

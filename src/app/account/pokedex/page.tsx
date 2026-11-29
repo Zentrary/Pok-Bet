@@ -1,89 +1,229 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { BookOpen, Check, Search } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/components/providers";
 import { useI18n } from "@/lib/i18n";
-import { Button, Card, Skeleton } from "@/components/ui";
+import { Button, Card, Input, Skeleton } from "@/components/ui";
+import { fmt } from "@/lib/utils";
 
-type Row = { set_id: string; owned_distinct: number; total_owned: number; set_total: number; set_name?: string; series?: string };
+type Owned = { species: string; owned: number; image_small: string | null; last_at: string | null };
+type Species = { species: string; card_count: number; set_count: number; image_small: string | null };
 
-export default function PokedexPage() {
+const PAGE = 60;
+
+export default function CollectionBookPage() {
   const { lang, t } = useI18n();
   const { profile } = useAuth();
-  const [rows, setRows] = useState<Row[] | null>(null);
+  const [tab, setTab] = useState<"mine" | "all">("mine");
+  const [owned, setOwned] = useState<Owned[] | null>(null);
+  const [rows, setRows] = useState<Species[] | null>(null);
+  const [total, setTotal] = useState<number | null>(null);
+  const [q, setQ] = useState("");
+  const [limit, setLimit] = useState(PAGE);
 
   useEffect(() => {
     if (!profile) return;
-    const load = async () => {
-      const { data } = await supabase
-        .from("tcg_v_set_progress")
-        .select("set_id,owned_distinct,total_owned,set_total")
-        .eq("user_id", profile.id)
-        .order("owned_distinct", { ascending: false })
-        .limit(200);
-      const progress = (data as Row[]) ?? [];
-      if (!progress.length) {
-        setRows([]);
-        return;
-      }
-      const { data: sets } = await supabase
-        .from("tcg_sets")
-        .select("id,name,series_id")
-        .in("id", progress.map((r) => r.set_id));
-      const map = new Map((sets ?? []).map((s) => [s.id, s]));
-      setRows(progress.map((r) => ({ ...r, set_name: map.get(r.set_id)?.name, series: map.get(r.set_id)?.series_id ?? undefined })));
-    };
-    void load();
+    void supabase
+      .from("tcg_v_user_species")
+      .select("species,owned,image_small,last_at")
+      .eq("user_id", profile.id)
+      .order("owned", { ascending: false })
+      .limit(2000)
+      .then(({ data }) => setOwned((data as Owned[]) ?? []));
   }, [profile]);
+
+  useEffect(() => {
+    if (!profile || tab !== "all") return;
+    let alive = true;
+    setRows(null);
+    void (async () => {
+      let query = supabase
+        .from("tcg_v_species")
+        .select("species,card_count,set_count,image_small", { count: "exact" })
+        .order("species", { ascending: true })
+        .limit(limit);
+      if (q.trim()) query = query.ilike("species", `%${q.trim()}%`);
+      const { data, count } = await query;
+      if (!alive) return;
+      setRows((data as Species[]) ?? []);
+      setTotal(count ?? null);
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [profile, tab, q, limit]);
+
+  const ownedMap = useMemo(() => {
+    const m = new Map<string, Owned>();
+    (owned ?? []).forEach((r) => m.set(r.species, r));
+    return m;
+  }, [owned]);
+
+  const totalOwnedCards = (owned ?? []).reduce((s, r) => s + r.owned, 0);
+  const catalogSize = 4572;
 
   if (!profile)
     return (
       <div className="mx-auto max-w-md px-4 py-24 text-center">
         <p className="text-sm text-white/50">{lang === "th" ? "กรุณาเข้าสู่ระบบ" : "Please sign in"}</p>
-        <Link href="/login" className="mt-4 inline-block"><Button>{t("nav.login")}</Button></Link>
+        <Link href="/login" className="mt-4 inline-block">
+          <Button>{t("nav.login")}</Button>
+        </Link>
       </div>
     );
 
   return (
-    <div className="mx-auto max-w-4xl px-4 py-10 sm:px-6">
-      <h1 className="font-display text-2xl font-extrabold">{t("pokedex.title")}</h1>
-      <p className="mt-1 text-sm text-white/45">
-        {lang === "th" ? "ความคืบหน้าการสะสมการ์ดในแต่ละชุด (นับใบที่ไม่ซ้ำ)" : "Unique cards collected per set."}
-      </p>
+    <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.2em] text-white/35">
+            <BookOpen className="h-3.5 w-3.5" /> {lang === "th" ? "สมุดสะสม" : "Collection book"}
+          </div>
+          <h1 className="mt-2 font-display text-2xl font-extrabold sm:text-3xl">
+            {lang === "th" ? "สมุดบันทึกการ์ดของฉัน" : "My card notebook"}
+          </h1>
+          <p className="mt-1 max-w-xl text-sm text-white/45">
+            {lang === "th"
+              ? "ทุกใบที่คุณเคยเปิดได้จะถูกบันทึกไว้ที่นี่ พร้อมจำนวนที่ถืออยู่จริง"
+              : "Every card you have ever pulled is recorded here, with how many you hold."}
+          </p>
+        </div>
+        <div className="flex gap-6 text-right">
+          <div>
+            <div className="font-display text-2xl font-extrabold text-gold">{fmt(totalOwnedCards)}</div>
+            <div className="text-[10px] uppercase tracking-wide text-white/35">{lang === "th" ? "ใบทั้งหมด" : "Cards held"}</div>
+          </div>
+          <div>
+            <div className="font-display text-2xl font-extrabold">
+              {owned?.length ?? 0}
+              <span className="text-sm font-semibold text-white/25"> / {fmt(catalogSize)}</span>
+            </div>
+            <div className="text-[10px] uppercase tracking-wide text-white/35">{lang === "th" ? "ชนิดที่เคยได้" : "Species seen"}</div>
+          </div>
+        </div>
+      </div>
 
-      {rows === null ? (
-        <div className="mt-6 space-y-2">
-          {Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-16 w-full" />)}
+      <div className="mt-7 flex flex-wrap items-center gap-2 border-b border-white/8 pb-3">
+        {(
+          [
+            ["mine", lang === "th" ? "การ์ดที่ฉันมี" : "My cards"],
+            ["all", lang === "th" ? "แค็ตตาล็อกทั้งหมด" : "Full catalog"],
+          ] as const
+        ).map(([key, label]) => (
+          <button
+            key={key}
+            onClick={() => {
+              setTab(key);
+              setLimit(PAGE);
+            }}
+            className={`rounded-lg px-3 py-1.5 text-sm transition ${
+              tab === key ? "bg-white/10 text-white" : "text-white/50 hover:text-white"
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+        {tab === "all" && (
+          <div className="relative ml-auto w-full sm:w-64">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-white/25" />
+            <Input
+              value={q}
+              onChange={(e) => {
+                setQ(e.target.value);
+                setLimit(PAGE);
+              }}
+              placeholder={lang === "th" ? "ค้นหาชื่อการ์ด" : "Search a card"}
+              className="pl-9"
+            />
+          </div>
+        )}
+      </div>
+
+      {tab === "mine" && (owned === null ? <TileSkeletons /> : owned.length === 0 ? <EmptyState lang={lang} /> : (
+        <div className="mt-5 grid grid-cols-3 gap-3 sm:grid-cols-4 lg:grid-cols-6">
+          {owned.map((r) => (
+            <Tile key={r.species} name={r.species} image={r.image_small} owned={r.owned} lang={lang} />
+          ))}
         </div>
-      ) : rows.length === 0 ? (
-        <Card className="mt-8 p-12 text-center text-sm text-white/40">
-          {lang === "th" ? "ยังไม่มีการ์ดในคลัง เปิดซองเพื่อเริ่มสะสม" : "No cards yet — open a pack to start."}
-          <div className="mt-4"><Link href="/packs"><Button variant="gold">{t("home.cta")}</Button></Link></div>
-        </Card>
-      ) : (
-        <div className="mt-6 space-y-2">
-          {rows.map((r) => {
-            const pct = Math.min(100, Math.round((r.owned_distinct / Math.max(1, r.set_total)) * 100));
-            return (
-              <Card key={r.set_id} className="p-4">
-                <div className="flex items-center justify-between gap-3">
-                  <div className="min-w-0">
-                    <div className="truncate text-sm font-semibold">{r.set_name || r.set_id}</div>
-                    <div className="text-[11px] text-white/40">
-                      {r.owned_distinct}/{r.set_total} {lang === "th" ? "ใบไม่ซ้ำ" : "unique"} · {r.total_owned} {lang === "th" ? "ใบทั้งหมด" : "total"}
-                    </div>
-                  </div>
-                  <div className="font-display text-lg font-bold text-violet-300">{pct}%</div>
-                </div>
-                <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/8">
-                  <div className="h-full rounded-full bg-gradient-to-r from-violet to-cyan" style={{ width: `${pct}%` }} />
-                </div>
-              </Card>
-            );
-          })}
-        </div>
-      )}
+      ))}
+
+      {tab === "all" && (rows === null ? <TileSkeletons /> : (
+        <>
+          <div className="mt-5 grid grid-cols-3 gap-3 sm:grid-cols-4 lg:grid-cols-6">
+            {rows.map((r) => (
+              <Tile
+                key={r.species}
+                name={r.species}
+                image={r.image_small}
+                owned={ownedMap.get(r.species)?.owned ?? 0}
+                lang={lang}
+              />
+            ))}
+          </div>
+          {rows.length === 0 && (
+            <p className="py-16 text-center text-sm text-white/40">
+              {lang === "th" ? "ไม่พบการ์ดที่ค้นหา" : "No cards match that search."}
+            </p>
+          )}
+          {total !== null && rows.length < total && (
+            <div className="mt-8 flex justify-center">
+              <Button variant="ghost" onClick={() => setLimit((l) => l + PAGE)}>
+                {lang === "th" ? "โหลดเพิ่ม" : "Load more"}
+              </Button>
+            </div>
+          )}
+        </>
+      ))}
     </div>
+  );
+}
+
+function Tile({ name, image, owned, lang }: { name: string; image: string | null; owned: number; lang: string }) {
+  return (
+    <div className={`group relative overflow-hidden rounded-xl border ${owned > 0 ? "border-white/12 bg-white/[0.04]" : "border-white/6 bg-white/[0.015]"}`}>
+      <div className={`relative aspect-[5/7] ${owned > 0 ? "" : "opacity-40 grayscale"}`}>
+        {image ? (
+
+          <img src={image} alt={name} loading="lazy" className="h-full w-full object-contain" />
+        ) : (
+          <div className="flex h-full items-center justify-center px-2 text-center text-[10px] text-white/30">{name}</div>
+        )}
+      </div>
+      <div className="flex items-center justify-between gap-1 border-t border-white/6 px-2 py-1.5">
+        <span className="truncate text-[11px] font-medium text-white/80">{name}</span>
+        {owned > 0 ? (
+          <span className="flex shrink-0 items-center gap-0.5 rounded-full bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-bold text-emerald-300">
+            <Check className="h-2.5 w-2.5" />×{owned}
+          </span>
+        ) : (
+          <span className="shrink-0 text-[9px] text-white/25">{lang === "th" ? "ยังไม่เคยได้" : "not yet"}</span>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function TileSkeletons() {
+  return (
+    <div className="mt-5 grid grid-cols-3 gap-3 sm:grid-cols-4 lg:grid-cols-6">
+      {Array.from({ length: 12 }).map((_, i) => (
+        <Skeleton key={i} className="aspect-[5/7] w-full rounded-xl" />
+      ))}
+    </div>
+  );
+}
+
+function EmptyState({ lang }: { lang: string }) {
+  return (
+    <Card className="mt-8 p-12 text-center text-sm text-white/45">
+      {lang === "th" ? "สมุดยังว่างอยู่ — เปิดซองแล้วการ์ดที่ได้จะถูกบันทึกที่นี่อัตโนมัติ" : "Your notebook is empty — pulls are recorded here automatically."}
+      <div className="mt-4">
+        <Link href="/packs">
+          <Button variant="gold">{lang === "th" ? "เลือกซองการ์ด" : "Browse packs"}</Button>
+        </Link>
+      </div>
+    </Card>
   );
 }

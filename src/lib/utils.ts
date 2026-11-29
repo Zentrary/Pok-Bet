@@ -36,7 +36,6 @@ export function timeLeft(iso: string) {
   return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
 }
 
-/** PromptPay (EMVCo) payload builder — client display only; server is source of truth for amounts. */
 export function promptPayPayload(target: string, amount: number) {
   const sanitized = target.replace(/[^0-9]/g, "");
   let targetField = "";

@@ -46,11 +46,36 @@ export default function PackPage({ params }: { params: Promise<{ slug: string }>
   const [tiers, setTiers] = useState<Tier[]>([]);
   const [chase, setChase] = useState<PoolCard[]>([]);
   const [opening, setOpening] = useState<number | null>(null);
+  const [qty, setQty] = useState(1);
+  const [qtyText, setQtyText] = useState("1");
+  const [openedToday, setOpenedToday] = useState(0);
+  const [dailyLimit, setDailyLimit] = useState<number | null>(null);
   const [poolOpen, setPoolOpen] = useState(false);
   const [pool, setPool] = useState<PoolCard[]>([]);
   const [poolLoading, setPoolLoading] = useState(false);
   const [poolQ, setPoolQ] = useState("");
   const [notFound, setNotFound] = useState(false);
+
+  useEffect(() => {
+    if (!pack?.id || !profile) return;
+    const start = new Date();
+    start.setHours(0, 0, 0, 0);
+    void Promise.all([
+      supabase.from("tcg_packs").select("per_user_daily_limit").eq("id", pack.id).maybeSingle(),
+      supabase
+        .from("tcg_pack_opens")
+        .select("quantity")
+        .eq("pack_id", pack.id)
+        .eq("user_id", profile.id)
+        .gte("created_at", start.toISOString()),
+    ]).then(([{ data: meta }, { data: rows }]) => {
+      setDailyLimit((meta?.per_user_daily_limit as number | null) ?? null);
+      setOpenedToday(((rows as { quantity: number }[]) ?? []).reduce((sum, r) => sum + Number(r.quantity ?? 0), 0));
+    });
+  }, [pack?.id, profile, opening]);
+
+  const remainingToday = dailyLimit === null ? null : Math.max(0, dailyLimit - openedToday);
+  const maxQty = remainingToday === null ? 99 : Math.max(1, Math.min(99, remainingToday));
 
   useEffect(() => {
     const load = async () => {
@@ -126,6 +151,15 @@ export default function PackPage({ params }: { params: Promise<{ slug: string }>
     if (!pack) return;
     if (pack.status !== "active") {
       push(t("pack.paused"), "error");
+      return;
+    }
+    if (remainingToday !== null && qty > remainingToday) {
+      push(
+        lang === "th"
+          ? `วันนี้เปิดซองนี้ได้อีก ${remainingToday} ซอง (ลิมิต ${dailyLimit} ซอง/วัน)`
+          : `Only ${remainingToday} more of this pack today (limit ${dailyLimit}/day)`,
+        "error",
+      );
       return;
     }
     if (balance < pack.price_points * qty) {
@@ -233,21 +267,99 @@ export default function PackPage({ params }: { params: Promise<{ slug: string }>
             </div>
           </div>
 
-          <div className="mt-5 grid gap-2 sm:grid-cols-3">
-            {[1, 5, 10].map((q) => (
+          <div className="mt-5 rounded-2xl border border-white/10 bg-white/[0.03] p-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex items-center gap-1 rounded-xl border border-white/10 bg-black/30 p-1">
+                <button
+                  type="button"
+                  aria-label={lang === "th" ? "ลดจำนวน" : "Decrease"}
+                  onClick={() => {
+                    const v = Math.max(1, qty - 1);
+                    setQty(v);
+                    setQtyText(String(v));
+                  }}
+                  className="flex h-9 w-9 items-center justify-center rounded-lg text-lg font-bold text-white/70 transition hover:bg-white/10 hover:text-white"
+                >
+                  −
+                </button>
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  max={99}
+                  value={qtyText}
+                  onChange={(e) => {
+                    const raw = e.target.value.replace(/[^0-9]/g, "").slice(0, 2);
+                    setQtyText(raw);
+                    const n = Number(raw);
+                    if (n >= 1) setQty(Math.min(maxQty, n));
+                  }}
+                  onBlur={() => {
+                    const n = Math.min(maxQty, Math.max(1, Number(qtyText) || 1));
+                    setQty(n);
+                    setQtyText(String(n));
+                  }}
+                  className="w-14 bg-transparent text-center font-display text-lg font-extrabold text-white outline-none [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                  aria-label={lang === "th" ? "จำนวนซอง" : "Number of packs"}
+                />
+                <button
+                  type="button"
+                  aria-label={lang === "th" ? "เพิ่มจำนวน" : "Increase"}
+                  onClick={() => {
+                    const v = Math.min(maxQty, qty + 1);
+                    setQty(v);
+                    setQtyText(String(v));
+                  }}
+                  className="flex h-9 w-9 items-center justify-center rounded-lg text-lg font-bold text-white/70 transition hover:bg-white/10 hover:text-white"
+                >
+                  +
+                </button>
+              </div>
+
               <Button
-                key={q}
-                variant={q === 1 ? "primary" : "ghost"}
-                onClick={() => start(q)}
+                onClick={() => start(qty)}
                 disabled={pack.status !== "active"}
-                className="justify-between"
+                size="lg"
+                className="min-w-[190px] flex-1 justify-between"
               >
                 <span className="flex items-center gap-2">
-                  <PackageOpen className="h-4 w-4" /> {q} {lang === "th" ? "ซอง" : q > 1 ? "packs" : "pack"}
+                  <PackageOpen className="h-4 w-4" />
+                  {lang === "th" ? "เปิด" : "Open"} {qty} {lang === "th" ? "ซอง" : qty > 1 ? "packs" : "pack"}
                 </span>
-                <span className="text-xs opacity-70">{fmt(pack.price_points * q)}</span>
+                <span className="text-xs opacity-75">{fmt(pack.price_points * qty)}</span>
               </Button>
-            ))}
+            </div>
+
+            <div className="mt-2 flex items-center gap-1.5">
+              <span className="text-[10px] uppercase tracking-wide text-white/30">{lang === "th" ? "ลัด" : "Quick"}</span>
+              {[1, 3, 5, 10].map((q) => (
+                <button
+                  key={q}
+                  type="button"
+                  onClick={() => {
+                    setQty(q);
+                    setQtyText(String(q));
+                  }}
+                  className={cn(
+                    "rounded-full border px-2.5 py-1 text-[11px] font-semibold transition",
+                    qty === q
+                      ? "border-violet-400/50 bg-violet-500/20 text-violet-200"
+                      : "border-white/10 bg-white/5 text-white/45 hover:text-white/80",
+                  )}
+                >
+                  {q}
+                </button>
+              ))}
+              <span className="ml-auto text-[11px] text-white/35">
+                {remainingToday !== null && dailyLimit !== null
+                  ? lang === "th"
+                    ? `เหลือ ${remainingToday}/${dailyLimit} ซองวันนี้ · รวม ${fmt(pack.price_points * qty)}`
+                    : `${remainingToday}/${dailyLimit} left today · total ${fmt(pack.price_points * qty)}`
+                  : lang === "th"
+                    ? `รวม ${fmt(pack.price_points * qty)}`
+                    : `Total ${fmt(pack.price_points * qty)}`}
+              </span>
+            </div>
           </div>
           {!profile && (
             <p className="mt-2 flex items-center gap-1.5 text-xs text-white/40">
@@ -259,7 +371,7 @@ export default function PackPage({ params }: { params: Promise<{ slug: string }>
             </p>
           )}
 
-          {/* ODDS */}
+          
           <Card className="mt-7 p-5">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2 font-display text-sm font-semibold">
@@ -298,7 +410,7 @@ export default function PackPage({ params }: { params: Promise<{ slug: string }>
             </button>
           </Card>
 
-          {/* CHASE */}
+          
           {chase.length > 0 && (
             <div className="mt-7">
               <div className="mb-3 font-display text-sm font-semibold">{t("pack.chase")}</div>
@@ -353,7 +465,20 @@ export default function PackPage({ params }: { params: Promise<{ slug: string }>
 
       {opening && (
         <OpeningStudio
-          pack={{ id: pack.id, name: pack.name, name_en: pack.name_en, price_points: pack.price_points, hero_image: pack.hero_image }}
+          pack={{
+            id: pack.id,
+            slug: pack.slug,
+            name: pack.name,
+            name_en: pack.name_en,
+            price_points: pack.price_points,
+            cover_mode: pack.cover_mode,
+            cover_url: pack.cover_url,
+            set_logo: pack.set_logo,
+            set_symbol: pack.set_symbol,
+            hero_image: pack.hero_image,
+            hero_name: pack.hero_name,
+            cards_per_pack: pack.cards_per_pack,
+          }}
           tiers={tiers.map((x) => ({ tier: x.tier, weight: x.weight }))}
           quantity={opening}
           onClose={() => {

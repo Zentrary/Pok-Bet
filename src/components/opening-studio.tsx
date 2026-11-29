@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Coins, Sparkles, Volume2, VolumeX, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Coins, Loader2, Sparkles, Volume2, VolumeX, X } from "lucide-react";
 import { supabase, type OpenResult, type PullCard } from "@/lib/supabase";
 import { useAuth, useToast } from "@/components/providers";
 import { useI18n } from "@/lib/i18n";
@@ -8,6 +8,10 @@ import { cn, fmt, uid } from "@/lib/utils";
 import { sfx, isSoundEnabled, setSoundEnabled } from "@/lib/sound";
 import { Button } from "@/components/ui";
 import { CardImage } from "@/components/card-image";
+import { RevealDeck } from "@/components/reveal-deck";
+import { PackCover } from "@/components/pack-cover";
+import { preloadImages } from "@/lib/preload";
+import { CardBack, DEFAULT_CARD_BACK, useCardBackImage } from "@/components/card-back";
 
 type TierRow = { tier: string; weight: number };
 
@@ -20,7 +24,20 @@ export function OpeningStudio({
   onClose,
   onFinished,
 }: {
-  pack: { id: string; name: string; name_en: string | null; price_points: number; cover_url?: string | null; hero_image?: string | null };
+  pack: {
+    id: string;
+    slug?: string;
+    name: string;
+    name_en: string | null;
+    price_points: number;
+    cover_mode?: string;
+    cover_url?: string | null;
+    set_logo?: string | null;
+    set_symbol?: string | null;
+    hero_image?: string | null;
+    hero_name?: string | null;
+    cards_per_pack?: number;
+  };
   tiers: TierRow[];
   quantity: number;
   onClose: () => void;
@@ -38,21 +55,38 @@ export function OpeningStudio({
   const [sold, setSold] = useState(false);
   const [jackpot, setJackpot] = useState<PullCard | null>(null);
   const [sound, setSound] = useState(true);
+  const [ripping, setRipping] = useState(false);
+  const [burstKey, setBurstKey] = useState(0);
+  const [art, setArt] = useState({ done: 0, total: 0 });
+  const [openError, setOpenError] = useState<string | null>(null);
+  const [soldOut, setSoldOut] = useState(false);
+  const [autoRevealing, setAutoRevealing] = useState(false);
+  const revealTimers = useRef<number[]>([]);
+  const cardBack = useCardBackImage();
   const started = useRef(false);
+  const dragRef = useRef(0);
 
   useEffect(() => setSound(isSoundEnabled()), []);
 
   const runOpen = useCallback(async () => {
     if (started.current) return;
     started.current = true;
+    setOpenError(null);
     setPhase("opening");
     setBusy(true);
-    const { data, error } = await supabase.rpc("tcg_open_pack", {
-      p_pack_id: pack.id,
-      p_quantity: quantity,
-      p_idem: uid(),
-    });
-    setBusy(false);
+    let data: unknown = null;
+    let error: { message: string } | null = null;
+    try {
+      const res = await supabase.rpc("tcg_open_pack", {
+        p_pack_id: pack.id,
+        p_quantity: quantity,
+        p_idem: uid(),
+      });
+      data = res.data;
+      error = res.error;
+    } catch (e) {
+      error = { message: e instanceof Error ? e.message : "NETWORK_ERROR" };
+    }
     if (error) {
       const msg = error.message.includes("INSUFFICIENT_POINTS")
         ? t("pack.insufficient")
@@ -62,21 +96,46 @@ export function OpeningStudio({
             ? t("pack.paused")
             : error.message;
       push(msg, "error");
+      setOpenError(msg);
       sfx.error();
-      onClose();
+      started.current = false;
+      setBusy(false);
+      setRipping(false);
+      setDrag(0);
+      dragRef.current = 0;
+      setPhase("pack");
       return;
     }
     const res = data as OpenResult;
     setResult(res);
     onFinished(res.balance);
+    setArt({ done: 0, total: res.pulls.length });
+    await preloadImages(
+      [cardBack || DEFAULT_CARD_BACK, ...res.pulls.map((c) => c.image_large || c.image_small || "")],
+      { timeout: 6000, onProgress: (done, total) => setArt({ done, total }) },
+    );
+    setBusy(false);
+    setRipping(false);
     setPhase("reveal");
     sfx.open();
-  }, [pack.id, quantity, push, t, lang, onClose, onFinished]);
+  }, [pack.id, quantity, push, t, lang, onClose, onFinished, cardBack]);
 
-  const tear = () => {
-    sfx.tear();
-    void runOpen();
-  };
+  const tear = useCallback(() => {
+    if (busy || ripping) return;
+    setRipping(true);
+    setBurstKey((k) => k + 1);
+    try {
+      sfx.tear();
+    } catch {
+      /* audio is best-effort */
+    }
+    try {
+      navigator.vibrate?.(30);
+    } catch {
+      /* ignore */
+    }
+    window.setTimeout(() => void runOpen(), 480);
+  }, [busy, ripping, runOpen]);
 
   const onPointer = (e: React.PointerEvent<HTMLDivElement>) => {
     if (phase !== "pack") return;
@@ -86,22 +145,35 @@ export function OpeningStudio({
     setTilt({ x: px * 14, y: -py * 14 });
   };
 
-  // swipe-to-tear across the top of the pack
-  const swipeStart = useRef<number | null>(null);
+  const swipeStart = useRef<{ x: number; y: number } | null>(null);
+
+  const beginSwipe = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (phase !== "pack" || ripping) return;
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+    swipeStart.current = { x: e.clientX, y: e.clientY };
+  };
+
   const onSwipe = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (phase !== "pack") return;
-    if (swipeStart.current === null) {
-      swipeStart.current = e.clientX;
+    if (!swipeStart.current || phase !== "pack") return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const dx = Math.abs(e.clientX - swipeStart.current.x);
+    const dy = Math.abs(e.clientY - swipeStart.current.y) * 0.85;
+    const next = Math.min(1, Math.max(dx, dy) / (rect.width * 0.52));
+    dragRef.current = next;
+    setDrag(next);
+  };
+
+  const endSwipe = () => {
+    const pulled = dragRef.current;
+    swipeStart.current = null;
+    if (pulled > 0.34) {
+      tear();
       return;
     }
-    const rect = e.currentTarget.getBoundingClientRect();
-    const p = Math.min(1, Math.abs(e.clientX - swipeStart.current) / (rect.width * 0.7));
-    setDrag(p);
-  };
-  const endSwipe = () => {
-    if (drag > 0.55) tear();
-    else setDrag(0);
-    swipeStart.current = null;
+    dragRef.current = 0;
+    setDrag(0);
+    // a tap (no real drag) on the pack also opens it
+    if (pulled < 0.12) tear();
   };
 
   const pulls = result?.pulls ?? [];
@@ -125,14 +197,39 @@ export function OpeningStudio({
     }
   };
 
-  const revealAll = () => {
-    pulls.forEach((c, i) => {
-      setTimeout(() => {
+  const revealAll = useCallback(() => {
+    if (autoRevealing) {
+      revealTimers.current.forEach((id) => window.clearTimeout(id));
+      revealTimers.current = [];
+      setFlipped(Object.fromEntries(pulls.map((c) => [c.vault_item_id, true])));
+      setAutoRevealing(false);
+      return;
+    }
+    const pending = pulls.filter((c) => !flipped[c.vault_item_id]);
+    if (!pending.length) return;
+
+    const n = pending.length;
+    const base = Math.max(110, Math.min(380, 16000 / n));
+    const extra = (tier: string) =>
+      tier === "secret" ? 850 : tier === "illustration" ? 560 : tier === "ultra" ? 340 : tier === "rare" ? 150 : 0;
+
+    setAutoRevealing(true);
+    let at = 0;
+    pending.forEach((c, i) => {
+      at += base + extra(c.tier);
+      const id = window.setTimeout(() => {
         setFlipped((f) => (f[c.vault_item_id] ? f : { ...f, [c.vault_item_id]: true }));
         sfx.flip();
-      }, i * 90);
+        if (c.tier === "secret" || c.tier === "illustration") window.setTimeout(() => sfx.reveal(c.tier), 90);
+        if (i === pending.length - 1) setAutoRevealing(false);
+      }, at);
+      revealTimers.current.push(id);
     });
-  };
+  }, [autoRevealing, pulls, flipped]);
+
+  useEffect(() => {
+    return () => revealTimers.current.forEach((id) => window.clearTimeout(id));
+  }, []);
 
   const totalValue = pulls.reduce((s, p) => s + (p.buyback_points ?? 0), 0);
 
@@ -150,9 +247,12 @@ export function OpeningStudio({
     }
     sfx.coin();
     setSold(true);
+    setSoldOut(true);
     push(lang === "th" ? `ขายคืนสำเร็จ +${fmt(data.points_added)} พอยต์` : `Sold back for +${fmt(data.points_added)} pts`, "success");
     onFinished(data.balance);
     await refresh();
+    // cards are gone — leave the reveal screen instead of showing cards we no longer own
+    window.setTimeout(() => onClose(), 1250);
   };
 
   const keep = async () => {
@@ -162,7 +262,7 @@ export function OpeningStudio({
 
   return (
     <div className="fixed inset-0 z-[95] flex items-center justify-center bg-[#04050a]/95 backdrop-blur-md">
-      {/* top bar */}
+      
       <div className="absolute inset-x-0 top-0 z-20 flex items-center justify-between px-4 py-3">
         <div className="flex items-center gap-2 text-xs text-white/50">
           <Sparkles className="h-3.5 w-3.5 text-gold" />
@@ -186,7 +286,7 @@ export function OpeningStudio({
         </div>
       </div>
 
-      {/* jackpot banner */}
+      
       {jackpot && (
         <div className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center">
           <div className="animate-burst absolute h-[70vmin] w-[70vmin] rounded-full bg-[radial-gradient(circle,#f5c24b66,transparent_62%)]" />
@@ -200,132 +300,199 @@ export function OpeningStudio({
         </div>
       )}
 
-      {/* PHASE: pack */}
+      
       {phase === "pack" && (
         <div className="relative flex w-full max-w-sm flex-col items-center px-6">
           <div className="absolute -inset-10 rounded-full bg-violet/20 blur-3xl" />
           <div
             className="relative w-full touch-none select-none"
-            style={{ perspective: "1100px" }}
+            style={{ perspective: "1200px" }}
             onPointerMove={onPointer}
             onPointerLeave={() => setTilt({ x: 0, y: 0 })}
           >
             <div
               className="card-3d relative"
-              style={{ transform: `rotateY(${tilt.x}deg) rotateX(${tilt.y}deg)` }}
-              onPointerDown={onSwipe}
+              style={{
+                transform: ripping
+                  ? "scale(1.22) rotate(-2deg)"
+                  : `rotateY(${tilt.x}deg) rotateX(${tilt.y}deg) rotate(${drag * -1.6}deg) scale(${1 + drag * 0.025})`,
+                opacity: ripping ? 0 : 1,
+                transition: ripping
+                  ? "transform 520ms cubic-bezier(.16,.9,.3,1), opacity 460ms ease-out"
+                  : drag === 0
+                    ? "transform 420ms cubic-bezier(.2,.8,.2,1)"
+                    : undefined,
+              }}
+              onPointerDown={beginSwipe}
               onPointerMove={onSwipe}
               onPointerUp={endSwipe}
               onPointerCancel={endSwipe}
             >
-              <div className="foil relative aspect-[3/4.15] w-full overflow-hidden rounded-2xl border border-white/15">
-                {pack.hero_image && (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={pack.hero_image} alt="" className="absolute inset-0 m-auto max-h-[62%] w-auto rotate-[-4deg] rounded-md shadow-2xl" />
-                )}
-                <div className="absolute inset-x-0 top-0 h-10 bg-gradient-to-b from-black/60 to-transparent" />
-                <div className="absolute inset-x-4 top-3 flex items-center justify-between">
-                  <span className="rounded-full bg-black/50 px-2 py-0.5 text-[9px] font-bold tracking-widest text-white/70">
-                    {quantity}× BOOSTER
-                  </span>
-                  <span className="text-[9px] font-bold tracking-widest text-white/50">TCGBet</span>
-                </div>
-                {/* tear line */}
-                <div
-                  className="absolute inset-x-0 top-0 z-10 border-b-2 border-dashed border-white/40 transition-all"
-                  style={{ transform: `translateY(${drag * 46}px)`, opacity: 0.9 }}
+              <div className="relative w-full overflow-hidden rounded-xl">
+                <PackCover
+                  pack={{
+                    slug: pack.slug || pack.id,
+                    name: pack.name,
+                    name_en: pack.name_en,
+                    cover_mode: pack.cover_mode || "auto",
+                    cover_url: pack.cover_url ?? null,
+                    config: {
+                      logo: pack.set_logo ?? null,
+                      symbol: pack.set_symbol ?? null,
+                      hero_image: pack.hero_image ?? null,
+                      hero_name: pack.hero_name ?? null,
+                      cards_per_pack: pack.cards_per_pack ?? 10,
+                    },
+                  }}
                 />
-                <div className="absolute inset-x-0 bottom-4 text-center text-[10px] uppercase tracking-[0.2em] text-white/50">
-                  {t("open.tear")}
+
+                <div
+                  className="pointer-events-none absolute inset-0 transition-opacity duration-150"
+                  style={{
+                    opacity: drag * 0.95,
+                    background: "radial-gradient(circle at 50% 6%, rgba(255,255,255,0.9), rgba(255,255,255,0.14) 32%, transparent 62%)",
+                  }}
+                />
+
+                <div
+                  className="pointer-events-none absolute inset-x-0 top-0 origin-top"
+                  style={{
+                    opacity: drag > 0.02 ? 1 : 0,
+                    transform: `translateY(${-drag * 30}px) rotateX(${drag * -42}deg)`,
+                    transformStyle: "preserve-3d",
+                    transition: drag === 0 ? "transform 420ms ease, opacity 300ms ease" : undefined,
+                  }}
+                >
+                  <div
+                    className="h-9 bg-[linear-gradient(180deg,#efe9df,#c7bfb1_55%,#948c80)] shadow-[0_14px_28px_-10px_rgba(0,0,0,0.8)]"
+                    style={{
+                      clipPath:
+                        "polygon(0 0,100% 0,100% 72%,93% 88%,86% 68%,79% 90%,72% 70%,65% 92%,58% 70%,51% 90%,44% 68%,37% 90%,30% 70%,23% 92%,16% 72%,9% 88%,0 70%)",
+                    }}
+                  />
+                </div>
+
+                <div className="pointer-events-none absolute inset-x-0 bottom-3 text-center">
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-black/55 px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.22em] text-white/70 backdrop-blur-sm">
+                    <ChevronLeft className="h-3 w-3 animate-pulse" />
+                    {lang === "th" ? "ปัดเพื่อฉีก" : "Swipe to tear"}
+                    <ChevronRight className="h-3 w-3 animate-pulse" />
+                  </span>
                 </div>
               </div>
             </div>
           </div>
+
           <div className="mt-6 w-full">
-            <div className="mb-2 h-1.5 w-full overflow-hidden rounded-full bg-white/10">
-              <div className="h-full rounded-full bg-gradient-to-r from-violet to-cyan transition-all" style={{ width: `${drag * 100}%` }} />
+            <div className="mb-3 h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-violet via-[#a78bfa] to-cyan transition-[width] duration-150"
+                style={{ width: `${Math.round(drag * 100)}%` }}
+              />
             </div>
-            <Button className="w-full" size="lg" onClick={tear}>
+            <Button className="w-full" size="lg" onClick={tear} loading={ripping} disabled={ripping}>
               {lang === "th" ? "ฉีกซอง" : "Tear open"} · {fmt(pack.price_points * quantity)} {t("common.points")}
             </Button>
-            <p className="mt-2 text-center text-[11px] text-white/35">{t("open.tilt")}</p>
+            <p className="mt-2 text-center text-[11px] text-white/35">
+              {lang === "th" ? "กดที่ซองหรือปุ่มเพื่อฉีกได้เลย" : "Tap the pack or the button to rip it open"}
+            </p>
+            {openError && (
+              <div className="mt-3 rounded-xl border border-red-400/30 bg-red-500/10 px-3 py-2 text-center text-[12px] font-medium text-red-200">
+                {openError}
+              </div>
+            )}
           </div>
         </div>
       )}
 
-      {/* PHASE: opening */}
+      {soldOut && (
+        <div className="pointer-events-none fixed inset-0 z-[96] flex items-center justify-center bg-[#04050a]/70 backdrop-blur-sm">
+          <div className="animate-up flex flex-col items-center gap-2 rounded-3xl border border-gold/40 bg-black/70 px-9 py-7 text-center shadow-[0_30px_80px_-30px_#f5c24b66]">
+            <div className="flex h-16 w-16 items-center justify-center rounded-full bg-gold/15 ring-1 ring-gold/50">
+              <Coins className="h-8 w-8 text-gold" />
+            </div>
+            <div className="font-display text-xl font-extrabold text-gold">
+              {lang === "th" ? "ขายคืนเรียบร้อย" : "Sold back"}
+            </div>
+            <div className="text-sm text-white/70">
+              +{fmt(totalValue)} {t("common.points")}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {ripping && (
+        <div className="pointer-events-none fixed inset-0 z-[95] overflow-hidden">
+          <div className="rip-flash absolute inset-0 bg-white" />
+          <div className="rip-burst absolute left-1/2 top-1/2 h-[120vmax] w-[120vmax] -translate-x-1/2 -translate-y-1/2 rounded-full" />
+          <div className="rip-rays absolute left-1/2 top-1/2 h-[110vmax] w-[110vmax] -translate-x-1/2 -translate-y-1/2" />
+        </div>
+      )}
+
       {phase === "opening" && (
         <div className="flex flex-col items-center">
-          <div className="relative h-40 w-28 animate-pulse rounded-xl bg-gradient-to-br from-violet/40 to-cyan/20" />
-          <div className="mt-4 text-sm text-white/60">{lang === "th" ? "กำลังสุ่มการ์ดบนเซิร์ฟเวอร์..." : "Rolling on the server…"}</div>
+          <div className="relative h-48 w-36" style={{ perspective: "900px" }}>
+            <div className="absolute -inset-12 animate-pulse rounded-full bg-violet/25 blur-3xl" />
+            {[2, 1, 0].map((i) => (
+              <div
+                key={i}
+                className="opening-card absolute inset-0"
+                style={{ animationDelay: `${i * 170}ms`, zIndex: 10 - i }}
+              >
+                <CardBack glow={i === 0 ? "#7c5cff" : undefined} />
+              </div>
+            ))}
+          </div>
+          <div className="mt-6 flex items-center gap-2 text-sm text-white/70">
+            <Loader2 className="h-4 w-4 animate-spin text-violet-300" />
+            {lang === "th" ? "กำลังสับไพ่และเตรียมภาพการ์ด..." : "Shuffling and preparing the art…"}
+          </div>
+          {art.total > 0 && (
+            <>
+              <div className="mt-3 w-44">
+                <div className="h-1 overflow-hidden rounded-full bg-white/10">
+                  <div
+                    className="h-full rounded-full bg-gradient-to-r from-violet to-cyan transition-all duration-200"
+                    style={{ width: `${Math.round((art.done / art.total) * 100)}%` }}
+                  />
+                </div>
+              </div>
+              <div className="mt-1.5 text-[11px] tabular-nums text-white/35">
+                {art.done}/{art.total} {lang === "th" ? "ใบ" : "cards"}
+              </div>
+            </>
+          )}
         </div>
       )}
 
-      {/* PHASE: reveal */}
       {phase === "reveal" && (
-        <div className="relative z-10 flex h-full w-full flex-col px-4 pt-16 pb-28">
-          <div className="mb-3 flex items-center justify-between">
-            <div className="text-sm text-white/60">
-              {revealedCount}/{pulls.length} {lang === "th" ? "ใบ" : "cards"}
+        <div className="relative z-10 flex h-dvh w-full flex-col px-5 pt-16 pb-5">
+          <div className="mb-1 flex items-center justify-between">
+            <div className="flex items-center gap-2 text-xs text-white/55">
+              <span className="font-display text-sm font-bold text-white/85">
+                {revealedCount}/{pulls.length}
+              </span>
+              {lang === "th" ? "ใบ" : "cards"}
             </div>
-            <Button size="sm" variant="ghost" onClick={revealAll}>
-              {t("open.skip")}
+            <Button size="sm" variant={autoRevealing ? "gold" : "ghost"} onClick={revealAll}>
+              {autoRevealing
+                ? lang === "th" ? "เร็วขึ้น" : "Speed up"
+                : lang === "th" ? "เปิดทั้งหมด" : t("open.skip")}
             </Button>
           </div>
-          <div className="flex-1 overflow-y-auto">
+          <div className="mx-auto mb-3 h-px w-full max-w-sm overflow-hidden rounded-full bg-white/10">
             <div
-              className={cn(
-                "mx-auto grid gap-2 sm:gap-3",
-                pulls.length <= 2 ? "max-w-xs grid-cols-1" : pulls.length <= 10 ? "max-w-2xl grid-cols-3 sm:grid-cols-5" : "max-w-5xl grid-cols-4 sm:grid-cols-6 lg:grid-cols-8",
-              )}
-            >
-              {pulls.map((c) => (
-                <button
-                  key={c.vault_item_id}
-                  onClick={() => flip(c)}
-                  className="relative aspect-[5/7] w-full"
-                  style={{ perspective: "900px" }}
-                >
-                  <div
-                    className="flip-inner relative h-full w-full"
-                    style={{ transform: flipped[c.vault_item_id] ? "rotateY(180deg)" : "rotateY(0deg)" }}
-                  >
-                    {/* back */}
-                    <div className="backface-hidden absolute inset-0 overflow-hidden rounded-lg border border-white/15 bg-[linear-gradient(140deg,#1b1f2c,#0b0d13_55%,#232a3d)]">
-                      <div className="absolute inset-0 opacity-40 [background-image:radial-gradient(circle_at_30%_20%,#7c5cff66,transparent_55%),radial-gradient(circle_at_70%_80%,#22d3ee44,transparent_55%)]" />
-                      <div className="absolute inset-0 flex items-center justify-center font-display text-[10px] font-bold tracking-widest text-white/30">
-                        TCGBet
-                      </div>
-                    </div>
-                    {/* front */}
-                    <div
-                      className="backface-hidden absolute inset-0 overflow-hidden rounded-lg border bg-[#0b0d13]"
-                      style={{
-                        transform: "rotateY(180deg)",
-                        borderColor: `${c.tier_color}66`,
-                        boxShadow: `0 0 26px -6px ${c.tier_color}88`,
-                      }}
-                    >
-                      <CardImage src={c.image_large || c.image_small} alt={c.name} className="rounded-lg" />
-                      {(c.tier === "ultra" || c.tier === "illustration" || c.tier === "secret") && (
-                        <div className="pointer-events-none absolute inset-0 holo-shine opacity-40" />
-                      )}
-                      <div
-                        className="absolute inset-x-0 bottom-0 px-1.5 py-1 text-[8px] font-bold uppercase tracking-wide"
-                        style={{ background: "linear-gradient(0deg,#000c,#0000)", color: c.tier_color }}
-                      >
-                        {lang === "th" ? c.tier_name_th : c.tier_name_en}
-                      </div>
-                    </div>
-                  </div>
-                </button>
-              ))}
-            </div>
+              className="h-full rounded-full bg-gradient-to-r from-violet to-cyan transition-all duration-300"
+              style={{ width: `${pulls.length ? (revealedCount / pulls.length) * 100 : 0}%` }}
+            />
+          </div>
+          <div className="min-h-0 flex-1">
+            <RevealDeck pulls={pulls} lang={lang} isRevealed={(id) => Boolean(flipped[id])} onFlip={flip} />
           </div>
         </div>
       )}
 
-      {/* PHASE: summary */}
+      
       {phase === "summary" && result && (
         <div className="relative z-10 w-full max-w-3xl px-4">
           <div className="glass max-h-[86dvh] overflow-y-auto rounded-3xl p-5 sm:p-7">
@@ -346,15 +513,26 @@ export function OpeningStudio({
             </div>
 
             <div className="mt-4 grid grid-cols-4 gap-2 sm:grid-cols-6">
-              {pulls.map((c) => (
+              {pulls.map((c, i) => (
                 <div
                   key={c.vault_item_id}
-                  className="relative overflow-hidden rounded-lg border"
-                  style={{ borderColor: `${c.tier_color}55` }}
+                  className={cn(
+                    "group relative overflow-hidden rounded-lg border transition-transform",
+                    c.tier === "secret" && "fx-frame fx-secret",
+                    c.tier === "illustration" && "fx-frame fx-illustration",
+                    c.tier === "ultra" && "fx-frame fx-ultra",
+                    c.tier === "rare" && "fx-frame fx-rare",
+                  )}
+                  style={{
+                    borderColor: c.tier === "secret" ? "#f5c24b99" : `${c.tier_color}66`,
+                    animation: `float-up 420ms cubic-bezier(.2,.8,.2,1) ${Math.min(i * 18, 600)}ms both`,
+                  }}
                 >
                   <CardImage src={c.image_small} alt={c.name} className="rounded-lg" />
                   {(c.tier === "secret" || c.tier === "illustration") && (
-                    <div className="pointer-events-none absolute inset-0 holo-shine opacity-35" />
+                    <span className="pointer-events-none absolute right-1 top-1 rounded-full bg-black/70 px-1.5 py-[1px] text-[9px] font-black text-gold">
+                      {c.tier === "secret" ? "SECRET" : "ILLUS"}
+                    </span>
                   )}
                 </div>
               ))}
@@ -371,6 +549,8 @@ export function OpeningStudio({
               <Button
                 onClick={() => {
                   started.current = false;
+                  setOpenError(null);
+                  setAutoRevealing(false);
                   setResult(null);
                   setFlipped({});
                   setSold(false);

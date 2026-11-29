@@ -73,7 +73,7 @@ export default function LiveView({ initialRows = null }: { initialRows?: Hit[] |
             <Card key={h.id} className="flex items-center gap-3 p-3">
               <div className="h-16 w-12 shrink-0 overflow-hidden rounded border" style={{ borderColor: `${h.tier_color ?? "#666"}66` }}>
                 {h.image_small && (
-                  // eslint-disable-next-line @next/next/no-img-element
+
                   <img src={h.image_small} alt={h.card_name} className="h-full w-full object-contain" loading="lazy" />
                 )}
               </div>

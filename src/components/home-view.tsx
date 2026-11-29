@@ -30,7 +30,7 @@ export default function HomeView({
 
   useEffect(() => {
     const load = async () => {
-      // Server already rendered real content — only refresh in the background.
+
       const { data } = await supabase
         .from("tcg_v_packs")
         .select("id,slug,name,name_en,price_points,cards_per_pack,status,cover_mode,cover_url,set_logo,set_symbol,hero_image,hero_name,series_name,release_date,is_featured,sort_order")
@@ -59,7 +59,7 @@ export default function HomeView({
 
   return (
     <div>
-      {/* HERO */}
+      
       <section className="relative overflow-hidden">
         <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(700px_400px_at_20%_0%,#7c5cff33,transparent_65%)]" />
         <div className="mx-auto grid max-w-7xl items-center gap-10 px-4 pt-12 pb-14 sm:px-6 lg:grid-cols-[1.15fr_0.85fr] lg:pt-20">
@@ -111,7 +111,7 @@ export default function HomeView({
         </div>
       </section>
 
-      {/* STATS */}
+      
       <section className="mx-auto max-w-7xl px-4 sm:px-6">
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           {[
@@ -133,7 +133,7 @@ export default function HomeView({
         </div>
       </section>
 
-      {/* LIVE */}
+      
       <section id="live" className="mx-auto mt-14 max-w-7xl px-4 sm:px-6">
         <div className="mb-4 flex items-end justify-between">
           <div>
@@ -142,14 +142,15 @@ export default function HomeView({
               {lang === "th" ? "การ์ดระดับ Rare ขึ้นไปที่เพิ่งถูกเปิดได้จริง อัปเดตทันที" : "Real pulls, Rare+ and above, streaming live."}
             </p>
           </div>
-          <Link href="/packs" className="hidden text-xs text-white/50 hover:text-white sm:block">
-            {t("home.allpacks")} →
+          <Link href="/packs" className="hidden items-center gap-1 text-xs text-white/50 hover:text-white sm:flex">
+            {t("home.allpacks")}
+            <ArrowRight className="h-3.5 w-3.5" />
           </Link>
         </div>
         <LiveTicker initialHits={initialHits} />
       </section>
 
-      {/* FEATURED */}
+      
       <section className="mx-auto mt-16 max-w-7xl px-4 sm:px-6">
         <div className="mb-5 flex items-end justify-between">
           <div>
@@ -158,8 +159,9 @@ export default function HomeView({
               {lang === "th" ? "คัดจากทุกยุค — Base Set 1999 ถึงชุดล่าสุด" : "One pack per era, from Base Set 1999 to the newest release."}
             </p>
           </div>
-          <Link href="/packs" className="text-xs text-white/50 hover:text-white">
-            {t("home.allpacks")} →
+          <Link href="/packs" className="flex items-center gap-1 text-xs text-white/50 hover:text-white">
+            {t("home.allpacks")}
+            <ArrowRight className="h-3.5 w-3.5" />
           </Link>
         </div>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
@@ -169,7 +171,7 @@ export default function HomeView({
         </div>
       </section>
 
-      {/* HOW */}
+      
       <section className="mx-auto mt-20 max-w-7xl px-4 sm:px-6">
         <h2 className="text-center font-display text-xl font-bold sm:text-2xl">{t("home.how")}</h2>
         <div className="mt-8 grid gap-4 md:grid-cols-3">
@@ -187,7 +189,7 @@ export default function HomeView({
         </div>
       </section>
 
-      {/* CTA */}
+      
       <section className="mx-auto mt-20 max-w-7xl px-4 sm:px-6">
         <div className="relative overflow-hidden rounded-3xl border border-white/10 bg-gradient-to-br from-[#171a26] via-[#0e1016] to-[#12141b] p-8 text-center sm:p-12">
           <div className="pointer-events-none absolute -left-20 -top-20 h-64 w-64 rounded-full bg-violet/25 blur-3xl" />

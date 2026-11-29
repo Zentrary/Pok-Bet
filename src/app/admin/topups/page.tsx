@@ -167,7 +167,7 @@ export default function AdminTopups() {
               {!viewing?.slip_path ? (
                 <span className="text-sm text-white/40">{lang === "th" ? "ยังไม่แนบสลิป" : "No slip attached"}</span>
               ) : slipUrl ? (
-                // eslint-disable-next-line @next/next/no-img-element
+
                 <img src={slipUrl} alt="slip" className="max-h-[60dvh] w-auto rounded-lg" />
               ) : (
                 <Skeleton className="h-64 w-48" />

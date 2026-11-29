@@ -90,7 +90,7 @@ export default function AdminPacks() {
       push(error.message, "error");
       return;
     }
-    push(t("common.save") + " ✓", "success");
+    push(t("common.save"), "success");
     setEditing(null);
     void load();
   };
@@ -173,7 +173,7 @@ export default function AdminPacks() {
                       <div className="flex items-center gap-2">
                         <div className="h-10 w-8 overflow-hidden rounded bg-white/5">
                           {p.hero_image && (
-                            // eslint-disable-next-line @next/next/no-img-element
+
                             <img src={p.hero_image} alt="" className="h-full w-full object-contain" loading="lazy" />
                           )}
                         </div>

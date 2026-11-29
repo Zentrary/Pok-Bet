@@ -262,7 +262,7 @@ export default function TopupPage() {
               </div>
               {qr && (
                 <div className="mx-auto mt-3 w-full max-w-[240px] rounded-2xl bg-white p-3">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  
                   <img src={qr} alt="PromptPay QR" className="h-auto w-full" />
                 </div>
               )}
