@@ -19,16 +19,6 @@ type Field = {
 };
 
 const editable: Field[] = [
-  {
-    key: "pack_cover_style",
-    label: ["สไตล์หน้าปกซอง", "Pack cover style"],
-    type: "toggle",
-    hint: ["ภาพถ่าย = ใช้รูปซองจริง / ดีไซน์ = ใช้งานดีไซน์ฟอยล์ที่วาดให้", "Photo = real booster-pack photos / Generated = the drawn foil design"],
-    options: [
-      { value: "photo", label: ["ภาพถ่ายจริง", "Real photos"] },
-      { value: "generated", label: ["ดีไซน์ฟอยล์", "Generated foil"] },
-    ],
-  },
   { key: "store_name", label: ["ชื่อร้าน", "Store name"], type: "text" },
   { key: "store_tagline", label: ["สโลแกน", "Tagline"], type: "text" },
   {
@@ -58,6 +48,28 @@ const editable: Field[] = [
   { key: "contact_instagram", label: ["Instagram (ลิงก์/@username)", "Instagram (link/@username)"], type: "text" },
   { key: "contact_email", label: ["Email ติดต่อ", "Contact email"], type: "text" },
   { key: "topup_slip_max_mb", label: ["ขนาดสลิปสูงสุด (MB)", "Max slip size (MB)"], type: "number" },
+  {
+    key: "withdrawal_enabled",
+    label: ["ระบบถอนเงิน", "Withdrawals"],
+    type: "toggle",
+    hint: [
+      "ปิด = ผู้เล่นส่งคำขอถอนเงินไม่ได้ (คำขอที่ค้างอยู่ยังจัดการได้ปกติ)",
+      "Off = players cannot submit new withdrawal requests (pending ones can still be reviewed)",
+    ],
+    options: [
+      { value: "1", label: ["เปิดรับถอน", "Enabled"] },
+      { value: "0", label: ["ปิดชั่วคราว", "Disabled"] },
+    ],
+  },
+  { key: "min_withdrawal_thb", label: ["ถอนขั้นต่ำ (บาท)", "Min withdrawal (THB)"], type: "number" },
+  { key: "max_withdrawal_thb", label: ["ถอนสูงสุด/ครั้ง (บาท)", "Max per withdrawal (THB)"], type: "number" },
+  { key: "withdrawal_fee_thb", label: ["ค่าธรรมเนียมถอน (บาท)", "Withdrawal fee (THB)"], type: "number" },
+  {
+    key: "withdrawal_note",
+    label: ["ข้อความชี้แจงการถอน", "Withdrawal notice"],
+    type: "text",
+    hint: ["แสดงบนหน้าถอนเงินของผู้เล่น", "Shown on the player's withdrawal page"],
+  },
 ];
 
 export default function AdminSettings() {
@@ -177,7 +189,7 @@ export default function AdminSettings() {
               {lang === "th" ? f.label[0] : f.label[1]}
               <div className="mt-1 flex rounded-xl border border-white/10 bg-black/30 p-1">
                 {(f.options ?? []).map((o) => {
-                  const active = (values[f.key] ?? "photo") === o.value;
+                  const active = (values[f.key] ?? "") === o.value;
                   return (
                     <button
                       key={o.value}

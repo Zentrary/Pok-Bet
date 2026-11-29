@@ -5,7 +5,6 @@ import { ChevronLeft, ChevronRight, Gauge, Pause, Play, Power, Search, Star } fr
 import { supabase } from "@/lib/supabase";
 import { useToast } from "@/components/providers";
 import { useConfirm } from "@/components/confirm";
-import { ImageUpload } from "@/components/image-upload";
 import { useI18n } from "@/lib/i18n";
 import { Badge, Button, Card, Input, Modal, Select, Skeleton } from "@/components/ui";
 import { fmt } from "@/lib/utils";
@@ -40,7 +39,7 @@ export default function AdminPacks() {
   const [q, setQ] = useState("");
   const [status, setStatus] = useState("all");
   const [editing, setEditing] = useState<Pack | null>(null);
-  const [form, setForm] = useState({ price: "", stock: "", daily: "", featured: false, cover: "", coverMode: "auto" });
+  const [form, setForm] = useState({ price: "", stock: "", daily: "", featured: false });
   const [busy, setBusy] = useState(false);
   const [store, setStore] = useState("open");
   const [page, setPage] = useState(1);
@@ -125,21 +124,6 @@ export default function AdminPacks() {
       setBusy(false);
       push(error.message, "error");
       return;
-    }
-    const coverChanged =
-      editing.cover_url !== (form.coverMode === "auto" ? null : form.cover || null) ||
-      editing.cover_mode !== form.coverMode;
-    if (coverChanged) {
-      const { error: coverError } = await supabase.rpc("tcg_admin_update_pack_cover", {
-        p_pack: editing.id,
-        p_mode: form.coverMode,
-        p_url: form.cover,
-      });
-      if (coverError) {
-        setBusy(false);
-        push(coverError.message, "error");
-        return;
-      }
     }
     setBusy(false);
     push(t("common.save"), "success");
@@ -301,8 +285,6 @@ export default function AdminPacks() {
                               stock: String(p.stock_total ?? ""),
                               daily: String(p.per_user_daily_limit ?? ""),
                               featured: p.is_featured,
-                              cover: p.cover_url ?? "",
-                              coverMode: p.cover_mode ?? "auto",
                             });
                           }}
                         >
@@ -337,43 +319,13 @@ export default function AdminPacks() {
             <Badge>{editing?.cards_per_pack} cards</Badge>
             <Badge>{fmt(editing?.pool_size ?? 0)} pool</Badge>
           </div>
-          <div className="mt-4">
+          <div className="mt-4 rounded-xl border border-white/8 bg-white/[0.03] p-3">
             <div className="mb-1 text-xs text-white/50">{lang === "th" ? "หน้าซอง" : "Pack cover"}</div>
-            <div className="mb-2 flex flex-wrap gap-1.5">
-              {["auto", "template", "image", "manual"].map((mode) => (
-                <button
-                  key={mode}
-                  type="button"
-                  onClick={() => setForm({ ...form, coverMode: mode })}
-                  className={`rounded-lg border px-2.5 py-1 text-[11px] font-medium ${
-                    form.coverMode === mode
-                      ? "border-violet/60 bg-violet/20 text-white"
-                      : "border-white/10 bg-white/5 text-white/55"
-                  }`}
-                >
-                  {mode}
-                </button>
-              ))}
-            </div>
-            {form.coverMode === "auto" ? (
-              <p className="text-[11px] text-white/35">
-                {lang === "th"
-                  ? "ใช้ซองฟอยล์อัตโนมัติจากชุดการ์ด (ไม่ต้องอัปโหลด)"
-                  : "Automatic foil cover generated from the set art."}
-              </p>
-            ) : (
-              <ImageUpload
-                folder={`packs/${editing?.slug ?? "misc"}`}
-                value={form.cover}
-                onChange={(url) => setForm({ ...form, cover: url })}
-                previewClass="h-28 w-20"
-                hint={
-                  lang === "th"
-                    ? "อัปโหลดรูปจากมือถือได้เลย แนะนำแนวตั้ง 5:7"
-                    : "Upload straight from your phone — portrait 5:7 works best"
-                }
-              />
-            )}
+            <p className="text-[11px] text-white/40">
+              {lang === "th"
+                ? "ทุกซองใช้ดีไซน์ฟอยล์ที่ระบบวาดให้อัตโนมัติจากโลโก้/ชื่อชุดการ์ด จึงไม่ต้องเลือกสไตล์หรืออัปโหลดรูปหน้าซองอีก"
+                : "Every pack uses the generated foil design built from its set logo/name — no cover style or upload needed."}
+            </p>
           </div>
 
           <div className="mt-4 grid gap-3 sm:grid-cols-3">
