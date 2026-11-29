@@ -30,12 +30,8 @@ export function OpeningStudio({
     name: string;
     name_en: string | null;
     price_points: number;
-    cover_mode?: string;
-    cover_url?: string | null;
     set_logo?: string | null;
     set_symbol?: string | null;
-    hero_image?: string | null;
-    hero_name?: string | null;
     cards_per_pack?: number;
   };
   tiers: TierRow[];
@@ -350,13 +346,9 @@ export function OpeningStudio({
                     slug: pack.slug || pack.id,
                     name: pack.name,
                     name_en: pack.name_en,
-                    cover_mode: pack.cover_mode || "auto",
-                    cover_url: pack.cover_url ?? null,
                     config: {
                       logo: pack.set_logo ?? null,
                       symbol: pack.set_symbol ?? null,
-                      hero_image: pack.hero_image ?? null,
-                      hero_name: pack.hero_name ?? null,
                       cards_per_pack: pack.cards_per_pack ?? 10,
                     },
                   }}

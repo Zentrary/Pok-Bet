@@ -29,13 +29,9 @@ export function toCover(p: PackRow): CoverPack {
     slug: p.slug,
     name: p.name,
     name_en: p.name_en,
-    cover_mode: p.cover_mode,
-    cover_url: p.cover_url,
     config: {
       logo: p.set_logo,
       symbol: p.set_symbol,
-      hero_image: p.hero_image,
-      hero_name: p.hero_name,
       cards_per_pack: p.cards_per_pack,
     },
   };

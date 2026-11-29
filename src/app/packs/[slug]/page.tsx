@@ -207,13 +207,9 @@ export default function PackPage({ params }: { params: Promise<{ slug: string }>
                     slug: pack.slug,
                     name: pack.name,
                     name_en: pack.name_en,
-                    cover_mode: pack.cover_mode,
-                    cover_url: pack.cover_url,
                     config: {
                       logo: pack.set_logo,
                       symbol: pack.set_symbol,
-                      hero_image: pack.hero_image,
-                      hero_name: pack.hero_name,
                       cards_per_pack: pack.cards_per_pack,
                     },
                   }}
@@ -489,12 +485,8 @@ export default function PackPage({ params }: { params: Promise<{ slug: string }>
             name: pack.name,
             name_en: pack.name_en,
             price_points: pack.price_points,
-            cover_mode: pack.cover_mode,
-            cover_url: pack.cover_url,
             set_logo: pack.set_logo,
             set_symbol: pack.set_symbol,
-            hero_image: pack.hero_image,
-            hero_name: pack.hero_name,
             cards_per_pack: pack.cards_per_pack,
           }}
           tiers={tiers.map((x) => ({ tier: x.tier, weight: x.weight }))}

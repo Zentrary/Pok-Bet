@@ -1,18 +1,14 @@
 "use client";
+import { useState } from "react";
 import { cn } from "@/lib/utils";
 
 export type CoverPack = {
   slug: string;
   name: string;
   name_en: string | null;
-  cover_mode: string;
-  cover_url: string | null;
-  era_label?: string | null;
   config?: {
     logo?: string | null;
     symbol?: string | null;
-    hero_image?: string | null;
-    hero_name?: string | null;
     cards_per_pack?: number;
   } | null;
 };
@@ -32,32 +28,38 @@ function hue(seed: string) {
   return h;
 }
 
-/**
- * Booster pack cover.
- * - `manual` + cover_url  -> real product photo (full bleed)
- * - otherwise             -> sealed-foil wrapper rendered from the set art:
- *                            logo forward, hero Pokémon centered, crimped edges, holo sweep.
- */
-export function PackCover({ pack, className, compact = false }: { pack: CoverPack; className?: string; compact?: boolean }) {
-  if ((pack.cover_mode === "manual" || pack.cover_mode === "image") && pack.cover_url) {
-    return (
-      <div className={cn("relative aspect-[3/4.2] w-full overflow-hidden rounded-xl bg-[#0b0d13]", className)}>
-        <img src={pack.cover_url} alt={pack.name} className="h-full w-full object-cover" loading="lazy" />
-        <div className="pointer-events-none absolute inset-0 rounded-xl ring-1 ring-inset ring-white/15" />
-        <div className="pointer-events-none absolute inset-0 rounded-xl shadow-[inset_0_-40px_60px_-30px_rgba(0,0,0,0.8)]" />
-      </div>
-    );
-  }
+function cleanTitle(raw: string) {
+  return raw
+    .replace(/^ซอง\s*/, "")
+    .replace(/\s*(booster(\s*pack)?|pack|ซอง)\s*$/i, "")
+    .trim() || raw;
+}
 
+const crimpStyle: React.CSSProperties = {
+  height: "max(7px, 4.5cqw)",
+  flexShrink: 0,
+  background:
+    "repeating-linear-gradient(90deg, rgba(255,255,255,0.34) 0 max(3px,1cqw), rgba(0,0,0,0.35) max(3px,1cqw) max(6px,2cqw))",
+  boxShadow:
+    "inset 0 1px 0 rgba(255,255,255,0.28), inset 0 -1px 0 rgba(0,0,0,0.5), 0 2px 6px rgba(0,0,0,0.35)",
+};
+
+/**
+ * Sealed booster-pack cover — one consistent generated design for every pack.
+ * Foil wrapper recoloured per set; identity is the set logo (or the set name in
+ * large metallic type) — no pasted card art, no product photos.
+ * Type scales with the real cover width via container-query units.
+ */
+export function PackCover({ pack, className }: { pack: CoverPack; className?: string }) {
   const h = hue(pack.slug);
   const logo = asset(pack.config?.logo);
   const symbol = asset(pack.config?.symbol);
-  const hero = asset(pack.config?.hero_image);
-  const heroName = pack.config?.hero_name?.trim() || null;
   const cards = pack.config?.cards_per_pack ?? 10;
-  const title = (pack.name_en || pack.name).replace(/\s*Booster$/i, "").replace(/^ซอง\s*/, "");
+  const title = cleanTitle(pack.name_en || pack.name);
+  const [logoOk, setLogoOk] = useState(Boolean(logo));
+  const [foilOk, setFoilOk] = useState(true);
   const accent = `hsl(${h} 85% 62%)`;
-  const accent2 = `hsl(${(h + 45) % 360} 85% 62%)`;
+  const accent2 = `hsl(${(h + 50) % 360} 90% 66%)`;
 
   return (
     <div
@@ -66,51 +68,79 @@ export function PackCover({ pack, className, compact = false }: { pack: CoverPac
         "shadow-[0_26px_60px_-28px_rgba(0,0,0,0.95)]",
         className,
       )}
-      style={{ background: "#07090f" }}
+      style={{
+        containerType: "inline-size",
+        background: `radial-gradient(120% 80% at 50% 12%, ${accent}40, transparent 60%), linear-gradient(165deg, #171b26 0%, #0a0d14 55%, #10141d 100%)`,
+      }}
     >
-      {/* real sealed-foil wrapper, recoloured per set */}
-      <img
-        src="/foil-pack.jpg"
-        alt=""
-        aria-hidden
-        loading="lazy"
-        className="absolute inset-0 h-full w-full object-cover"
-        style={{ filter: `hue-rotate(${h}deg) saturate(1.15) contrast(1.05)` }}
-      />
+      {/* recoloured foil wrapper */}
+      {foilOk && (
+        <img
+          src="/foil-pack.jpg"
+          alt=""
+          aria-hidden
+          loading="lazy"
+          onError={() => setFoilOk(false)}
+          className="absolute inset-0 h-full w-full object-cover"
+          style={{ filter: `hue-rotate(${h}deg) saturate(1.1) contrast(1.06)` }}
+        />
+      )}
+      {/* tint + diagonal sheen + legibility gradient */}
       <div
         className="pointer-events-none absolute inset-0 mix-blend-soft-light"
-        style={{ background: `radial-gradient(120% 70% at 50% 20%, ${accent}55, transparent 62%)` }}
+        style={{ background: `radial-gradient(120% 70% at 50% 22%, ${accent}55, transparent 62%)` }}
       />
-      <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,rgba(3,5,10,0.72)_0%,rgba(3,5,10,0.12)_26%,rgba(3,5,10,0.08)_52%,rgba(3,5,10,0.78)_88%,rgba(3,5,10,0.92)_100%)]" />
+      <div
+        className="pointer-events-none absolute inset-0 opacity-60 mix-blend-screen"
+        style={{
+          background:
+            "linear-gradient(112deg, transparent 26%, rgba(255,255,255,0.09) 42%, rgba(255,255,255,0.02) 55%, transparent 72%)",
+        }}
+      />
+      <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,rgba(3,5,10,0.55)_0%,rgba(3,5,10,0.08)_30%,rgba(3,5,10,0.12)_58%,rgba(3,5,10,0.82)_100%)]" />
 
-      <div className="relative flex h-full flex-col items-center px-3 pb-4 pt-5 text-center">
-        {/* set logo */}
-        <div className="flex w-full items-center justify-center">
-          <span
-            aria-hidden
-            className="font-display text-[15px] font-extrabold uppercase leading-tight tracking-[0.1em] text-white/95 drop-shadow"
-            style={{ display: logo ? "none" : undefined }}
-          >
-            {title}
-          </span>
-          {logo && (
+      <div className="relative flex h-full flex-col">
+        {/* crimped top seal */}
+        <div style={crimpStyle} aria-hidden />
+        <div className="h-px w-full shrink-0 bg-white/15" aria-hidden />
+
+        {/* identity: set logo or set name — exactly one */}
+        <div className="flex min-h-0 flex-1 flex-col items-center justify-center px-[7cqw] text-center">
+          {logo && logoOk ? (
             <img
               src={logo}
               alt={title}
-              onError={(e) => {
-                const el = e.currentTarget;
-                el.style.display = "none";
-                const fallback = el.previousElementSibling as HTMLElement | null;
-                if (fallback) fallback.style.display = "";
-              }}
-              className="max-h-[24%] w-[90%] object-contain drop-shadow-[0_6px_16px_rgba(0,0,0,0.75)]"
+              onError={() => setLogoOk(false)}
+              className="max-h-[46%] w-[86%] object-contain drop-shadow-[0_6px_18px_rgba(0,0,0,0.8)]"
               loading="lazy"
             />
+          ) : (
+            <div className="flex w-full flex-col items-center gap-[2.5cqw]">
+              <span
+                className="font-display font-black uppercase leading-[1.14] text-balance break-words drop-shadow-[0_4px_16px_rgba(0,0,0,0.85)]"
+                style={{
+                  fontSize: "clamp(15px, 10.5cqw, 40px)",
+                  letterSpacing: "0.05em",
+                  backgroundImage: `linear-gradient(180deg, #ffffff 0%, #eef2fa 38%, #aeb7ca 62%, #f4f7fc 100%)`,
+                  WebkitBackgroundClip: "text",
+                  backgroundClip: "text",
+                  color: "transparent",
+                }}
+              >
+                {title}
+              </span>
+              <span
+                aria-hidden
+                className="h-[3px] w-[46%] rounded-full"
+                style={{ background: `linear-gradient(90deg, transparent, ${accent2}, transparent)` }}
+              />
+            </div>
           )}
-        </div>
 
-        {!compact && (
-          <div className="mt-1.5 flex items-center gap-1.5 rounded-full bg-black/30 px-2 py-0.5 backdrop-blur-sm">
+          <div
+            className="mt-[4cqw] flex items-center gap-[1.6cqw] rounded-full border border-white/15 bg-black/35 px-[4cqw] py-[1.6cqw] backdrop-blur-sm"
+            style={{ maxWidth: "92%" }}
+          >
             {symbol && (
               <img
                 src={symbol}
@@ -119,65 +149,39 @@ export function PackCover({ pack, className, compact = false }: { pack: CoverPac
                 onError={(e) => {
                   e.currentTarget.style.display = "none";
                 }}
-                className="h-3 w-3 object-contain opacity-85"
+                className="object-contain opacity-85"
+                style={{ height: "max(8px, 3.4cqw)", width: "max(8px, 3.4cqw)" }}
                 loading="lazy"
               />
             )}
-            <span className="text-[7px] font-bold uppercase tracking-[0.26em] text-white/60">Trading Card Game</span>
-          </div>
-        )}
-
-        {/* hero Pokémon centered */}
-        <div className="relative flex min-h-0 flex-1 w-full flex-col items-center justify-center py-2">
-          {hero ? (
-            <>
-              <div
-                className="pointer-events-none absolute left-1/2 top-1/2 h-[46%] w-[72%] -translate-x-1/2 -translate-y-1/2 rounded-full blur-2xl"
-                style={{ background: `radial-gradient(closest-side, ${accent}66, transparent)` }}
-                aria-hidden
-              />
-              <img
-                src={hero}
-                alt={heroName ?? title}
-                loading="lazy"
-                onError={(e) => {
-                  e.currentTarget.style.display = "none";
-                }}
-                className={cn(
-                  "relative max-h-[86%] w-auto max-w-[78%] object-contain drop-shadow-[0_14px_28px_rgba(0,0,0,0.8)]",
-                  compact ? "max-h-[78%]" : "max-h-[88%]",
-                )}
-              />
-              {heroName && (
-                <div className="relative mt-1 max-w-full truncate rounded-full bg-black/45 px-2.5 py-0.5 text-[8px] font-bold uppercase tracking-[0.18em] text-white/80 backdrop-blur-sm">
-                  {heroName}
-                </div>
-              )}
-            </>
-          ) : (
-            <div className="flex flex-col items-center gap-1 px-2">
-              <span className="font-display text-[15px] font-black uppercase leading-tight tracking-[0.08em] text-white/95 drop-shadow-[0_4px_14px_rgba(0,0,0,0.8)]">
-                {title}
-              </span>
-              <span className="text-[7px] font-bold uppercase tracking-[0.3em] text-white/50">Booster Pack</span>
-            </div>
-          )}
-        </div>
-
-        <div className="flex w-full flex-col items-center gap-1.5">
-          <div
-            className="rounded-[5px] px-3 py-1.5 shadow-[0_6px_18px_-8px_rgba(0,0,0,0.9)]"
-            style={{ background: `linear-gradient(180deg, ${accent}dd, ${accent2}aa)`, color: "#0a0c12" }}
-          >
-            <span className="font-display text-[11px] font-black uppercase tracking-[0.12em]">
-              {cards} cards
+            <span
+              className="font-bold uppercase text-white/65"
+              style={{ fontSize: "max(6px, 3.1cqw)", letterSpacing: "0.3em" }}
+            >
+              Trading Card Game
             </span>
           </div>
-          <div className="w-full rounded-[4px] bg-black/60 px-2.5 py-1.5 backdrop-blur-sm">
-            <div className="truncate text-[11px] font-bold leading-tight text-white/90">{title}</div>
-            <div className="mt-0.5 text-[7px] font-semibold uppercase tracking-[0.28em] text-white/45">Sealed · TCGBet</div>
-          </div>
         </div>
+
+        {/* meta strip */}
+        <div className="mx-auto mb-[4.5cqw] flex w-[84%] items-center justify-between rounded-[5px] border border-white/10 bg-black/55 px-[3.5cqw] py-[2.2cqw] backdrop-blur-sm">
+          <span
+            className="font-display font-black uppercase"
+            style={{ fontSize: "max(7px, 3.8cqw)", letterSpacing: "0.14em", color: accent2 }}
+          >
+            {cards} cards
+          </span>
+          <span
+            className="font-semibold uppercase text-white/50"
+            style={{ fontSize: "max(6px, 3cqw)", letterSpacing: "0.26em" }}
+          >
+            Sealed · TCGBet
+          </span>
+        </div>
+
+        {/* crimped bottom seal */}
+        <div className="h-px w-full shrink-0 bg-white/15" aria-hidden />
+        <div style={crimpStyle} aria-hidden />
       </div>
     </div>
   );
