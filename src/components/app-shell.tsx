@@ -220,7 +220,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
 
         {open && (
-          <div className="border-t border-white/8 bg-[#07080b] px-4 pb-4 lg:hidden">
+          <div className="max-h-[calc(100dvh-4rem)] overflow-y-auto border-t border-white/8 bg-[#07080b] px-4 pb-4 lg:hidden">
             <nav className="grid gap-1 py-2">
               {links.map((l) => (
                 <Link key={l.href} href={l.href} className="flex items-center justify-between rounded-md px-3 py-2.5 text-sm text-white/75 hover:bg-white/5">
@@ -234,18 +234,56 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 </Link>
               )}
             </nav>
+
+            {/* account section — same destinations as the desktop dropdown, sized for thumbs */}
+            {profile && (
+              <div className="mt-1 rounded-xl border border-white/8 bg-white/[0.03] p-2">
+                <div className="flex items-center gap-2.5 px-2 pb-2 pt-1">
+                  {profile.avatar_url ? (
+                    /* eslint-disable-next-line @next/next/no-img-element */
+                    <img src={profile.avatar_url} alt="" className="h-9 w-9 shrink-0 rounded-full border border-white/15 object-cover" />
+                  ) : (
+                    <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-violet to-cyan text-sm font-bold text-black">
+                      {(profile.display_name || profile.username).charAt(0).toUpperCase()}
+                    </span>
+                  )}
+                  <div className="min-w-0">
+                    <div className="truncate text-sm font-semibold">{profile.display_name || profile.username}</div>
+                    <div className="truncate text-[11px] text-white/35">@{profile.username} · {fmt(balance)} {t("common.points")}</div>
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  {[
+                    { href: "/account/profile", label: lang === "th" ? "โปรไฟล์ของฉัน" : "My profile", icon: UserRound },
+                    { href: "/account", label: t("nav.wallet"), icon: Coins },
+                    { href: "/account/topup", label: t("wallet.topup"), icon: Wallet },
+                    { href: "/account/withdraw", label: t("wallet.withdraw"), icon: Banknote },
+                    { href: "/account/vault", label: t("nav.vault"), icon: Layers },
+                    { href: "/account/history", label: t("wallet.historyAll"), icon: History },
+                  ].map((m) => {
+                    const active = m.href === "/account" ? pathname === m.href : pathname.startsWith(m.href);
+                    return (
+                      <Link
+                        key={m.href}
+                        href={m.href}
+                        className={`flex min-h-11 items-center gap-2 rounded-lg border px-3 py-2.5 text-[13px] font-medium transition ${
+                          active ? "border-gold/40 bg-gold/10 text-gold" : "border-white/8 bg-white/[0.04] text-white/70 hover:bg-white/8 hover:text-white"
+                        }`}
+                      >
+                        <m.icon className="h-4 w-4 shrink-0" />
+                        <span className="truncate">{m.label}</span>
+                      </Link>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
             <div className="mt-2 flex items-center gap-2">
               {profile ? (
-                <>
-                  <Link href="/account" className="flex-1">
-                    <Button variant="ghost" className="w-full">
-                      <Wallet className="h-4 w-4" /> {fmt(balance)} {t("common.points")}
-                    </Button>
-                  </Link>
-                  <Button variant="outline" onClick={() => void signOut()}>
-                    {t("nav.logout")}
-                  </Button>
-                </>
+                <Button variant="outline" className="w-full" onClick={() => void signOut()}>
+                  <LogOut className="h-4 w-4" /> {t("nav.logout")}
+                </Button>
               ) : (
                 <>
                   <Link href="/login" className="flex-1">
