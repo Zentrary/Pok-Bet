@@ -43,7 +43,7 @@ export default function LeaderboardPage() {
             key={x.id}
             onClick={() => setTab(x.id)}
             className={cn(
-              "rounded-full border px-3.5 py-1.5 text-xs font-medium transition",
+              "rounded-lg border px-3.5 py-1.5 text-xs font-medium transition",
               tab === x.id ? "border-violet/50 bg-violet/15 text-white" : "border-white/10 bg-white/5 text-white/55 hover:text-white",
             )}
           >

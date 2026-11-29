@@ -1,0 +1,342 @@
+"use client";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Copy, Gift, Pencil, Plus, Search, Trash2 } from "lucide-react";
+import { supabase } from "@/lib/supabase";
+import { useToast } from "@/components/providers";
+import { useConfirm } from "@/components/confirm";
+import { useI18n } from "@/lib/i18n";
+import { Badge, Button, Card, Input, Modal, Skeleton } from "@/components/ui";
+import { fmt } from "@/lib/utils";
+
+type CouponState = "off" | "scheduled" | "expired" | "exhausted" | "active";
+
+type Coupon = {
+  code: string;
+  kind: string;
+  value: number;
+  max_redemptions: number | null;
+  redeemed_count: number;
+  per_user_limit: number;
+  min_amount: number;
+  starts_at: string | null;
+  ends_at: string | null;
+  is_active: boolean;
+  created_at: string;
+  state: CouponState;
+  ends_label: string;
+};
+
+function couponState(c: Omit<Coupon, "state" | "ends_label">, now: number): CouponState {
+  if (!c.is_active) return "off";
+  if (c.starts_at && new Date(c.starts_at).getTime() > now) return "scheduled";
+  if (c.ends_at && new Date(c.ends_at).getTime() < now) return "expired";
+  if (c.max_redemptions != null && c.redeemed_count >= c.max_redemptions) return "exhausted";
+  return "active";
+}
+
+const emptyForm = {
+  code: "",
+  kind: "points",
+  value: "100",
+  max_redemptions: "",
+  per_user_limit: "1",
+  starts_at: "",
+  ends_at: "",
+  is_active: true,
+};
+
+function toLocalInput(iso: string | null) {
+  if (!iso) return "";
+  const d = new Date(iso);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+export default function AdminCodesPage() {
+  const { lang } = useI18n();
+  const { push } = useToast();
+  const confirm = useConfirm();
+  const th = lang === "th";
+
+  const [rows, setRows] = useState<Coupon[] | null>(null);
+  const [q, setQ] = useState("");
+  const [showInactive, setShowInactive] = useState(true);
+  const [editing, setEditing] = useState<Coupon | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [form, setForm] = useState({ ...emptyForm });
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(async () => {
+    const { data, error } = await supabase
+      .from("tcg_coupons")
+      .select("code,kind,value,max_redemptions,redeemed_count,per_user_limit,min_amount,starts_at,ends_at,is_active,created_at")
+      .order("created_at", { ascending: false })
+      .limit(500);
+    if (error) {
+      push(error.message, "error");
+      setRows([]);
+      return;
+    }
+    const now = Date.now();
+    const list = ((data as Coupon[]) ?? []).map((c) => ({
+      ...c,
+      state: couponState(c, now),
+      ends_label: c.ends_at ? new Date(c.ends_at).toLocaleDateString(th ? "th-TH" : "en-GB") : "",
+    }));
+    setRows(list);
+  }, [push, th]);
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- async data load, same pattern as other admin pages
+    void load();
+  }, [load]);
+
+  const filtered = useMemo(() => {
+    let list = rows ?? [];
+    if (!showInactive) list = list.filter((r) => r.is_active);
+    if (q.trim()) {
+      const needle = q.trim().toLowerCase();
+      list = list.filter((r) => String(r.code).toLowerCase().includes(needle));
+    }
+    return list;
+  }, [rows, q, showInactive]);
+
+  const openCreate = () => {
+    setForm({ ...emptyForm });
+    setEditing(null);
+    setCreating(true);
+  };
+
+  const openEdit = (c: Coupon) => {
+    setForm({
+      code: String(c.code),
+      kind: c.kind,
+      value: String(c.value),
+      max_redemptions: c.max_redemptions != null ? String(c.max_redemptions) : "",
+      per_user_limit: String(c.per_user_limit ?? 1),
+      starts_at: toLocalInput(c.starts_at),
+      ends_at: toLocalInput(c.ends_at),
+      is_active: c.is_active,
+    });
+    setEditing(c);
+    setCreating(true);
+  };
+
+  const save = async () => {
+    const code = form.code.trim().toUpperCase();
+    if (!/^[A-Z0-9_-]{3,40}$/.test(code)) {
+      push(th ? "โค้ดต้องเป็น A-Z 0-9 _ - ยาว 3-40 ตัว" : "Code must be A-Z 0-9 _ - (3-40 chars)", "error");
+      return;
+    }
+    const value = Number(form.value);
+    if (!Number.isFinite(value) || value <= 0) {
+      push(th ? "กรอกมูลค่าให้ถูกต้อง" : "Enter a valid value", "error");
+      return;
+    }
+    const max = form.max_redemptions.trim() ? Number(form.max_redemptions) : null;
+    if (max !== null && (!Number.isInteger(max) || max < 1)) {
+      push(th ? "จำนวนครั้งที่ใช้ได้ต้องเป็นเลขจำนวนเต็ม ≥ 1" : "Max redemptions must be an integer ≥ 1", "error");
+      return;
+    }
+    const perUser = Number(form.per_user_limit || "1");
+    if (!Number.isInteger(perUser) || perUser < 1) {
+      push(th ? "จำนวนครั้งต่อคนต้องเป็นเลขจำนวนเต็ม ≥ 1" : "Per-user limit must be an integer ≥ 1", "error");
+      return;
+    }
+    const payload = {
+      code,
+      kind: form.kind,
+      value,
+      max_redemptions: max,
+      per_user_limit: perUser,
+      starts_at: form.starts_at ? new Date(form.starts_at).toISOString() : null,
+      ends_at: form.ends_at ? new Date(form.ends_at).toISOString() : null,
+      is_active: form.is_active,
+    };
+    setBusy(true);
+    const { error } = editing
+      ? await supabase.from("tcg_coupons").update(payload).eq("code", String(editing.code))
+      : await supabase.from("tcg_coupons").insert(payload);
+    setBusy(false);
+    if (error) {
+      push(
+        error.message.toLowerCase().includes("duplicate") || error.message.includes("unique")
+          ? th ? "มีโค้ดนี้อยู่แล้ว" : "Code already exists"
+          : error.message,
+        "error",
+      );
+      return;
+    }
+    push(editing ? (th ? `แก้ไขโค้ด ${code} แล้ว` : `Updated ${code}`) : th ? `สร้างโค้ด ${code} แล้ว` : `Created ${code}`, "success");
+    setCreating(false);
+    setEditing(null);
+    await load();
+  };
+
+  const remove = async (c: Coupon) => {
+    const ok = await confirm({
+      title: th ? `ลบโค้ด ${String(c.code)}?` : `Delete ${String(c.code)}?`,
+      body: th ? "ผู้ใช้จะไม่สามารถใช้โค้ดนี้ได้อีก การลบไม่สามารถย้อนกลับได้" : "Users will no longer be able to redeem it. This cannot be undone.",
+      tone: "danger",
+      confirmText: th ? "ลบโค้ด" : "Delete",
+      cancelText: th ? "ยกเลิก" : "Cancel",
+    });
+    if (!ok) return;
+    const { error } = await supabase.from("tcg_coupons").delete().eq("code", String(c.code));
+    if (error) {
+      push(error.message, "error");
+      return;
+    }
+    push(th ? "ลบโค้ดแล้ว" : "Deleted", "success");
+    await load();
+  };
+
+  const toggleActive = async (c: Coupon) => {
+    const { error } = await supabase
+      .from("tcg_coupons")
+      .update({ is_active: !c.is_active })
+      .eq("code", String(c.code));
+    if (error) {
+      push(error.message, "error");
+      return;
+    }
+    await load();
+  };
+
+  const copyCode = async (code: string) => {
+    try {
+      await navigator.clipboard.writeText(String(code));
+      push(th ? "คัดลอกโค้ดแล้ว" : "Code copied", "success");
+    } catch {
+      push(th ? "คัดลอกไม่สำเร็จ" : "Copy failed", "error");
+    }
+  };
+
+  const stateBadge: Record<CouponState, string> = {
+    off: "border-white/15 bg-white/5 text-white/45",
+    scheduled: "border-amber-400/30 bg-amber-500/10 text-amber-300",
+    expired: "border-red-400/30 bg-red-500/10 text-red-300",
+    exhausted: "border-red-400/30 bg-red-500/10 text-red-300",
+    active: "border-emerald-400/30 bg-emerald-500/10 text-emerald-300",
+  };
+  const stateLabel = (st: CouponState) =>
+    th
+      ? { off: "ปิดใช้งาน", scheduled: "ยังไม่เริ่ม", expired: "หมดอายุ", exhausted: "ใช้ครบแล้ว", active: "ใช้งานได้" }[st]
+      : { off: "Off", scheduled: "Scheduled", expired: "Expired", exhausted: "Exhausted", active: "Active" }[st];
+
+  return (
+    <div>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <h1 className="font-display text-2xl font-extrabold">{th ? "โค้ด & คูปอง" : "Codes & coupons"}</h1>
+        <Button variant="gold" onClick={openCreate}>
+          <Plus className="h-4 w-4" /> {th ? "สร้างโค้ด" : "New code"}
+        </Button>
+      </div>
+
+      <div className="mt-4 flex flex-wrap items-center gap-3">
+        <div className="relative min-w-0 flex-1 sm:max-w-xs">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-white/30" />
+          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={th ? "ค้นหาโค้ด…" : "Search code…"} className="pl-9" />
+        </div>
+        <button
+          type="button"
+          onClick={() => setShowInactive((v) => !v)}
+          className={`rounded-lg border px-3 py-2 text-xs font-semibold transition ${
+            showInactive ? "border-white/10 bg-white/5 text-white/55" : "border-violet-400/60 bg-violet-500/20 text-white"
+          }`}
+        >
+          {showInactive ? (th ? "แสดง: ทั้งหมด (รวมปิดใช้งาน)" : "Showing all (incl. off)") : th ? "แสดง: เฉพาะที่เปิดใช้งาน" : "Showing active only"}
+        </button>
+        <Badge>{filtered.length} {th ? "โค้ด" : "codes"}</Badge>
+      </div>
+
+      <div className="mt-4 space-y-2">
+        {!rows ? (
+          Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-16 w-full rounded-xl" />)
+        ) : filtered.length === 0 ? (
+          <Card className="p-10 text-center text-sm text-white/40">
+            <Gift className="mx-auto mb-2 h-8 w-8 opacity-40" />
+            {th ? "ยังไม่มีโค้ด — กด “สร้างโค้ด” เพื่อเริ่ม" : "No codes yet — create one to get started."}
+          </Card>
+        ) : (
+          filtered.map((c) => (
+            <Card key={String(c.code)} className="flex flex-wrap items-center gap-3 p-4">
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-mono text-sm font-bold text-gold">{String(c.code)}</span>
+                  <Badge className={stateBadge[c.state]}>{stateLabel(c.state)}</Badge>
+                  {c.kind !== "points" && <Badge>{c.kind}</Badge>}
+                </div>
+                <div className="mt-1 text-xs text-white/40">
+                  {th ? "มูลค่า" : "Value"} {fmt(Number(c.value))} {th ? "พอยต์" : "pts"} · {th ? "ใช้แล้ว" : "used"} {c.redeemed_count}
+                  {c.max_redemptions != null ? `/${c.max_redemptions}` : ""} · {th ? "ต่อคน" : "per user"} {c.per_user_limit}
+                  {c.ends_label ? ` · ${th ? "หมดอายุ" : "ends"} ${c.ends_label}` : ""}
+                </div>
+              </div>
+              <div className="flex shrink-0 items-center gap-1.5">
+                <Button variant="ghost" onClick={() => void copyCode(String(c.code))}>
+                  <Copy className="h-3.5 w-3.5" /> {th ? "คัดลอก" : "Copy"}
+                </Button>
+                <Button variant="ghost" onClick={() => void toggleActive(c)}>
+                  {c.is_active ? (th ? "ปิดใช้งาน" : "Disable") : th ? "เปิดใช้งาน" : "Enable"}
+                </Button>
+                <Button variant="ghost" onClick={() => openEdit(c)}>
+                  <Pencil className="h-3.5 w-3.5" /> {th ? "แก้ไข" : "Edit"}
+                </Button>
+                <Button variant="danger" onClick={() => void remove(c)}>
+                  <Trash2 className="h-3.5 w-3.5" />
+                </Button>
+              </div>
+            </Card>
+          ))
+        )}
+      </div>
+
+      <Modal open={creating} onClose={() => setCreating(false)} wide>
+        <h2 className="font-display text-lg font-extrabold">
+          {editing ? (th ? `แก้ไขโค้ด ${String(editing.code)}` : `Edit ${String(editing.code)}`) : th ? "สร้างโค้ดใหม่" : "Create code"}
+        </h2>
+        <div className="mt-4 space-y-3">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label className="mb-1 block text-xs text-white/50">{th ? "โค้ด (A-Z 0-9 _ -)" : "Code (A-Z 0-9 _ -)"}</label>
+              <Input value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value.toUpperCase() })} placeholder="TCGBET100" className="font-mono" />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs text-white/50">{th ? "มูลค่า (พอยต์)" : "Value (points)"}</label>
+              <Input type="number" min={1} value={form.value} onChange={(e) => setForm({ ...form, value: e.target.value })} />
+            </div>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label className="mb-1 block text-xs text-white/50">{th ? "จำนวนครั้งที่ใช้ได้ทั้งหมด (เว้นว่าง = ไม่จำกัด)" : "Max redemptions (blank = unlimited)"}</label>
+              <Input type="number" min={1} value={form.max_redemptions} onChange={(e) => setForm({ ...form, max_redemptions: e.target.value })} placeholder="100" />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs text-white/50">{th ? "จำนวนครั้งต่อผู้ใช้" : "Per-user limit"}</label>
+              <Input type="number" min={1} value={form.per_user_limit} onChange={(e) => setForm({ ...form, per_user_limit: e.target.value })} />
+            </div>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label className="mb-1 block text-xs text-white/50">{th ? "เริ่มใช้ (ไม่บังคับ)" : "Starts at (optional)"}</label>
+              <Input type="datetime-local" value={form.starts_at} onChange={(e) => setForm({ ...form, starts_at: e.target.value })} />
+            </div>
+            <div>
+              <label className="mb-1 block text-xs text-white/50">{th ? "หมดอายุ (ไม่บังคับ)" : "Ends at (optional)"}</label>
+              <Input type="datetime-local" value={form.ends_at} onChange={(e) => setForm({ ...form, ends_at: e.target.value })} />
+            </div>
+          </div>
+          <label className="flex items-center gap-2 text-sm text-white/70">
+            <input type="checkbox" checked={form.is_active} onChange={(e) => setForm({ ...form, is_active: e.target.checked })} className="h-4 w-4 accent-violet-500" />
+            {th ? "เปิดใช้งานโค้ดนี้" : "Active"}
+          </label>
+          <div className="flex justify-end gap-2 pt-2">
+            <Button variant="ghost" onClick={() => setCreating(false)}>{th ? "ยกเลิก" : "Cancel"}</Button>
+            <Button variant="gold" onClick={save} loading={busy}>{th ? "บันทึก" : "Save"}</Button>
+          </div>
+        </div>
+      </Modal>
+    </div>
+  );
+}

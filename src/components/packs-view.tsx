@@ -1,13 +1,13 @@
 "use client";
-import { useEffect, useMemo, useState } from "react";
-import { ArrowDownWideNarrow, Search, SlidersHorizontal } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ArrowDownWideNarrow, ChevronLeft, ChevronRight, Search, SlidersHorizontal } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { useI18n } from "@/lib/i18n";
-import { Input, Skeleton, Button, Badge } from "@/components/ui";
+import { Input, Skeleton, Badge } from "@/components/ui";
 import { PackCard, type PackRow } from "@/components/pack-card";
 import { cn } from "@/lib/utils";
 
-const PAGE = 36;
+const PER_PAGE = 48;
 
 type SortKey = "new" | "old" | "price" | "featured";
 
@@ -18,7 +18,7 @@ export default function PacksView({ initialPacks = null }: { initialPacks?: Pack
   const [series, setSeries] = useState("all");
   const [sort, setSort] = useState<SortKey>("new");
   const [status, setStatus] = useState<"sellable" | "all">("sellable");
-  const [limit, setLimit] = useState(PAGE);
+  const [page, setPage] = useState(1);
 
   useEffect(() => {
     const load = async () => {
@@ -61,9 +61,35 @@ export default function PacksView({ initialPacks = null }: { initialPacks?: Pack
     return sorted;
   }, [all, q, series, sort, status]);
 
+  const pageCount = Math.max(1, Math.ceil(filtered.length / PER_PAGE));
+  const safePage = Math.min(Math.max(1, page), pageCount);
+
+  const gridRef = useRef<HTMLDivElement>(null);
+  const goToPage = (p: number) => {
+    setPage(Math.min(Math.max(1, p), pageCount));
+    requestAnimationFrame(() => gridRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
+  };
+
+
+  // Horizontal chip strip: mouse wheel scrolls sideways on desktop.
+  const chipRowRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = chipRowRef.current;
+    if (!el) return;
+    const onWheel = (e: WheelEvent) => {
+      if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+        el.scrollLeft += e.deltaY;
+        e.preventDefault();
+      }
+    };
+    el.addEventListener("wheel", onWheel, { passive: false });
+    return () => el.removeEventListener("wheel", onWheel);
+  }, []);
+  const nudgeChips = (dir: 1 | -1) => chipRowRef.current?.scrollBy({ left: dir * 280, behavior: "smooth" });
+
   const chip = (active: boolean) =>
     cn(
-      "shrink-0 rounded-full border px-3 py-1.5 text-xs font-semibold transition whitespace-nowrap",
+      "shrink-0 rounded-lg border px-3 py-1.5 text-xs font-semibold transition whitespace-nowrap",
       active
         ? "border-violet-400/60 bg-violet-500/20 text-white"
         : "border-white/10 bg-white/5 text-white/55 hover:border-white/20 hover:text-white",
@@ -75,6 +101,14 @@ export default function PacksView({ initialPacks = null }: { initialPacks?: Pack
     { key: "price", th: "ราคาน้อย→มาก", en: "Price low→high" },
     { key: "featured", th: "แนะนำ", en: "Featured" },
   ];
+
+  const pageItems = useMemo(() => {
+    const nums: number[] = [];
+    const from = Math.max(1, safePage - 2);
+    const to = Math.min(pageCount, from + 4);
+    for (let i = Math.max(1, to - 4); i <= to; i++) nums.push(i);
+    return nums;
+  }, [safePage, pageCount]);
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6">
@@ -88,23 +122,42 @@ export default function PacksView({ initialPacks = null }: { initialPacks?: Pack
 
       <div className="relative mt-5">
         <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-white/30" />
-        <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t("packs.search.ph")} className="pl-9" />
+        <Input
+          value={q}
+          onChange={(e) => {
+            setQ(e.target.value);
+            setPage(1);
+          }}
+          placeholder={t("packs.search.ph")}
+          className="pl-9"
+        />
       </div>
 
-      <div className="mt-3 flex items-center gap-2">
-        <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-          <button type="button" onClick={() => setStatus("sellable")} className={chip(status === "sellable")}>
+      <div className="mt-3 flex items-center gap-1">
+        <button
+          type="button"
+          onClick={() => nudgeChips(-1)}
+          aria-label={lang === "th" ? "เลื่อนซ้าย" : "Scroll left"}
+          className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-white/5 text-white/55 transition hover:border-white/20 hover:text-white sm:flex"
+        >
+          <ChevronLeft className="h-4 w-4" />
+        </button>
+        <div
+          ref={chipRowRef}
+          className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        >
+          <button type="button" onClick={() => { setStatus("sellable"); setPage(1); }} className={chip(status === "sellable")}>
             {lang === "th" ? "เปิดขาย" : "On sale"}
           </button>
-          <button type="button" onClick={() => setStatus("all")} className={chip(status === "all")}>
+          <button type="button" onClick={() => { setStatus("all"); setPage(1); }} className={chip(status === "all")}>
             {lang === "th" ? "ทั้งหมด" : "All"}
           </button>
           <span className="mx-1 h-4 w-px shrink-0 bg-white/10" aria-hidden />
-          <button type="button" onClick={() => setSeries("all")} className={chip(series === "all")}>
+          <button type="button" onClick={() => { setSeries("all"); setPage(1); }} className={chip(series === "all")}>
             {lang === "th" ? "ทุกซีรีส์" : "All series"}
           </button>
           {seriesList.map((s) => (
-            <button key={s} type="button" onClick={() => setSeries(s)} className={chip(series === s)}>
+            <button key={s} type="button" onClick={() => { setSeries(s); setPage(1); }} className={chip(series === s)}>
               {s}
             </button>
           ))}
@@ -112,18 +165,26 @@ export default function PacksView({ initialPacks = null }: { initialPacks?: Pack
           {sortOptions
             .filter((o) => o.key !== "new" && o.key !== "old")
             .map((o) => (
-              <button key={o.key} type="button" onClick={() => setSort(o.key)} className={chip(sort === o.key)}>
+              <button key={o.key} type="button" onClick={() => { setSort(o.key); setPage(1); }} className={chip(sort === o.key)}>
                 {lang === "th" ? o.th : o.en}
               </button>
             ))}
         </div>
-        <div className="flex shrink-0 items-center gap-1 rounded-full border border-white/10 bg-black/30 p-1" role="group" aria-label={lang === "th" ? "เรียงลำดับ" : "Sort"}>
+        <button
+          type="button"
+          onClick={() => nudgeChips(1)}
+          aria-label={lang === "th" ? "เลื่อนขวา" : "Scroll right"}
+          className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-white/5 text-white/55 transition hover:border-white/20 hover:text-white sm:flex"
+        >
+          <ChevronRight className="h-4 w-4" />
+        </button>
+        <div className="flex shrink-0 items-center gap-1 rounded-lg border border-white/10 bg-black/30 p-1" role="group" aria-label={lang === "th" ? "เรียงลำดับ" : "Sort"}>
           <ArrowDownWideNarrow className="ml-1.5 h-3.5 w-3.5 text-white/40" aria-hidden />
           <button
             type="button"
-            onClick={() => setSort("new")}
+            onClick={() => { setSort("new"); setPage(1); }}
             className={cn(
-              "rounded-full px-2.5 py-1 text-[11px] font-semibold transition whitespace-nowrap",
+              "rounded-md px-2.5 py-1 text-[11px] font-semibold transition whitespace-nowrap",
               sort === "new" ? "bg-violet-500/30 text-white" : "text-white/50 hover:text-white",
             )}
           >
@@ -131,9 +192,9 @@ export default function PacksView({ initialPacks = null }: { initialPacks?: Pack
           </button>
           <button
             type="button"
-            onClick={() => setSort("old")}
+            onClick={() => { setSort("old"); setPage(1); }}
             className={cn(
-              "rounded-full px-2.5 py-1 text-[11px] font-semibold transition whitespace-nowrap",
+              "rounded-md px-2.5 py-1 text-[11px] font-semibold transition whitespace-nowrap",
               sort === "old" ? "bg-violet-500/30 text-white" : "text-white/50 hover:text-white",
             )}
           >
@@ -142,10 +203,10 @@ export default function PacksView({ initialPacks = null }: { initialPacks?: Pack
         </div>
       </div>
 
-      <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+      <div ref={gridRef} className="mt-4 grid grid-cols-2 gap-3 scroll-mt-24 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
         {!all
           ? Array.from({ length: 10 }).map((_, i) => <Skeleton key={i} className="aspect-[3/4.9] w-full rounded-2xl" />)
-          : filtered.slice(0, limit).map((p) => <PackCard key={p.id} pack={p} />)}
+          : filtered.slice((safePage - 1) * PER_PAGE, safePage * PER_PAGE).map((p) => <PackCard key={p.id} pack={p} />)}
       </div>
 
       {all && filtered.length === 0 && (
@@ -155,11 +216,46 @@ export default function PacksView({ initialPacks = null }: { initialPacks?: Pack
         </div>
       )}
 
-      {all && filtered.length > limit && (
-        <div className="mt-8 flex justify-center">
-          <Button variant="ghost" onClick={() => setLimit((l) => l + PAGE)}>
-            {lang === "th" ? "โหลดเพิ่ม" : "Load more"}
-          </Button>
+      {all && pageCount > 1 && (
+        <div className="mt-8 flex flex-wrap items-center justify-center gap-2">
+          <button
+            type="button"
+            onClick={() => goToPage(safePage - 1)}
+            disabled={safePage === 1}
+            className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/10 bg-white/5 text-white/60 transition enabled:hover:border-white/25 enabled:hover:text-white disabled:opacity-30"
+            aria-label={lang === "th" ? "หน้าก่อน" : "Previous page"}
+          >
+            <ChevronLeft className="h-4 w-4" />
+          </button>
+          {pageItems[0] > 1 && <span className="px-1 text-sm text-white/35">…</span>}
+          {pageItems.map((n) => (
+            <button
+              key={n}
+              type="button"
+              onClick={() => goToPage(n)}
+              className={cn(
+                "h-9 min-w-9 rounded-lg border px-2 text-sm font-semibold transition",
+                n === safePage
+                  ? "border-violet-400/60 bg-violet-500/20 text-white"
+                  : "border-white/10 bg-white/5 text-white/55 hover:border-white/25 hover:text-white",
+              )}
+            >
+              {n}
+            </button>
+          ))}
+          {pageItems[pageItems.length - 1] < pageCount && <span className="px-1 text-sm text-white/35">…</span>}
+          <button
+            type="button"
+            onClick={() => goToPage(safePage + 1)}
+            disabled={safePage === pageCount}
+            className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/10 bg-white/5 text-white/60 transition enabled:hover:border-white/25 enabled:hover:text-white disabled:opacity-30"
+            aria-label={lang === "th" ? "หน้าถัดไป" : "Next page"}
+          >
+            <ChevronRight className="h-4 w-4" />
+          </button>
+          <span className="ml-2 text-xs text-white/40">
+            {lang === "th" ? `หน้า ${safePage} / ${pageCount}` : `Page ${safePage} / ${pageCount}`}
+          </span>
         </div>
       )}
     </div>

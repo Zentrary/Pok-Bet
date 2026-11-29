@@ -13,6 +13,10 @@ export type Profile = {
   username: string;
   display_name: string | null;
   avatar_url: string | null;
+  first_name: string | null;
+  last_name: string | null;
+  nickname: string | null;
+  age: number | null;
   role: "customer" | "staff" | "admin";
   status: string;
   locale: string;

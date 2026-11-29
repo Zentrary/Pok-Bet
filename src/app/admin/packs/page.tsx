@@ -328,7 +328,7 @@ export default function AdminPacks() {
                   key={mode}
                   type="button"
                   onClick={() => setForm({ ...form, coverMode: mode })}
-                  className={`rounded-full border px-2.5 py-1 text-[11px] font-medium ${
+                  className={`rounded-lg border px-2.5 py-1 text-[11px] font-medium ${
                     form.coverMode === mode
                       ? "border-violet/60 bg-violet/20 text-white"
                       : "border-white/10 bg-white/5 text-white/55"

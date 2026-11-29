@@ -106,6 +106,7 @@ const dict = {
   "admin.packs": ["จัดการซอง", "Packs"],
   "admin.cards": ["จัดการการ์ด", "Cards"],
   "admin.rates": ["เรตดรอป & RTP", "Drop rate & RTP"],
+  "admin.codes": ["โค้ด & คูปอง", "Codes & coupons"],
   "admin.shipping": ["จัดส่ง", "Fulfillment"],
   "admin.users": ["สมาชิก", "Members"],
   "admin.sync": ["ซิงก์แค็ตตาล็อก", "Catalog sync"],

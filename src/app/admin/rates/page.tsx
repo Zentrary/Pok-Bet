@@ -1,17 +1,16 @@
 "use client";
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { FlaskConical, RotateCcw, Save, Sparkles, Wand2 } from "lucide-react";
+import { FlaskConical, RotateCcw, Save, Search, Sparkles, Wand2 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { useToast } from "@/components/providers";
 import { useConfirm } from "@/components/confirm";
 import { useI18n } from "@/lib/i18n";
-import { Badge, Button, Card, Select, Skeleton, Stat } from "@/components/ui";
+import { Badge, Button, Card, Skeleton, Stat } from "@/components/ui";
 import { fmt } from "@/lib/utils";
 
 type Pack = { id: string; name: string; name_en: string | null; price_points: number; cards_per_pack: number };
 type Tier = { code: string; name_th: string; name_en: string; color: string; sort_order: number };
-type Row = { tier: string; weight: number };
 
 type Sim = {
   expected_value: number;
@@ -36,6 +35,22 @@ function RatesInner() {
   const [sim, setSim] = useState<Sim | null>(null);
   const [busy, setBusy] = useState(false);
   const [simBusy, setSimBusy] = useState(false);
+  const [packPicker, setPackPicker] = useState("");
+  const [packPickerOpen, setPackPickerOpen] = useState(false);
+
+  const selectedPack = packs.find((x) => x.id === packId) ?? null;
+  // Empty search box falls back to showing the currently selected pack's name.
+  const pickerValue =
+    packPicker ||
+    (selectedPack ? (lang === "th" ? selectedPack.name : selectedPack.name_en || selectedPack.name) : "");
+
+  const matches = useMemo(() => {
+    const needle = packPicker.trim().toLowerCase();
+    if (!needle) return packs;
+    return packs.filter((p) =>
+      `${p.name} ${p.name_en ?? ""}`.toLowerCase().includes(needle),
+    );
+  }, [packs, packPicker]);
 
   useEffect(() => {
     void supabase
@@ -192,13 +207,52 @@ function RatesInner() {
         <div>
           <h1 className="font-display text-2xl font-extrabold">{t("admin.rates")}</h1>
         </div>
-        <Select className="h-10 w-full sm:w-72" value={packId} onChange={(e) => setPackId(e.target.value)}>
-          {packs.map((p) => (
-            <option key={p.id} value={p.id}>
-              {lang === "th" ? p.name : p.name_en || p.name} · {p.price_points} pts
-            </option>
-          ))}
-        </Select>
+        <div className="relative w-full sm:w-80">
+          <input
+            type="text"
+            className="h-10 w-full rounded-lg border border-white/12 bg-white/5 px-3 pr-8 text-sm text-white placeholder:text-white/30 focus:border-violet/60 focus:outline-none"
+            placeholder={lang === "th" ? "ค้นหาซองที่ต้องการปรับ…" : "Search a pack…"}
+            value={pickerValue}
+            onChange={(e) => {
+              setPackPicker(e.target.value);
+              setPackPickerOpen(true);
+            }}
+            onFocus={() => setPackPickerOpen(true)}
+          />
+          <Search className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-white/30" />
+          {packPickerOpen && (
+            <>
+              <button type="button" className="fixed inset-0 z-30 cursor-default" onClick={() => setPackPickerOpen(false)} aria-hidden />
+              <div className="absolute left-0 right-0 top-11 z-40 max-h-72 overflow-y-auto rounded-lg border border-white/12 bg-[#12151d] shadow-[0_20px_50px_-20px_rgba(0,0,0,0.9)]">
+                {matches.slice(0, 60).map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => {
+                      setPackId(p.id);
+                      setPackPicker("");
+                      setPackPickerOpen(false);
+                    }}
+                    className={`flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm transition ${
+                      p.id === packId ? "bg-violet/20 text-white" : "text-white/70 hover:bg-white/8 hover:text-white"
+                    }`}
+                  >
+                    <span className="min-w-0 truncate">{lang === "th" ? p.name : p.name_en || p.name}</span>
+                    <span className="shrink-0 text-xs text-white/35">{p.price_points} pts</span>
+                  </button>
+                ))}
+                {matches.length === 0 && (
+                  <div className="px-3 py-4 text-center text-xs text-white/35">{lang === "th" ? "ไม่พบซองที่ค้นหา" : "No packs found"}</div>
+                )}
+                {matches.length > 60 && (
+                  <div className="px-3 py-2 text-center text-[11px] text-white/30">
+                    {lang === "th" ? `แสดง 60 จาก ${matches.length} — พิมพ์เพิ่มเพื่อกรอง` : `Showing 60 of ${matches.length} — keep typing`}
+                  </div>
+                )}
+              </div>
+            </>
+          )}
+        </div>
       </div>
 
       <div className="mt-4 grid gap-4 lg:grid-cols-[1.15fr_0.85fr]">

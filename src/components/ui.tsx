@@ -73,7 +73,7 @@ export function Card({ className, children }: { className?: string; children: Re
 
 export function Badge({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <span className={cn("inline-flex items-center gap-1 rounded-full border border-white/12 bg-white/5 px-2.5 py-1 text-[11px] font-medium text-white/80", className)}>
+    <span className={cn("inline-flex items-center gap-1 rounded-lg border border-white/12 bg-white/5 px-2.5 py-1 text-[11px] font-medium text-white/80", className)}>
       {children}
     </span>
   );
