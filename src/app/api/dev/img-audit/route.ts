@@ -180,6 +180,29 @@ export async function GET(request: Request) {
       return NextResponse.json(out);
     }
 
+    // ---- deep probe: ?probe2=1&urls=… → status/type/bytes/sha (defeats soft-404 hosts)
+    if (params.get("probe2")) {
+      const urls = (params.get("urls") ?? "").split(",").filter(Boolean).slice(0, 12);
+      const out: Record<string, unknown> = {};
+      for (const u of urls) {
+        try {
+          const r = await fetch(u, { cache: "no-store" });
+          const buf = new Uint8Array(await r.arrayBuffer());
+          let sha = "";
+          try {
+            const h = await crypto.subtle.digest("SHA-256", buf as unknown as ArrayBuffer);
+            sha = [...new Uint8Array(h)].slice(0, 6).map((b) => b.toString(16).padStart(2, "0")).join("");
+          } catch {
+            sha = "nohash";
+          }
+          out[u] = { status: r.status, type: r.headers.get("content-type"), len: buf.length, sha };
+        } catch (e) {
+          out[u] = { error: String(e) };
+        }
+      }
+      return NextResponse.json(out);
+    }
+
     // ---- mirror card lists (pokemontcg.io), cached per set code -----------
     type Mirror = { byNum: Map<string, { small: string; large: string }>; byName: Map<string, { small: string; large: string }>; n: number };
     const mirrorCache = new Map<string, Mirror | null>();
