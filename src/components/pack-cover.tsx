@@ -36,7 +36,7 @@ function hue(seed: string) {
  * Booster pack cover.
  * - `manual` + cover_url  -> real product photo (full bleed)
  * - otherwise             -> sealed-foil wrapper rendered from the set art:
- *                            logo forward, crimped edges, holo sweep, no card pasted in the middle.
+ *                            logo forward, hero Pokémon centered, crimped edges, holo sweep.
  */
 export function PackCover({ pack, className, compact = false }: { pack: CoverPack; className?: string; compact?: boolean }) {
   if ((pack.cover_mode === "manual" || pack.cover_mode === "image") && pack.cover_url) {
@@ -53,6 +53,7 @@ export function PackCover({ pack, className, compact = false }: { pack: CoverPac
   const logo = asset(pack.config?.logo);
   const symbol = asset(pack.config?.symbol);
   const hero = asset(pack.config?.hero_image);
+  const heroName = pack.config?.hero_name?.trim() || null;
   const cards = pack.config?.cards_per_pack ?? 10;
   const title = (pack.name_en || pack.name).replace(/\s*Booster$/i, "").replace(/^ซอง\s*/, "");
   const accent = `hsl(${h} 85% 62%)`;
@@ -82,12 +83,12 @@ export function PackCover({ pack, className, compact = false }: { pack: CoverPac
       />
       <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,rgba(3,5,10,0.72)_0%,rgba(3,5,10,0.12)_26%,rgba(3,5,10,0.08)_52%,rgba(3,5,10,0.78)_88%,rgba(3,5,10,0.92)_100%)]" />
 
-      <div className="relative flex h-full flex-col items-center px-3 pb-4 pt-6 text-center">
+      <div className="relative flex h-full flex-col items-center px-3 pb-4 pt-5 text-center">
         {/* set logo */}
         <div className="flex w-full items-center justify-center">
           <span
             aria-hidden
-            className="font-display text-[13px] font-extrabold uppercase leading-tight tracking-[0.12em] text-white/95 drop-shadow"
+            className="font-display text-[15px] font-extrabold uppercase leading-tight tracking-[0.1em] text-white/95 drop-shadow"
             style={{ display: logo ? "none" : undefined }}
           >
             {title}
@@ -102,14 +103,14 @@ export function PackCover({ pack, className, compact = false }: { pack: CoverPac
                 const fallback = el.previousElementSibling as HTMLElement | null;
                 if (fallback) fallback.style.display = "";
               }}
-              className="max-h-[22%] w-[88%] object-contain drop-shadow-[0_6px_16px_rgba(0,0,0,0.75)]"
+              className="max-h-[24%] w-[90%] object-contain drop-shadow-[0_6px_16px_rgba(0,0,0,0.75)]"
               loading="lazy"
             />
           )}
         </div>
 
         {!compact && (
-          <div className="mt-1 flex items-center gap-1.5 rounded-full bg-black/30 px-2 py-0.5 backdrop-blur-sm">
+          <div className="mt-1.5 flex items-center gap-1.5 rounded-full bg-black/30 px-2 py-0.5 backdrop-blur-sm">
             {symbol && (
               <img
                 src={symbol}
@@ -126,18 +127,55 @@ export function PackCover({ pack, className, compact = false }: { pack: CoverPac
           </div>
         )}
 
-        <div className="mt-auto flex w-full flex-col items-center gap-1.5">
+        {/* hero Pokémon centered */}
+        <div className="relative flex min-h-0 flex-1 w-full flex-col items-center justify-center py-2">
+          {hero ? (
+            <>
+              <div
+                className="pointer-events-none absolute left-1/2 top-1/2 h-[46%] w-[72%] -translate-x-1/2 -translate-y-1/2 rounded-full blur-2xl"
+                style={{ background: `radial-gradient(closest-side, ${accent}66, transparent)` }}
+                aria-hidden
+              />
+              <img
+                src={hero}
+                alt={heroName ?? title}
+                loading="lazy"
+                onError={(e) => {
+                  e.currentTarget.style.display = "none";
+                }}
+                className={cn(
+                  "relative max-h-[86%] w-auto max-w-[78%] object-contain drop-shadow-[0_14px_28px_rgba(0,0,0,0.8)]",
+                  compact ? "max-h-[78%]" : "max-h-[88%]",
+                )}
+              />
+              {heroName && (
+                <div className="relative mt-1 max-w-full truncate rounded-full bg-black/45 px-2.5 py-0.5 text-[8px] font-bold uppercase tracking-[0.18em] text-white/80 backdrop-blur-sm">
+                  {heroName}
+                </div>
+              )}
+            </>
+          ) : (
+            <div className="flex flex-col items-center gap-1 px-2">
+              <span className="font-display text-[15px] font-black uppercase leading-tight tracking-[0.08em] text-white/95 drop-shadow-[0_4px_14px_rgba(0,0,0,0.8)]">
+                {title}
+              </span>
+              <span className="text-[7px] font-bold uppercase tracking-[0.3em] text-white/50">Booster Pack</span>
+            </div>
+          )}
+        </div>
+
+        <div className="flex w-full flex-col items-center gap-1.5">
           <div
-            className="rounded-[5px] px-2.5 py-1 shadow-[0_6px_18px_-8px_rgba(0,0,0,0.9)]"
+            className="rounded-[5px] px-3 py-1.5 shadow-[0_6px_18px_-8px_rgba(0,0,0,0.9)]"
             style={{ background: `linear-gradient(180deg, ${accent}dd, ${accent2}aa)`, color: "#0a0c12" }}
           >
-            <span className="font-display text-[10px] font-black uppercase tracking-[0.14em]">
+            <span className="font-display text-[11px] font-black uppercase tracking-[0.12em]">
               {cards} cards
             </span>
           </div>
-          <div className="w-full rounded-[4px] bg-black/60 px-2 py-1 backdrop-blur-sm">
-            <div className="truncate text-[9px] font-bold text-white/85">{title}</div>
-            <div className="text-[7px] font-semibold uppercase tracking-[0.28em] text-white/45">Sealed · TCGBet</div>
+          <div className="w-full rounded-[4px] bg-black/60 px-2.5 py-1.5 backdrop-blur-sm">
+            <div className="truncate text-[11px] font-bold leading-tight text-white/90">{title}</div>
+            <div className="mt-0.5 text-[7px] font-semibold uppercase tracking-[0.28em] text-white/45">Sealed · TCGBet</div>
           </div>
         </div>
       </div>

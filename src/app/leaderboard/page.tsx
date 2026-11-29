@@ -35,9 +35,6 @@ export default function LeaderboardPage() {
       <div className="text-center">
         <Trophy className="mx-auto h-9 w-9 text-gold" />
         <h1 className="mt-2 font-display text-2xl font-extrabold">{lang === "th" ? "กระดานผู้นำ" : "Leaderboard"}</h1>
-        <p className="mt-1 text-sm text-white/45">
-          {lang === "th" ? "จัดอันดับนักสะสมจากมูลค่าคลังการ์ดปัจจุบัน" : "Ranked by current vault value."}
-        </p>
       </div>
 
       <div className="mt-5 flex justify-center gap-1.5">

@@ -123,7 +123,6 @@ export default function AdminTopups() {
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
           <h1 className="font-display text-2xl font-extrabold">{t("admin.topups")}</h1>
-          <p className="mt-1 text-xs text-white/45">{lang === "th" ? "ตรวจสลิป อนุมัติ/ปฏิเสธ — พอยต์เข้าทันทีแบบ atomic" : "Review slips and credit instantly."}</p>
         </div>
         <div className="flex gap-2">
           <Select value={status} onChange={(e) => setStatus(e.target.value)} className="h-9 w-36 text-xs">

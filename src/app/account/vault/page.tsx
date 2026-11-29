@@ -162,7 +162,6 @@ export default function VaultPage() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="font-display text-2xl font-extrabold">{t("vault.title")}</h1>
-          <p className="mt-1 text-sm text-white/45">{t("vault.sub")}</p>
         </div>
         <div className="flex items-center gap-2">
           <Badge className="border-gold/25 bg-gold/10 text-gold"><Coins className="h-3 w-3" /> {fmt(balance)}</Badge>

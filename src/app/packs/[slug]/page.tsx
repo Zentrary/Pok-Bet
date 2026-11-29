@@ -196,9 +196,9 @@ export default function PackPage({ params }: { params: Promise<{ slug: string }>
         <ArrowLeft className="h-3.5 w-3.5" /> {t("packs.title")}
       </Link>
 
-      <div className="grid gap-8 lg:grid-cols-[340px_1fr]">
-        <div>
-          <div className="relative">
+      <div className="grid gap-6 lg:grid-cols-[300px_1fr] lg:gap-8">
+        <div className="lg:sticky lg:top-24 lg:self-start">
+          <div className="relative mx-auto w-full max-w-[240px] sm:max-w-[280px] lg:max-w-[300px]">
             <div className="absolute -inset-6 rounded-full bg-violet/15 blur-3xl" />
             <div className="relative" style={{ perspective: "1200px" }}>
               <div className="card-3d" style={{ transform: "rotateY(-10deg) rotateX(4deg)" }}>
@@ -221,7 +221,7 @@ export default function PackPage({ params }: { params: Promise<{ slug: string }>
               </div>
             </div>
           </div>
-          <div className="mt-4 grid grid-cols-2 gap-2 text-center">
+          <div className="mx-auto mt-4 grid w-full max-w-[240px] grid-cols-2 gap-2 text-center sm:max-w-[280px] lg:max-w-[300px]">
             <Card className="p-3">
               <div className="text-[10px] uppercase tracking-wide text-white/40">{t("pack.cards")}</div>
               <div className="font-display text-lg font-bold">{pack.cards_per_pack}</div>
@@ -248,10 +248,10 @@ export default function PackPage({ params }: { params: Promise<{ slug: string }>
             </Badge>
           </div>
 
-          <h1 className="mt-3 font-display text-3xl font-extrabold leading-tight sm:text-4xl">
+          <h1 className="mt-3 min-w-0 break-words font-display text-2xl font-extrabold leading-snug sm:text-3xl lg:text-4xl">
             {lang === "th" ? pack.name : pack.name_en || pack.name}
           </h1>
-          <p className="mt-1 text-sm text-white/45">
+          <p className="mt-1 break-words text-sm text-white/45">
             {pack.set_name} · {pack.printed_total ?? pack.pool_size} {lang === "th" ? "การ์ดในชุด" : "cards in set"}
           </p>
 
@@ -443,12 +443,12 @@ export default function PackPage({ params }: { params: Promise<{ slug: string }>
       </div>
 
       <Modal open={poolOpen} onClose={() => setPoolOpen(false)} wide>
-        <div className="p-5">
-          <div className="flex items-center justify-between gap-3">
-            <h3 className="font-display text-lg font-bold">
+        <div className="p-5 pr-14">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <h3 className="min-w-0 break-words font-display text-lg font-bold">
               {t("pack.pool")} · {pack.set_name}
             </h3>
-            <div className="relative w-44">
+            <div className="relative w-full shrink-0 sm:w-52">
               <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-white/30" />
               <Input value={poolQ} onChange={(e) => setPoolQ(e.target.value)} placeholder={t("common.search")} className="h-9 pl-8 text-xs" />
             </div>
@@ -460,7 +460,7 @@ export default function PackPage({ params }: { params: Promise<{ slug: string }>
               ))}
             </div>
           ) : (
-            <div className="mt-4 grid max-h-[60dvh] grid-cols-4 gap-2 overflow-y-auto sm:grid-cols-6">
+            <div className="mt-4 grid max-h-[55dvh] grid-cols-4 gap-2 overflow-y-auto pr-1 sm:grid-cols-6">
               {filteredPool.map((c) => (
                 <div key={c.id} className="rounded-lg border border-white/8 bg-black/20 p-1">
                   <CardImage src={c.image_small} alt={c.name} className="rounded" />
@@ -469,8 +469,14 @@ export default function PackPage({ params }: { params: Promise<{ slug: string }>
               ))}
             </div>
           )}
-          <p className="mt-3 text-[11px] text-white/35">
-            {lang === "th" ? "แสดงตัวอย่าง 120 ใบแรกของชุด — พูลเต็มมี " + fmt(pack.pool_size) + " ใบ" : `Showing the first 120 cards — full pool is ${fmt(pack.pool_size)} cards.`}
+          <p className="mt-3 text-[11px] tabular-nums text-white/35">
+            {poolLoading
+              ? lang === "th"
+                ? "กำลังโหลด…"
+                : "Loading…"
+              : lang === "th"
+                ? `แสดง ${fmt(filteredPool.length)} จาก ${fmt(pack.pool_size)} ใบ${poolQ ? ` (ค้นหา “${poolQ}”)` : ""}${pool.length < pack.pool_size ? ` · โหลดแล้ว ${fmt(pool.length)} ใบ` : ""}`
+                : `Showing ${fmt(filteredPool.length)} of ${fmt(pack.pool_size)} cards${poolQ ? ` (search “${poolQ}”)` : ""}${pool.length < pack.pool_size ? ` · ${fmt(pool.length)} loaded` : ""}`}
           </p>
         </div>
       </Modal>

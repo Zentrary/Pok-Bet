@@ -63,9 +63,6 @@ export default function AdminSync() {
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
           <h1 className="font-display text-2xl font-extrabold">{t("admin.sync")}</h1>
-          <p className="mt-1 text-xs text-white/45">
-            {lang === "th" ? "แค็ตตาล็อกจริงจาก TCGdex — รันตามลำดับแล้วรอไม่กี่วินาทีต่อขั้น" : "Real TCGdex catalog. Run steps in order, wait a few seconds each."}
-          </p>
         </div>
         <Button size="sm" variant="ghost" onClick={() => void load()}><RefreshCw className="h-4 w-4" /> {lang === "th" ? "รีเฟรช" : "Refresh"}</Button>
       </div>

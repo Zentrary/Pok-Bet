@@ -45,18 +45,34 @@ export default function AdminPacks() {
   const [store, setStore] = useState("open");
 
   const load = useCallback(async () => {
-    let query = supabase
-      .from("tcg_v_packs")
-      .select("id,slug,name,name_en,price_points,status,is_featured,stock_total,stock_sold,per_user_daily_limit,cards_per_pack,pool_size,cover_url,hero_image,set_logo,set_symbol,cover_mode,series_name,set_name")
-      .order("is_featured", { ascending: false })
-      .order("name");
-    if (status !== "all") query = query.eq("status", status);
-    const { data, error } = await query.limit(400);
+    const run = async (cols: string) => {
+      let query = supabase
+        .from("tcg_v_packs")
+        .select(cols)
+        .order("is_featured", { ascending: false })
+        .order("name");
+      if (status !== "all") query = query.eq("status", status);
+      return query.limit(400);
+    };
+    const FULL = "id,slug,name,name_en,price_points,status,is_featured,stock_total,stock_sold,per_user_daily_limit,cards_per_pack,pool_size,cover_url,hero_image,set_logo,set_symbol,cover_mode,series_name,set_name";
+    const FALLBACK = "id,slug,name,name_en,price_points,status,is_featured,stock_total,stock_sold,cards_per_pack,pool_size,cover_url,hero_image,set_logo,set_symbol,cover_mode,series_name,set_name";
+    let { data, error } = await run(FULL);
+    if (error && /per_user_daily_limit|column|does not exist|PGRST204|42703/i.test(error.message)) {
+      // View may not have been migrated yet — retry without the new column.
+      const retry = await run(FALLBACK);
+      data = retry.data;
+      error = retry.error;
+    }
     if (error) {
       push(error.message, "error");
       return;
     }
-    setRows((data as Pack[]) ?? []);
+    setRows(
+      ((data as unknown as Pack[]) ?? []).map((r) => ({
+        ...r,
+        per_user_daily_limit: r.per_user_daily_limit ?? null,
+      })),
+    );
   }, [status, push]);
 
   useEffect(() => {
@@ -186,7 +202,6 @@ export default function AdminPacks() {
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
           <h1 className="font-display text-2xl font-extrabold">{t("admin.packs")}</h1>
-          <p className="mt-1 text-xs text-white/45">{lang === "th" ? "ควบคุมราคา สต็อก สถานะ และซองแนะนำ" : "Control price, stock, status and features."}</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <Button size="sm" variant="ghost" onClick={() => void bulk("active")}><Play className="h-3.5 w-3.5" /> {lang === "th" ? "เปิดทั้งหมด" : "Activate all"}</Button>

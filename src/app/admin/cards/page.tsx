@@ -77,9 +77,6 @@ export default function AdminCards() {
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
           <h1 className="font-display text-2xl font-extrabold">{lang === "th" ? "จัดการการ์ด (Master)" : "Master Card Manager"}</h1>
-          <p className="mt-1 text-xs text-white/45">
-            {lang === "th" ? "ค้นหาการ์ด ตั้งราคาขายคืนเอง (override) — มีผลกับการเปิดซองครั้งถัดไป" : "Search any card and override its buyback value."}
-          </p>
         </div>
         <div className="relative w-64">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-white/30" />

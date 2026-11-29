@@ -122,11 +122,6 @@ export default function AdminSettings() {
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
           <h1 className="font-display text-2xl font-extrabold">{t("admin.settings")}</h1>
-          <p className="mt-1 text-xs text-white/45">
-            {lang === "th"
-              ? "อัปโหลดรูปได้จากมือถือโดยตรง · ทุกการแก้ไขมีกล่องยืนยันก่อนบันทึก"
-              : "Upload art straight from your phone — every save asks for confirmation."}
-          </p>
         </div>
         <Button onClick={save} loading={busy} disabled={!changed.length}>
           <Save className="h-4 w-4" /> {t("common.save")}

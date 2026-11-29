@@ -113,7 +113,6 @@ export default function AdminUsers() {
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
           <h1 className="font-display text-2xl font-extrabold">{t("admin.users")}</h1>
-          <p className="mt-1 text-xs text-white/45">{lang === "th" ? "ค้นหา ปรับพอยต์ ระงับบัญชี" : "Search, adjust points, suspend accounts."}</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <div className="relative">

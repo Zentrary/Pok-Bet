@@ -80,9 +80,6 @@ export default async function StatusPage() {
         <span className={`flex h-3 w-3 rounded-full ${dbOk && css.ok ? "bg-emerald-400" : "bg-red-500"}`} />
         <h1 className="font-display text-2xl font-extrabold">สถานะระบบ / System status</h1>
       </div>
-      <p className="mt-2 text-sm text-white/45">
-        หน้านี้ตรวจจากฝั่งเซิร์ฟเวอร์โดยตรง (ไม่ผ่านเบราว์เซอร์) ทั้งการเชื่อมต่อฐานข้อมูลและการเสิร์ฟสไตล์ชีต
-      </p>
 
       <div className="mt-5 rounded-2xl border border-white/10 bg-white/[0.03] p-5">
         <div className="space-y-2">

@@ -166,11 +166,6 @@ export default function TopupPage() {
   return (
     <div className="mx-auto max-w-5xl px-4 py-10 sm:px-6">
       <h1 className="font-display text-2xl font-extrabold">{t("topup.title")}</h1>
-      <p className="mt-1 text-sm text-white/45">
-        {lang === "th"
-          ? "โอนผ่าน PromptPay แล้วแนบสลิป แอดมินจะตรวจและอนุมัติพอยต์ให้ภายในไม่กี่นาที"
-          : "Transfer via PromptPay, upload the slip, and an admin will approve your points."}
-      </p>
 
       <div className="mt-6 grid gap-4 lg:grid-cols-[1.1fr_0.9fr]">
         <Card className="p-5">

@@ -84,11 +84,6 @@ export default function CollectionBookPage() {
           <h1 className="mt-2 font-display text-2xl font-extrabold sm:text-3xl">
             {lang === "th" ? "สมุดบันทึกการ์ดของฉัน" : "My card notebook"}
           </h1>
-          <p className="mt-1 max-w-xl text-sm text-white/45">
-            {lang === "th"
-              ? "ทุกใบที่คุณเคยเปิดได้จะถูกบันทึกไว้ที่นี่ พร้อมจำนวนที่ถืออยู่จริง"
-              : "Every card you have ever pulled is recorded here, with how many you hold."}
-          </p>
         </div>
         <div className="flex gap-6 text-right">
           <div>
