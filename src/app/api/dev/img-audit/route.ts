@@ -65,16 +65,39 @@ const NO_NAME_MATCH = new Set(["ex5.5", "xya"]);
 const aliveCache = new Map<string, boolean>();
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+/** hosts that answer 200 with a placeholder image instead of 404 */
+const SOFT404_HOSTS = ["images.scrydex.com"];
+const PLACEHOLDER_BYTES = 45551;
+const PLACEHOLDER_SHA = "01f03f71564c";
+
+async function sha6(buf: Uint8Array) {
+  try {
+    const h = await crypto.subtle.digest("SHA-256", buf as unknown as ArrayBuffer);
+    return [...new Uint8Array(h)].slice(0, 6).map((b) => b.toString(16).padStart(2, "0")).join("");
+  } catch {
+    return "";
+  }
+}
+
 async function alive(url: string): Promise<boolean> {
   const hit = aliveCache.get(url);
   if (hit !== undefined) return hit;
   let ok = false;
   try {
-    const r = await fetch(url, { method: "HEAD", cache: "no-store" });
-    if (r.ok) ok = true;
-    else if (r.status === 403 || r.status === 405 || r.status === 501 || r.status >= 500) {
-      const g = await fetch(url, { method: "GET", cache: "no-store" });
-      ok = g.ok;
+    if (SOFT404_HOSTS.some((h) => url.includes(h))) {
+      // soft-404 host: the bytes decide, not the status code
+      const r = await fetch(url, { cache: "no-store" });
+      if (r.ok) {
+        const buf = new Uint8Array(await r.arrayBuffer());
+        ok = buf.length !== PLACEHOLDER_BYTES && (await sha6(buf)) !== PLACEHOLDER_SHA && buf.length > 4000;
+      }
+    } else {
+      const r = await fetch(url, { method: "HEAD", cache: "no-store" });
+      if (r.ok) ok = true;
+      else if (r.status === 403 || r.status === 405 || r.status === 501 || r.status >= 500) {
+        const g = await fetch(url, { method: "GET", cache: "no-store" });
+        ok = g.ok;
+      }
     }
   } catch {
     ok = false;
@@ -201,6 +224,54 @@ export async function GET(request: Request) {
         }
       }
       return NextResponse.json(out);
+    }
+
+    // ---- hashfix: re-check stored urls on soft-404 hosts, reset placeholders to dead2
+    if (params.get("hashfix")) {
+      const host = params.get("host") ?? "scrydex";
+      type T = { set_id: string; url_id: string; status: string; new_small: string | null; new_large: string | null; source: string | null };
+      let targets: T[] = [];
+      for (let off = 0; ; off += 1000) {
+        const { data, error } = await sb
+          .from("tcg_img_fix")
+          .select("set_id,url_id,status,new_small,new_large,source")
+          .like("new_small", `*${host}*`)
+          .range(off, off + 999);
+        if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+        const arr = (data as T[]) ?? [];
+        targets = targets.concat(arr);
+        if (arr.length < 1000) break;
+      }
+      const checked = await mapPool(targets, 8, async (t) => {
+        let len = -1;
+        let sha = "";
+        try {
+          const r = await fetch(t.new_small!, { cache: "no-store" });
+          const buf = new Uint8Array(await r.arrayBuffer());
+          len = buf.length;
+          sha = await sha6(buf);
+        } catch {
+          /* leave len -1 */
+        }
+        return { t, len, sha };
+      });
+      const shaCount = new Map<string, number>();
+      for (const c of checked) shaCount.set(c.sha, (shaCount.get(c.sha) ?? 0) + 1);
+      const recs: Rec[] = checked.map(({ t, len, sha }) => {
+        const placeholder = len === PLACEHOLDER_BYTES || sha === PLACEHOLDER_SHA || (shaCount.get(sha) ?? 0) >= 3 || len < 4000;
+        return placeholder
+          ? { set_id: t.set_id, url_id: t.url_id, status: "dead2", new_small: null, new_large: null, source: `placeholder:${len}:${sha}` }
+          : { set_id: t.set_id, url_id: t.url_id, status: t.status, new_small: t.new_small, new_large: t.new_large, source: `${t.source}#${sha}:${len}` };
+      });
+      await writeRecs(recs.slice(0, 200));
+      for (let i = 200; i < recs.length; i += 200) await writeRecs(recs.slice(i, i + 200));
+      return NextResponse.json({
+        host,
+        checked: checked.length,
+        placeholder: recs.filter((r) => r.status === "dead2").length,
+        kept: recs.filter((r) => r.status !== "dead2").length,
+        shas: Object.fromEntries([...shaCount.entries()].sort((a, b) => b[1] - a[1]).slice(0, 6)),
+      });
     }
 
     // ---- mirror card lists (pokemontcg.io), cached per set code -----------
