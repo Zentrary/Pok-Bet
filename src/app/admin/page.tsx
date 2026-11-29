@@ -24,12 +24,16 @@ type Dash = {
   daily: { day: string; topup: number; opens: number }[];
 };
 
+type WStats = { pending: number; pending_amount: number; paid_today: number; paid_amount_today: number; paid_amount_30d: number; paid_amount_total: number };
+
 export default function AdminHome() {
   const { t, lang } = useI18n();
   const [d, setD] = useState<Dash | null>(null);
+  const [w, setW] = useState<WStats | null>(null);
 
   useEffect(() => {
     void supabase.rpc("tcg_admin_dashboard").then(({ data }) => setD(data as Dash));
+    void supabase.rpc("tcg_admin_withdrawal_stats").then(({ data }) => setW(data as WStats));
   }, []);
 
   if (!d)
@@ -52,6 +56,11 @@ export default function AdminHome() {
               <Badge className="border-amber-400/30 bg-amber-500/10 text-amber-300">{d.pending_slips} {lang === "th" ? "สลิปรอตรวจ" : "slips pending"}</Badge>
             </Link>
           )}
+          {(w?.pending ?? 0) > 0 && (
+            <Link href="/admin/withdrawals">
+              <Badge className="border-violet/30 bg-violet/15 text-violet-200">{w!.pending} {lang === "th" ? "คำขอถอนรอโอน" : "withdrawals pending"}</Badge>
+            </Link>
+          )}
           {d.shipping_queue > 0 && (
             <Link href="/admin/shipping">
               <Badge className="border-cyan/30 bg-cyan/10 text-cyan">{d.shipping_queue} {lang === "th" ? "รอแพ็ก" : "to pack"}</Badge>
@@ -69,6 +78,17 @@ export default function AdminHome() {
         <Stat label={t("admin.kpi.users")} value={fmt(d.members)} hint={`${fmt(d.cards_in_vault)} ${lang === "th" ? "การ์ดในคลัง" : "cards vaulted"}`} />
         <Stat label={t("admin.kpi.float")} value={fmt(d.points_float)} hint={lang === "th" ? "พอยต์ที่ลูกค้าถืออยู่" : "customer balances"} />
         <Stat label={lang === "th" ? "รายได้รวม" : "Lifetime revenue"} value={`฿${fmt(d.revenue_total)}`} accent="text-gold" />
+        <Stat
+          label={t("admin.kpi.withdraw")}
+          value={fmt(w?.pending ?? 0)}
+          hint={`฿${fmt(w?.pending_amount ?? 0)} · ${lang === "th" ? "โอนวันนี้" : "paid today"} ฿${fmt(w?.paid_amount_today ?? 0)}`}
+          accent={(w?.pending ?? 0) > 0 ? "text-violet-300" : ""}
+        />
+        <Stat
+          label={lang === "th" ? "เงินถอนโอนแล้ว (30 วัน)" : "Withdrawn (30d)"}
+          value={`฿${fmt(w?.paid_amount_30d ?? 0)}`}
+          hint={`${lang === "th" ? "รวมตลอดกาล" : "all-time"} ฿${fmt(w?.paid_amount_total ?? 0)}`}
+        />
       </div>
 
       <Card className="mt-4 p-5">
@@ -94,7 +114,8 @@ export default function AdminHome() {
 
       <div className="mt-4 grid gap-3 sm:grid-cols-3">
         {[
-          { href: "/admin/topups", th: "ตรวจสลิปเติมเงิน", en: "Review top-ups" },
+          { href: "/admin/topups", th: "อนุมัติการเติมเงิน", en: "Approve top-ups" },
+          { href: "/admin/withdrawals", th: "อนุมัติการถอนเงิน", en: "Approve withdrawals" },
           { href: "/admin/rates", th: "ปรับเรตดรอป & ดู RTP", en: "Tune drop rates & RTP" },
           { href: "/admin/sync", th: "ซิงก์ชุดการ์ดใหม่", en: "Sync new sets" },
         ].map((item) => (

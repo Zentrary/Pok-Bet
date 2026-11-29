@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Check, Clock, Copy, ImagePlus, QrCode, RefreshCw, Upload } from "lucide-react";
+import { Banknote, Check, Clock, Copy, ImagePlus, QrCode, RefreshCw, Upload } from "lucide-react";
 import QRCode from "qrcode";
 import { supabase } from "@/lib/supabase";
 import { useAuth, useToast } from "@/components/providers";
@@ -176,7 +176,16 @@ export default function TopupPage() {
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-10 sm:px-6">
-      <h1 className="font-display text-2xl font-extrabold">{t("topup.title")}</h1>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <h1 className="font-display text-2xl font-extrabold">{t("topup.title")}</h1>
+        <Link
+          href="/account/withdraw"
+          className="flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-xs font-medium text-white/65 transition hover:border-gold/40 hover:text-gold"
+        >
+          <Banknote className="h-4 w-4" />
+          {lang === "th" ? "อยากถอนเงินเป็นเงินสด?" : "Turn points into cash?"}
+        </Link>
+      </div>
 
       <div className="mt-6 grid gap-4 lg:grid-cols-[1.1fr_0.9fr]">
         <Card className="p-5">

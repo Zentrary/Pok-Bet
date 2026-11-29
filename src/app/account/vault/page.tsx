@@ -1,9 +1,10 @@
 "use client";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { CheckSquare, Coins, Filter, PackageCheck, Square, Truck } from "lucide-react";
+import { CheckSquare, Coins, Filter, Layers, PackageCheck, Square, Truck } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { useAuth, useToast } from "@/components/providers";
+import { useConfirm } from "@/components/confirm";
 import { useI18n } from "@/lib/i18n";
 import { Button, Card, Input, Modal, Select, Skeleton, Badge } from "@/components/ui";
 import { CardImage } from "@/components/card-image";
@@ -25,23 +26,32 @@ type VaultItem = {
   acquired_at: string;
 };
 
+/** cards per request; PostgREST caps a single select at 1000 rows */
+const PAGE = 240;
+/** tcg_buyback_cards accepts far more, but small batches keep each request fast and retryable */
+const CHUNK = 300;
+
 type Address = { id: string; label: string | null; recipient: string; phone: string; line1: string; subdistrict: string | null; district: string | null; province: string | null; postcode: string | null; is_default: boolean };
 
 export default function VaultPage() {
   const { t, lang } = useI18n();
   const { profile, refresh, balance } = useAuth();
   const { push } = useToast();
+  const confirm = useConfirm();
   const [items, setItems] = useState<VaultItem[] | null>(null);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [status, setStatus] = useState("in_vault");
   const [tier, setTier] = useState("all");
   const [q, setQ] = useState("");
   const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState<string | null>(null);
+  const [pages, setPages] = useState(1);
   const [shipOpen, setShipOpen] = useState(false);
   const [addresses, setAddresses] = useState<Address[]>([]);
   const [addressId, setAddressId] = useState<string>("");
   const [form, setForm] = useState({ recipient: "", phone: "", line1: "", subdistrict: "", district: "", province: "", postcode: "" });
 
+  /** the vault can hold thousands of cards — load a window at a time instead of a hard 600 cap */
   const load = useCallback(async () => {
     if (!profile) return;
     const { data } = await supabase
@@ -49,9 +59,9 @@ export default function VaultPage() {
       .select("id,card_id,card_name,image_small,image_large,set_id,rarity_tier,tier_name_th,tier_name_en,tier_color,status,buyback_points_snapshot,acquired_at")
       .eq("user_id", profile.id)
       .order("acquired_at", { ascending: false })
-      .limit(600);
+      .range(0, PAGE * pages - 1);
     setItems((data as VaultItem[]) ?? []);
-  }, [profile]);
+  }, [profile, pages]);
 
   useEffect(() => {
     void load();
@@ -94,20 +104,101 @@ export default function VaultPage() {
     setSelected(new Set(filtered.filter((i) => i.status === "in_vault").map((i) => i.id)));
   };
 
+  /** raw Postgres error codes → something a player can act on */
+  const errText = (msg: string) => {
+    const map: Record<string, [string, string]> = {
+      TOO_MANY_ITEMS: ["เลือกการ์ดมากเกินไป กรุณาแบ่งขายเป็นชุด", "Too many cards at once — sell in smaller batches"],
+      ITEMS_NOT_ELIGIBLE: ["การ์ดบางใบถูกขายหรือส่งไปแล้ว กำลังโหลดข้อมูลใหม่", "Some cards were already sold or shipped — refreshing"],
+      NOTHING_TO_SELL: ["ไม่มีการ์ดที่ขายได้ในคลัง", "Nothing left to sell"],
+      NO_ITEMS: ["ยังไม่ได้เลือกการ์ด", "No cards selected"],
+      AUTH_REQUIRED: ["กรุณาเข้าสู่ระบบใหม่", "Please sign in again"],
+      INSUFFICIENT: ["พอยต์ไม่พอสำหรับค่าส่ง", "Not enough points for the shipping fee"],
+    };
+    const key = Object.keys(map).find((k) => msg.includes(k));
+    return key ? (lang === "th" ? map[key][0] : map[key][1]) : msg;
+  };
+
+  /** sells the selection in batches so "select all" works for any vault size */
   const buyback = async () => {
-    if (!selectedItems.length) return;
+    const ids = selectedItems.map((i) => i.id);
+    if (!ids.length) return;
     setBusy(true);
-    const { data, error } = await supabase.rpc("tcg_buyback_cards", {
-      p_vault_ids: selectedItems.map((i) => i.id),
-      p_idem: uid(),
-    });
+    let sold = 0;
+    let gained = 0;
+    let failed: string | null = null;
+    for (let i = 0; i < ids.length; i += CHUNK) {
+      const batch = ids.slice(i, i + CHUNK);
+      setProgress(
+        lang === "th"
+          ? `กำลังขาย ${Math.min(i + CHUNK, ids.length)}/${ids.length} ใบ…`
+          : `Selling ${Math.min(i + CHUNK, ids.length)} of ${ids.length}…`,
+      );
+      const { data, error } = await supabase.rpc("tcg_buyback_cards", { p_vault_ids: batch, p_idem: uid() });
+      if (error) {
+        failed = errText(error.message);
+        break;
+      }
+      sold += Number(data?.items_sold ?? 0);
+      gained += Number(data?.points_added ?? 0);
+    }
     setBusy(false);
-    if (error) {
-      push(error.message, "error");
+    setProgress(null);
+    if (failed) push(failed, sold > 0 ? "info" : "error");
+    if (sold > 0) {
+      push(
+        lang === "th"
+          ? `ขายคืน ${fmt(sold)} ใบ ได้ +${fmt(gained)} พอยต์`
+          : `Sold ${fmt(sold)} cards for +${fmt(gained)} pts`,
+        "success",
+      );
+      setSelected(new Set());
+    }
+    await Promise.all([load(), refresh()]);
+  };
+
+  /** one-shot "sell the whole vault" — handled entirely server side, no id list */
+  const sellEverything = async () => {
+    setBusy(true);
+    const { data: dash } = await supabase.rpc("tcg_wallet_dashboard");
+    const vault = (dash as { vault?: { cards?: number; value?: number } } | null)?.vault;
+    const cards = Number(vault?.cards ?? 0);
+    const value = Number(vault?.value ?? 0);
+    setBusy(false);
+    if (!cards) {
+      push(lang === "th" ? "ไม่มีการ์ดในคลังที่ขายได้" : "No cards available to sell", "info");
       return;
     }
-    push(lang === "th" ? `ขายคืน ${data.items_sold} ใบ ได้ +${fmt(data.points_added)} พอยต์` : `Sold ${data.items_sold} cards for +${fmt(data.points_added)} pts`, "success");
+    const ok = await confirm({
+      title: lang === "th" ? "ขายคืนทั้งคลัง?" : "Sell the whole vault?",
+      body:
+        lang === "th"
+          ? "การ์ดทุกใบที่ยังอยู่ในคลังจะถูกขายเป็นพอยต์ทันที และย้อนกลับไม่ได้"
+          : "Every card still in your vault is converted to points immediately. This cannot be undone.",
+      details: [
+        { label: lang === "th" ? "จำนวนการ์ด" : "Cards", from: `${fmt(cards)}`, to: lang === "th" ? "ใบ" : "cards" },
+        { label: lang === "th" ? "พอยต์ที่จะได้" : "Points", from: "—", to: `+${fmt(value)}` },
+      ],
+      confirmText: lang === "th" ? "ขายทั้งหมด" : "Sell everything",
+      tone: "danger",
+    });
+    if (!ok) return;
+    setBusy(true);
+    setProgress(lang === "th" ? "กำลังขายทั้งคลัง…" : "Selling the whole vault…");
+    const { data, error } = await supabase.rpc("tcg_buyback_all", { p_idem: uid() });
+    setBusy(false);
+    setProgress(null);
+    if (error) {
+      push(errText(error.message), "error");
+      return;
+    }
+    push(
+      lang === "th"
+        ? `ขายคืนทั้งคลัง ${fmt(data.items_sold)} ใบ ได้ +${fmt(data.points_added)} พอยต์`
+        : `Sold ${fmt(data.items_sold)} cards for +${fmt(data.points_added)} pts`,
+      "success",
+    );
     setSelected(new Set());
+    setPages(1);
     await Promise.all([load(), refresh()]);
   };
 
@@ -187,9 +278,14 @@ export default function VaultPage() {
           <option value="illustration">Illustration</option>
           <option value="secret">Secret</option>
         </Select>
-        <Button variant="ghost" onClick={selectAllVisible} className="whitespace-nowrap">
-          <CheckSquare className="h-4 w-4" /> {lang === "th" ? "เลือกทั้งหมด" : "Select all"}
-        </Button>
+        <div className="flex gap-2">
+          <Button variant="ghost" onClick={selectAllVisible} className="whitespace-nowrap">
+            <CheckSquare className="h-4 w-4" /> {lang === "th" ? "เลือกทั้งหมด" : "Select all"}
+          </Button>
+          <Button variant="ghost" onClick={() => void sellEverything()} disabled={busy} className="whitespace-nowrap">
+            <Layers className="h-4 w-4" /> {lang === "th" ? "ขายทั้งคลัง" : "Sell all"}
+          </Button>
+        </div>
       </div>
 
       {items === null ? (
@@ -239,13 +335,27 @@ export default function VaultPage() {
         </div>
       )}
 
+      {items !== null && items.length >= PAGE * pages && (
+        <div className="mt-5 flex justify-center">
+          <Button variant="ghost" onClick={() => setPages((p) => p + 1)}>
+            {lang === "th" ? "โหลดการ์ดเพิ่ม" : "Load more cards"} ({fmt(items.length)}+)
+          </Button>
+        </div>
+      )}
+
       {selected.size > 0 && (
         <div className="fixed inset-x-0 bottom-0 z-40 border-t border-white/10 bg-[#0a0b10f2] px-4 py-3 backdrop-blur">
           <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-3">
             <div className="text-sm">
+              {progress ? (
+                <span className="text-gold">{progress}</span>
+              ) : (
+                <>
               <span className="text-white/50">{lang === "th" ? "เลือก" : "Selected"} {selected.size} {lang === "th" ? "ใบ" : "cards"}</span>
               <span className="mx-2 text-white/20">|</span>
               <span className="font-semibold text-gold">{fmt(selectedValue)} {t("common.points")}</span>
+                </>
+              )}
             </div>
             <div className="ml-auto flex gap-2">
               <Button variant="ghost" size="sm" onClick={() => setSelected(new Set())}>{t("common.cancel")}</Button>

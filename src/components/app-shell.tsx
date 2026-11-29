@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { ChevronRight, Coins, LayoutDashboard, LogOut, Mail, Menu, Shield, UserRound, Volume2, VolumeX, Wallet, X } from "lucide-react";
+import { Banknote, ChevronRight, Coins, History, Layers, LayoutDashboard, LogOut, Mail, Menu, Shield, UserRound, Volume2, VolumeX, Wallet, X } from "lucide-react";
 import { FacebookIcon, InstagramIcon, TikTokIcon } from "@/components/social-icons";
 import { useAuth } from "@/components/providers";
 import { supabase } from "@/lib/supabase";
@@ -172,7 +172,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                         {[
                           { href: "/account/profile", label: lang === "th" ? "โปรไฟล์ของฉัน" : "My profile", icon: UserRound },
                           { href: "/account/topup", label: t("wallet.topup"), icon: Wallet },
-                          { href: "/account/vault", label: t("nav.vault"), icon: ChevronRight },
+                          { href: "/account/withdraw", label: t("wallet.withdraw"), icon: Banknote },
+                          { href: "/account/vault", label: t("nav.vault"), icon: Layers },
+                          { href: "/account/history", label: t("wallet.historyAll"), icon: History },
                           { href: "/account", label: t("nav.wallet"), icon: Coins },
                         ].map((m) => (
                           <Link
