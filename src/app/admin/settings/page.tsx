@@ -9,6 +9,7 @@ import { Button, Card, Input, Skeleton } from "@/components/ui";
 const editable = [
   { key: "store_name", label: ["ชื่อร้าน", "Store name"], type: "text" },
   { key: "store_tagline", label: ["สโลแกน", "Tagline"], type: "text" },
+  { key: "logo_url", label: ["โลโก้ร้าน (URL) — เว้นว่าง = แสดงแค่ชื่อ", "Store logo (URL) — empty = text only"], type: "text" },
   { key: "promptpay_id", label: ["PromptPay (เบอร์/เลขบัตร)", "PromptPay ID"], type: "text" },
   { key: "promptpay_name", label: ["ชื่อบัญชี PromptPay", "PromptPay name"], type: "text" },
   { key: "exchange_rate_baht_per_point", label: ["บาทต่อ 1 พอยต์", "THB per point"], type: "number" },

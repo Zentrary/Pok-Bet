@@ -17,6 +17,15 @@ export type CoverPack = {
   } | null;
 };
 
+/** TCGdex asset URLs sometimes arrive without a file extension — add .webp so they actually load. */
+function asset(url?: string | null): string | null {
+  if (!url) return null;
+  const clean = url.trim();
+  if (!clean) return null;
+  if (clean.startsWith("/")) return clean;
+  return /\.(webp|png|jpe?g|gif|svg|avif)$/i.test(clean) ? clean : `${clean}.webp`;
+}
+
 function hue(seed: string) {
   let h = 0;
   for (let i = 0; i < seed.length; i++) h = (h * 31 + seed.charCodeAt(i)) % 360;
@@ -41,9 +50,9 @@ export function PackCover({ pack, className, compact = false }: { pack: CoverPac
   }
 
   const h = hue(pack.slug);
-  const logo = pack.config?.logo;
-  const symbol = pack.config?.symbol;
-  const hero = pack.config?.hero_image;
+  const logo = asset(pack.config?.logo);
+  const symbol = asset(pack.config?.symbol);
+  const hero = asset(pack.config?.hero_image);
   const cards = pack.config?.cards_per_pack ?? 10;
   const title = (pack.name_en || pack.name).replace(/\s*Booster$/i, "").replace(/^ซอง\s*/, "");
   const accent = `hsl(${h} 85% 62%)`;
@@ -76,23 +85,45 @@ export function PackCover({ pack, className, compact = false }: { pack: CoverPac
       <div className="relative flex h-full flex-col items-center px-3 pb-4 pt-6 text-center">
         {/* set logo */}
         <div className="flex w-full items-center justify-center">
-          {logo ? (
+          <span className="sr-only">{title}</span>
+          <span
+            aria-hidden
+            className="font-display text-[13px] font-extrabold uppercase leading-tight tracking-[0.12em] text-white/95 drop-shadow"
+            style={{ display: logo ? "none" : undefined }}
+          >
+            {title}
+          </span>
+          {logo && (
             <img
               src={logo}
-              alt={title}
+              alt=""
+              aria-hidden
+              onError={(e) => {
+                const el = e.currentTarget;
+                el.style.display = "none";
+                const fallback = el.previousElementSibling as HTMLElement | null;
+                if (fallback) fallback.style.display = "";
+              }}
               className="max-h-[22%] w-[88%] object-contain drop-shadow-[0_6px_16px_rgba(0,0,0,0.75)]"
               loading="lazy"
             />
-          ) : (
-            <span className="font-display text-[13px] font-extrabold uppercase leading-tight tracking-[0.12em] text-white/95 drop-shadow">
-              {title}
-            </span>
           )}
         </div>
 
         {!compact && (
           <div className="mt-1 flex items-center gap-1.5 rounded-full bg-black/30 px-2 py-0.5 backdrop-blur-sm">
-            {symbol && <img src={symbol} alt="" className="h-3 w-3 object-contain opacity-85" loading="lazy" />}
+            {symbol && (
+              <img
+                src={symbol}
+                alt=""
+                aria-hidden
+                onError={(e) => {
+                  e.currentTarget.style.display = "none";
+                }}
+                className="h-3 w-3 object-contain opacity-85"
+                loading="lazy"
+              />
+            )}
             <span className="text-[7px] font-bold uppercase tracking-[0.26em] text-white/60">Trading Card Game</span>
           </div>
         )}

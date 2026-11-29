@@ -17,6 +17,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [open, setOpen] = useState(false);
   const [sound, setSound] = useState(true);
   const [maintenance, setMaintenance] = useState<{ active: boolean; message: string | null }>({ active: false, message: null });
+  const [logoUrl, setLogoUrl] = useState<string | null>(null);
+  const [logoBroken, setLogoBroken] = useState(false);
 
   useEffect(() => setSound(isSoundEnabled()), []);
   useEffect(() => setOpen(false), [pathname]);
@@ -24,7 +26,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     void supabase
       .from("tcg_settings")
       .select("key,value")
-      .in("key", ["store_status", "maintenance_message"])
+      .in("key", ["store_status", "maintenance_message", "logo_url"])
       .then(({ data }) => {
         const map = new Map((data ?? []).map((r) => [r.key, r.value]));
         const status = String(map.get("store_status") ?? "open").replace(/"/g, "");
@@ -32,6 +34,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           active: status !== "open",
           message: map.get("maintenance_message") ? String(map.get("maintenance_message")).replace(/"/g, "") : null,
         });
+        const logo = map.get("logo_url");
+        setLogoUrl(logo ? String(logo).replace(/^"|"$/g, "").trim() || null : null);
       });
   }, []);
 
@@ -54,9 +58,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <header className="sticky top-0 z-50 border-b border-white/10 bg-[#07080b]/85 backdrop-blur-xl">
         <div className="mx-auto flex h-16 max-w-7xl items-center gap-3 px-4 sm:px-6">
           <Link href="/" className="flex shrink-0 items-center gap-2">
-            <span aria-hidden className="text-[22px] leading-none drop-shadow-[0_0_12px_rgba(124,92,255,0.55)]">
-              🎴
-            </span>
+            {logoUrl && !logoBroken && (
+              <img
+                src={logoUrl}
+                alt=""
+                aria-hidden
+                onError={() => setLogoBroken(true)}
+                className="h-9 w-9 shrink-0 rounded-[10px] object-contain"
+              />
+            )}
             <span className="font-display text-lg font-extrabold tracking-tight">
               TCG<span className="gold-text">Bet</span>
             </span>
