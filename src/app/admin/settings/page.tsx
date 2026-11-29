@@ -18,6 +18,7 @@ const editable = [
   { key: "free_shipping_threshold_points", label: ["ส่งฟรีเมื่อมูลค่า ≥", "Free shipping above"], type: "number" },
   { key: "support_contact", label: ["ช่องทางติดต่อ", "Support contact"], type: "text" },
   { key: "topup_slip_max_mb", label: ["ขนาดสลิปสูงสุด (MB)", "Max slip size (MB)"], type: "number" },
+  { key: "card_back_url", label: ["รูปหลังการ์ด (URL)", "Card back image URL"], type: "text" },
 ] as const;
 
 export default function AdminSettings() {

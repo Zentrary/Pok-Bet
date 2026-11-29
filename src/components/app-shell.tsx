@@ -54,9 +54,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <header className="sticky top-0 z-50 border-b border-white/10 bg-[#07080b]/85 backdrop-blur-xl">
         <div className="mx-auto flex h-16 max-w-7xl items-center gap-3 px-4 sm:px-6">
           <Link href="/" className="flex shrink-0 items-center gap-2">
-            <span className="relative flex h-9 w-9 items-center justify-center overflow-hidden rounded-[10px] bg-[linear-gradient(145deg,#8f74ff,#5b8cff)] font-display text-[15px] font-extrabold text-white shadow-[0_10px_22px_-12px_#7c5cff]">
-              T
-              <span className="pointer-events-none absolute -right-2 -top-3 h-6 w-6 rotate-45 bg-white/25" />
+            <span aria-hidden className="text-[22px] leading-none drop-shadow-[0_0_12px_rgba(124,92,255,0.55)]">
+              🎴
             </span>
             <span className="font-display text-lg font-extrabold tracking-tight">
               TCG<span className="gold-text">Bet</span>
