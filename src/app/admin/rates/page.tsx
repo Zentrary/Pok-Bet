@@ -223,8 +223,8 @@ function RatesInner() {
           {packPickerOpen && (
             <>
               <button type="button" className="fixed inset-0 z-30 cursor-default" onClick={() => setPackPickerOpen(false)} aria-hidden />
-              <div className="absolute left-0 right-0 top-11 z-40 max-h-72 overflow-y-auto rounded-lg border border-white/12 bg-[#12151d] shadow-[0_20px_50px_-20px_rgba(0,0,0,0.9)]">
-                {matches.slice(0, 60).map((p) => (
+              <div className="absolute left-0 right-0 top-11 z-40 max-h-80 overflow-y-auto rounded-lg border border-white/12 bg-[#12151d] shadow-[0_20px_50px_-20px_rgba(0,0,0,0.9)]">
+                {matches.map((p) => (
                   <button
                     key={p.id}
                     type="button"
@@ -244,9 +244,9 @@ function RatesInner() {
                 {matches.length === 0 && (
                   <div className="px-3 py-4 text-center text-xs text-white/35">{lang === "th" ? "ไม่พบซองที่ค้นหา" : "No packs found"}</div>
                 )}
-                {matches.length > 60 && (
-                  <div className="px-3 py-2 text-center text-[11px] text-white/30">
-                    {lang === "th" ? `แสดง 60 จาก ${matches.length} — พิมพ์เพิ่มเพื่อกรอง` : `Showing 60 of ${matches.length} — keep typing`}
+                {matches.length > 0 && (
+                  <div className="sticky bottom-0 bg-[#12151d] px-3 py-2 text-center text-[11px] text-white/30">
+                    {lang === "th" ? `ทั้งหมด ${matches.length} ซอง — เลื่อนเลือกได้เลย หรือพิมพ์เพื่อกรอง` : `${matches.length} packs — scroll to browse or type to filter`}
                   </div>
                 )}
               </div>
@@ -305,25 +305,33 @@ function RatesInner() {
               );
             })}
           </div>
-          <div className="mt-4 flex flex-wrap gap-2">
-            <Button onClick={save} loading={busy} disabled={!dirty || Math.abs(total - 100) > 0.01}>
-              <Save className="h-4 w-4" /> {t("admin.save.rates")}
-            </Button>
-            <Button variant="ghost" onClick={() => setWeights({ ...original })} disabled={!dirty}>
-              {lang === "th" ? "ย้อนกลับ" : "Revert"}
-            </Button>
-            <Button variant="ghost" onClick={simulate} loading={simBusy}>
-              <FlaskConical className="h-4 w-4" /> {lang === "th" ? "จำลอง 1,000 ซอง" : "Simulate 1,000"}
-            </Button>
-            <Button variant="gold" onClick={autoBalance} loading={busy} disabled={!packId}>
-              <Wand2 className="h-4 w-4" /> {lang === "th" ? "ปรับอัตโนมัติ" : "Auto-balance"}
-            </Button>
-            <Button variant="ghost" onClick={resetDefaults} loading={busy} disabled={!packId}>
-              <RotateCcw className="h-4 w-4" /> {lang === "th" ? "คืนค่าเริ่มต้นซองนี้" : "Reset this pack"}
-            </Button>
-            <Button variant="ghost" onClick={resetAll} loading={busy}>
-              <RotateCcw className="h-4 w-4" /> {lang === "th" ? "คืนค่าทุกซอง" : "Reset all packs"}
-            </Button>
+          <div className="mt-4 border-t border-white/8 pt-4">
+            <div className="flex flex-wrap items-center gap-2">
+              <Button onClick={save} loading={busy} disabled={!dirty || Math.abs(total - 100) > 0.01}>
+                <Save className="h-4 w-4" /> {t("admin.save.rates")}
+              </Button>
+              <Button variant="ghost" onClick={() => setWeights({ ...original })} disabled={!dirty}>
+                {lang === "th" ? "ย้อนกลับ" : "Revert"}
+              </Button>
+              <span className="mx-1 h-5 w-px bg-white/10" />
+              <Button variant="ghost" onClick={simulate} loading={simBusy}>
+                <FlaskConical className="h-4 w-4" /> {lang === "th" ? "จำลอง 1,000 ซอง" : "Simulate 1,000"}
+              </Button>
+              <Button variant="gold" onClick={autoBalance} loading={busy} disabled={!packId}>
+                <Wand2 className="h-4 w-4" /> {lang === "th" ? "ปรับอัตโนมัติ" : "Auto-balance"}
+              </Button>
+            </div>
+            <div className="mt-3 rounded-xl border border-red-400/15 bg-red-500/[0.04] p-3">
+              <div className="mb-2 text-[10px] font-bold uppercase tracking-wider text-red-300/70">{lang === "th" ? "โซนรีเซ็ต — ใช้ด้วยความระวัง" : "Reset zone — use with care"}</div>
+              <div className="flex flex-wrap gap-2">
+                <Button variant="ghost" onClick={resetDefaults} loading={busy} disabled={!packId} className="text-red-300/80 hover:text-red-200">
+                  <RotateCcw className="h-4 w-4" /> {lang === "th" ? "คืนค่าเริ่มต้นซองนี้" : "Reset this pack"}
+                </Button>
+                <Button variant="ghost" onClick={resetAll} loading={busy} className="text-red-300/80 hover:text-red-200">
+                  <RotateCcw className="h-4 w-4" /> {lang === "th" ? "คืนค่าทุกซอง" : "Reset all packs"}
+                </Button>
+              </div>
+            </div>
           </div>
           <p className="mt-3 text-[11px] text-white/30">
             {lang === "th"

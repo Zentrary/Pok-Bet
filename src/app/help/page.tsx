@@ -15,10 +15,10 @@ const faq = [
     ],
   },
   {
-    q: ["1 พอยต์เท่ากับกี่บาท", "How much is a point?"],
+    q: ["พอยต์ใช้อะไรได้บ้าง", "What are points used for?"],
     a: [
-      "1 บาท = 1 พอยต์ เติม 300 บาท ได้ 300 พอยต์ ใช้เปิดซองได้ทุกซองโดยไม่หมดอายุ",
-      "1 THB = 1 point. Top up 300 THB and get 300 points, usable on any pack with no expiry.",
+      "พอยต์ใช้เปิดซองได้ทุกซองบนเว็บ ไม่มีวันหมดอายุ เติมผ่าน PromptPay แล้วใช้เลือกซองที่ชอบได้เลย",
+      "Points open any pack on the site and never expire. Top up via PromptPay and spend them on whatever pack you like.",
     ],
   },
   {

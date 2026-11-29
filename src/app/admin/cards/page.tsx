@@ -1,10 +1,10 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
-import { ArrowRight, Coins, Search } from "lucide-react";
+import { ArrowRight, ChevronLeft, ChevronRight, Coins, Search, Star } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { useToast } from "@/components/providers";
 import { useI18n } from "@/lib/i18n";
-import { Badge, Button, Card, Input, Modal, Skeleton } from "@/components/ui";
+import { Badge, Button, Card, Input, Modal, Select, Skeleton } from "@/components/ui";
 import { fmt } from "@/lib/utils";
 
 type CardRow = {
@@ -21,36 +21,75 @@ type CardRow = {
   is_chase: boolean | null;
 };
 
+type Series = { id: string; name: string };
+type SetRow = { id: string; name: string; series_id: string };
+type Tier = { code: string; name_th: string; name_en: string };
+
+const PAGE_SIZE = 48;
+
 export default function AdminCards() {
   const { lang } = useI18n();
   const { push } = useToast();
+  const th = lang === "th";
+
   const [q, setQ] = useState("");
+  const [seriesId, setSeriesId] = useState("");
+  const [setId, setSetId] = useState("");
+  const [tier, setTier] = useState("");
+  const [quick, setQuick] = useState<"all" | "chase" | "override">("all");
+  const [sort, setSort] = useState<"name" | "price" | "buyback">("name");
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
+
+  const [series, setSeries] = useState<Series[]>([]);
+  const [sets, setSets] = useState<SetRow[]>([]);
+  const [tiers, setTiers] = useState<Tier[]>([]);
   const [rows, setRows] = useState<CardRow[] | null>(null);
   const [editing, setEditing] = useState<CardRow | null>(null);
   const [value, setValue] = useState("");
   const [busy, setBusy] = useState(false);
 
+  useEffect(() => {
+    void supabase.from("tcg_series").select("id,name").order("sort_order").then(({ data }) => setSeries((data as Series[]) ?? []));
+    void supabase.from("tcg_sets").select("id,name,series_id").order("name").then(({ data }) => setSets((data as SetRow[]) ?? []));
+    void supabase.from("tcg_rarity_tiers").select("code,name_th,name_en").order("sort_order").then(({ data }) => setTiers((data as Tier[]) ?? []));
+  }, []);
+
   const search = useCallback(async () => {
     setRows(null);
     let query = supabase
       .from("tcg_cards")
-      .select("id,name,local_id,set_id,rarity,rarity_tier,image_small,market_price_thb,buyback_points,buyback_override,is_chase")
-      .order("name")
-      .limit(48);
-    if (q.trim()) query = query.ilike("name", `%${q.trim()}%`);
-    else query = query.eq("is_chase", true);
-    const { data, error } = await query;
+      .select("id,name,local_id,set_id,rarity,rarity_tier,image_small,market_price_thb,buyback_points,buyback_override,is_chase", { count: "exact" });
+    if (setId) query = query.eq("set_id", setId);
+    if (tier) query = query.eq("rarity_tier", tier);
+    if (quick === "chase") query = query.eq("is_chase", true);
+    if (quick === "override") query = query.eq("buyback_override", true);
+    const needle = q.trim();
+    if (needle) {
+      query = query.or(`name.ilike.%${needle}%,local_id.ilike.%${needle}%`);
+    }
+    if (sort === "name") query = query.order("name").order("local_id");
+    else if (sort === "price") query = query.order("market_price_thb", { ascending: false, nullsFirst: false }).order("name");
+    else query = query.order("buyback_points", { ascending: false, nullsFirst: false }).order("name");
+
+    const from = (page - 1) * PAGE_SIZE;
+    const { data, error, count } = await query.range(from, from + PAGE_SIZE - 1);
     if (error) {
       push(error.message, "error");
+      setRows([]);
       return;
     }
     setRows((data as CardRow[]) ?? []);
-  }, [q, push]);
+    setTotal(count ?? 0);
+  }, [q, setId, tier, quick, sort, page, push]);
 
   useEffect(() => {
-    const timer = setTimeout(() => void search(), 350);
+    const timer = setTimeout(() => void search(), 300);
     return () => clearTimeout(timer);
   }, [search]);
+
+  const setOptions = seriesId ? sets.filter((s) => s.series_id === seriesId) : sets;
+  const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
   const save = async () => {
     if (!editing) return;
@@ -67,29 +106,114 @@ export default function AdminCards() {
       push(error.message, "error");
       return;
     }
-    push(lang === "th" ? "อัปเดตราคาขายคืนแล้ว" : "Buyback updated", "success");
+    push(th ? "อัปเดตราคาขายคืนแล้ว" : "Buyback updated", "success");
     setEditing(null);
     void search();
   };
+
+  const chip = (key: typeof quick, label: string) => (
+    <button
+      key={key}
+      type="button"
+      onClick={() => {
+        setQuick(key);
+        setPage(1);
+      }}
+      className={`rounded-lg border px-3 py-2 text-xs font-semibold transition ${
+        quick === key ? "border-violet-400/50 bg-violet-500/20 text-white" : "border-white/10 bg-white/5 text-white/50 hover:text-white/80"
+      }`}
+    >
+      {label}
+    </button>
+  );
 
   return (
     <div>
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
-          <h1 className="font-display text-2xl font-extrabold">{lang === "th" ? "จัดการการ์ด (Master)" : "Master Card Manager"}</h1>
+          <h1 className="font-display text-2xl font-extrabold">{th ? "จัดการการ์ด (Master)" : "Master Card Manager"}</h1>
+          <p className="mt-1 text-xs text-white/40">{th ? "กรองตามซีรีส์ / ชุด / ความหายาก แล้วกดการ์ดเพื่อตั้งราคาขายคืน" : "Filter by series / set / rarity, then click a card to set its buyback value."}</p>
         </div>
-        <div className="relative w-64">
+        <Badge>{th ? `${fmt(total)} การ์ด` : `${fmt(total)} cards`}</Badge>
+      </div>
+
+      <div className="mt-4 grid gap-2 sm:grid-cols-2 xl:grid-cols-[1fr_190px_190px_160px]">
+        <div className="relative">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-white/30" />
-          <Input className="h-9 pl-9 text-xs" value={q} onChange={(e) => setQ(e.target.value)} placeholder={lang === "th" ? "ค้นหาชื่อการ์ด" : "Search card name"} />
+          <Input
+            className="pl-9"
+            value={q}
+            onChange={(e) => {
+              setQ(e.target.value);
+              setPage(1);
+            }}
+            placeholder={th ? "ค้นหาชื่อการ์ด หรือรหัสในชุด (เช่น 151, base1-4)…" : "Search card name or local id…"}
+          />
         </div>
+        <Select
+          value={seriesId}
+          onChange={(e) => {
+            setSeriesId(e.target.value);
+            setSetId("");
+            setPage(1);
+          }}
+        >
+          <option value="">{th ? "ทุกซีรีส์" : "All series"}</option>
+          {series.map((s) => (
+            <option key={s.id} value={s.id}>{s.name}</option>
+          ))}
+        </Select>
+        <Select
+          value={setId}
+          onChange={(e) => {
+            setSetId(e.target.value);
+            setPage(1);
+          }}
+        >
+          <option value="">{th ? seriesId ? "ทุกชุดในซีรีส์นี้" : "ทุกชุด" : seriesId ? "All sets in series" : "All sets"}</option>
+          {setOptions.map((s) => (
+            <option key={s.id} value={s.id}>{s.name}</option>
+          ))}
+        </Select>
+        <Select
+          value={tier}
+          onChange={(e) => {
+            setTier(e.target.value);
+            setPage(1);
+          }}
+        >
+          <option value="">{th ? "ทุกความหายาก" : "All rarities"}</option>
+          {tiers.map((t) => (
+            <option key={t.code} value={t.code}>{th ? t.name_th : t.name_en}</option>
+          ))}
+        </Select>
+      </div>
+
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        {chip("all", th ? "ทั้งหมด" : "All")}
+        {chip("chase", th ? "★ การ์ดเด่น (Chase)" : "★ Chase")}
+        {chip("override", th ? "ตั้งราคาเอง (Override)" : "Price override")}
+        <span className="ml-auto" />
+        <Select
+          value={sort}
+          onChange={(e) => {
+            setSort(e.target.value as typeof sort);
+            setPage(1);
+          }}
+          className="h-9 w-52 text-xs"
+        >
+          <option value="name">{th ? "เรียง: ชื่อ A→Z" : "Sort: name A→Z"}</option>
+          <option value="price">{th ? "เรียง: ราคาตลาดสูง→ต่ำ" : "Sort: market price high→low"}</option>
+          <option value="buyback">{th ? "เรียง: ราคาขายคืนสูง→ต่ำ" : "Sort: buyback high→low"}</option>
+        </Select>
       </div>
 
       {rows === null ? (
-        <div className="mt-4 grid grid-cols-3 gap-2 sm:grid-cols-6">{Array.from({ length: 12 }).map((_, i) => <Skeleton key={i} className="aspect-[5/7]" />)}</div>
+        <div className="mt-4 grid grid-cols-3 gap-3 sm:grid-cols-4 lg:grid-cols-6">{Array.from({ length: 12 }).map((_, i) => <Skeleton key={i} className="aspect-[5/7]" />)}</div>
       ) : rows.length === 0 ? (
-        <Card className="mt-4 p-10 text-center text-sm text-white/40">{lang === "th" ? "ไม่พบการ์ด" : "No cards found."}</Card>
+        <Card className="mt-4 p-10 text-center text-sm text-white/40">{th ? "ไม่พบการ์ด — ลองเปลี่ยนหมวดหมู่หรือคำค้น" : "No cards found — try different filters."}</Card>
       ) : (
-        <div className="mt-4 grid grid-cols-3 gap-2 sm:grid-cols-5 lg:grid-cols-6">
+        <div className="mt-4 grid grid-cols-3 gap-3 sm:grid-cols-4 lg:grid-cols-6">
           {rows.map((c) => (
             <button
               key={c.id}
@@ -97,24 +221,38 @@ export default function AdminCards() {
                 setEditing(c);
                 setValue(String(c.buyback_points ?? 0));
               }}
-              className="group relative overflow-hidden rounded-xl border border-white/8 bg-black/30 p-1 text-left hover:border-violet/50"
+              className="group relative overflow-hidden rounded-xl border border-white/8 bg-black/30 p-1.5 text-left transition hover:border-violet-400/50"
             >
               {c.image_small ? (
-
                 <img src={c.image_small} alt={c.name} className="aspect-[5/7] w-full rounded-lg object-contain" loading="lazy" />
               ) : (
                 <div className="aspect-[5/7] rounded-lg bg-white/5" />
               )}
-              <div className="px-1 pt-1">
-                <div className="truncate text-[10px] font-medium text-white/85">{c.name}</div>
-                <div className="flex items-center justify-between text-[9px]">
-                  <span className="text-white/40">{c.set_id} · {c.rarity_tier}</span>
-                  <span className="flex items-center gap-0.5 text-gold"><Coins className="h-2.5 w-2.5" />{fmt(c.buyback_points ?? 0)}</span>
+              <div className="px-1 pt-1.5">
+                <div className="truncate text-xs font-medium text-white/85">{c.name}</div>
+                <div className="mt-0.5 flex items-center justify-between text-[10px]">
+                  <span className="truncate text-white/40">{c.set_id} · {c.rarity_tier}</span>
+                  <span className="flex shrink-0 items-center gap-0.5 text-gold"><Coins className="h-3 w-3" />{fmt(c.buyback_points ?? 0)}</span>
                 </div>
-                {c.buyback_override && <Badge className="mt-0.5 border-violet/30 bg-violet/10 px-1 py-0 text-[8px] text-violet-200">override</Badge>}
+                <div className="mt-1 flex items-center gap-1">
+                  {c.is_chase && <Star className="h-3 w-3 text-gold" />}
+                  {c.buyback_override && <Badge className="border-violet-400/30 bg-violet-500/10 px-1.5 py-0 text-[9px] text-violet-200">{th ? "ตั้งเอง" : "override"}</Badge>}
+                </div>
               </div>
             </button>
           ))}
+        </div>
+      )}
+
+      {rows !== null && rows.length > 0 && (
+        <div className="mt-5 flex items-center justify-center gap-2">
+          <Button size="sm" variant="ghost" disabled={page <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))}>
+            <ChevronLeft className="h-4 w-4" /> {th ? "ก่อนหน้า" : "Prev"}
+          </Button>
+          <span className="text-xs text-white/50">{th ? `หน้า ${page} / ${pageCount}` : `Page ${page} / ${pageCount}`}</span>
+          <Button size="sm" variant="ghost" disabled={page >= pageCount} onClick={() => setPage((p) => Math.min(pageCount, p + 1))}>
+            {th ? "ถัดไป" : "Next"} <ChevronRight className="h-4 w-4" />
+          </Button>
         </div>
       )}
 
@@ -122,7 +260,6 @@ export default function AdminCards() {
         <div className="p-6">
           <div className="flex gap-4">
             {editing?.image_small && (
-
               <img src={editing.image_small} alt="" className="h-40 w-28 rounded-lg object-contain" />
             )}
             <div className="min-w-0">
@@ -130,17 +267,17 @@ export default function AdminCards() {
               <div className="mt-1 space-y-1 text-[11px] text-white/45">
                 <div>{editing?.set_id} · {editing?.local_id}</div>
                 <div className="flex items-center gap-1">{editing?.rarity} <ArrowRight className="h-3 w-3" /> <span className="text-violet-300">{editing?.rarity_tier}</span></div>
-                <div>{lang === "th" ? "ราคาตลาด" : "Market"} ฿{fmt(editing?.market_price_thb ?? 0)}</div>
+                <div>{th ? "ราคาตลาด" : "Market"} ฿{fmt(editing?.market_price_thb ?? 0)}</div>
               </div>
             </div>
           </div>
           <label className="mt-4 block text-xs text-white/50">
-            {lang === "th" ? "ราคาขายคืน (พอยต์)" : "Buyback value (pts)"}
+            {th ? "ราคาขายคืน (พอยต์)" : "Buyback value (pts)"}
             <Input className="mt-1" type="number" value={value} onChange={(e) => setValue(e.target.value)} />
           </label>
           <div className="mt-5 flex justify-end gap-2">
-            <Button variant="ghost" onClick={() => setEditing(null)}>{lang === "th" ? "ยกเลิก" : "Cancel"}</Button>
-            <Button onClick={save} loading={busy}>{lang === "th" ? "บันทึก" : "Save"}</Button>
+            <Button variant="ghost" onClick={() => setEditing(null)}>{th ? "ยกเลิก" : "Cancel"}</Button>
+            <Button onClick={save} loading={busy}>{th ? "บันทึก" : "Save"}</Button>
           </div>
         </div>
       </Modal>

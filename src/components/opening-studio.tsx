@@ -89,10 +89,11 @@ export function OpeningStudio({
         ? t("pack.insufficient")
         : error.message.includes("DAILY_LIMIT")
           ? lang === "th" ? "ถึงลิมิตการเปิดต่อวันแล้ว" : "Daily limit reached"
-          : error.message.includes("PACK_NOT_AVAILABLE")
-            ? t("pack.paused")
-            : error.message;
-      push(msg, "error");
+          : error.message.includes("INVALID_QUANTITY")
+            ? lang === "th" ? "จำนวนซองไม่ถูกต้อง — เปิดได้ 1–50 ซองต่อครั้ง" : "Invalid quantity — open 1–50 packs at a time"
+            : error.message.includes("PACK_NOT_AVAILABLE")
+              ? t("pack.paused")
+              : error.message.replace(/_/g, " ").toLowerCase();
       setOpenError(msg);
       sfx.error();
       started.current = false;
@@ -118,7 +119,7 @@ export function OpeningStudio({
     setRipping(false);
     setPhase("reveal");
     sfx.open();
-  }, [pack.id, quantity, push, t, lang, onClose, onFinished, cardBack]);
+  }, [pack.id, quantity, t, lang, onClose, onFinished, cardBack]);
 
   const tear = useCallback(() => {
     if (busy || ripping) return;

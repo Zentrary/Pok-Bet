@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { Gauge, Pause, Play, Power, Search, Star } from "lucide-react";
+import { ChevronLeft, ChevronRight, Gauge, Pause, Play, Power, Search, Star } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { useToast } from "@/components/providers";
 import { useConfirm } from "@/components/confirm";
@@ -43,6 +43,7 @@ export default function AdminPacks() {
   const [form, setForm] = useState({ price: "", stock: "", daily: "", featured: false, cover: "", coverMode: "auto" });
   const [busy, setBusy] = useState(false);
   const [store, setStore] = useState("open");
+  const [page, setPage] = useState(1);
 
   const load = useCallback(async () => {
     const run = async (cols: string) => {
@@ -84,6 +85,9 @@ export default function AdminPacks() {
     () => (q ? (rows ?? []).filter((r) => `${r.name} ${r.name_en} ${r.set_name}`.toLowerCase().includes(q.toLowerCase())) : rows ?? []),
     [rows, q],
   );
+  const pageCount = Math.max(1, Math.ceil(filtered.length / 25));
+  const safePage = Math.min(page, pageCount);
+  const pageRows = filtered.slice((safePage - 1) * 25, safePage * 25);
 
   const setPackStatus = async (p: Pack, next: string) => {
     if (next === "archived" || next === "paused") {
@@ -215,9 +219,9 @@ export default function AdminPacks() {
       <div className="mt-4 grid gap-2 sm:grid-cols-[1fr_170px]">
         <div className="relative">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-white/30" />
-          <Input className="pl-9" value={q} onChange={(e) => setQ(e.target.value)} placeholder={lang === "th" ? "ค้นหาซอง / ชุด" : "Search pack or set"} />
+          <Input className="pl-9" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} placeholder={lang === "th" ? "ค้นหาซอง / ชุด" : "Search pack or set"} />
         </div>
-        <Select value={status} onChange={(e) => setStatus(e.target.value)}>
+        <Select value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }}>
           <option value="all">{lang === "th" ? "ทุกสถานะ" : "All statuses"}</option>
           <option value="active">active</option>
           <option value="paused">paused</option>
@@ -226,14 +230,17 @@ export default function AdminPacks() {
           <option value="archived">archived</option>
         </Select>
       </div>
+      <div className="mt-2 flex items-center gap-2 text-xs text-white/40">
+        {lang === "th" ? `${filtered.length} ซอง · หน้า ${safePage}/${pageCount} (25 ต่อหน้า)` : `${filtered.length} packs · page ${safePage}/${pageCount} (25 per page)`}
+      </div>
 
       {rows === null ? (
         <div className="mt-4 space-y-2">{Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-16" />)}</div>
       ) : (
         <Card className="mt-4 overflow-hidden">
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="border-b border-white/10 text-[10px] uppercase tracking-wide text-white/35">
+            <table className="w-full text-left text-sm">
+              <thead className="border-b border-white/10 text-[11px] uppercase tracking-wide text-white/35">
                 <tr>
                   <th className="px-3 py-2">{lang === "th" ? "ซอง" : "Pack"}</th>
                   <th className="px-3 py-2">{lang === "th" ? "ราคา" : "Price"}</th>
@@ -244,11 +251,11 @@ export default function AdminPacks() {
                 </tr>
               </thead>
               <tbody>
-                {filtered.map((p) => (
+                {pageRows.map((p) => (
                   <tr key={p.id} className="border-b border-white/5 hover:bg-white/[0.02]">
-                    <td className="px-3 py-2">
-                      <div className="flex items-center gap-2">
-                        <div className="h-10 w-8 overflow-hidden rounded bg-white/5">
+                    <td className="px-3 py-2.5">
+                      <div className="flex items-center gap-3">
+                        <div className="h-14 w-11 overflow-hidden rounded bg-white/5">
                           {p.hero_image && (
 
                             <img src={p.hero_image} alt="" className="h-full w-full object-contain" loading="lazy" />
@@ -259,14 +266,14 @@ export default function AdminPacks() {
                             {p.is_featured && <Star className="h-3 w-3 shrink-0 text-gold" />}
                             {lang === "th" ? p.name : p.name_en || p.name}
                           </div>
-                          <div className="truncate text-[10px] text-white/35">{p.set_name} · {p.slug}</div>
+                          <div className="truncate text-[11px] text-white/35">{p.set_name} · {p.slug}</div>
                         </div>
                       </div>
                     </td>
-                    <td className="whitespace-nowrap px-3 py-2 font-mono text-gold">{fmt(p.price_points)}</td>
-                    <td className="px-3 py-2 text-white/60">{p.cards_per_pack}</td>
-                    <td className="px-3 py-2 text-white/60">{p.stock_sold ?? 0}/{p.stock_total ?? "∞"}</td>
-                    <td className="px-3 py-2">
+                    <td className="whitespace-nowrap px-3 py-2.5 font-mono font-semibold text-gold">{fmt(p.price_points)}</td>
+                    <td className="px-3 py-2.5 text-white/60">{p.cards_per_pack}</td>
+                    <td className="px-3 py-2.5 text-white/60">{p.stock_sold ?? 0}/{p.stock_total ?? "∞"}</td>
+                    <td className="px-3 py-2.5">
                       <select
                         value={p.status}
                         onChange={(e) => void setPackStatus(p, e.target.value)}
@@ -310,7 +317,17 @@ export default function AdminPacks() {
           </div>
         </Card>
       )}
-      <p className="mt-2 text-[11px] text-white/30">{filtered.length} {lang === "th" ? "ซองที่แสดง" : "packs shown"}</p>
+      {rows !== null && pageCount > 1 && (
+        <div className="mt-4 flex items-center justify-center gap-2">
+          <Button size="sm" variant="ghost" disabled={safePage <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))}>
+            <ChevronLeft className="h-4 w-4" /> {lang === "th" ? "ก่อนหน้า" : "Prev"}
+          </Button>
+          <span className="text-xs text-white/50">{lang === "th" ? `หน้า ${safePage} / ${pageCount}` : `Page ${safePage} / ${pageCount}`}</span>
+          <Button size="sm" variant="ghost" disabled={safePage >= pageCount} onClick={() => setPage((p) => Math.min(pageCount, p + 1))}>
+            {lang === "th" ? "ถัดไป" : "Next"} <ChevronRight className="h-4 w-4" />
+          </Button>
+        </div>
+      )}
 
       <Modal open={!!editing} onClose={() => setEditing(null)}>
         <div className="p-6">
