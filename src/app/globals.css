@@ -198,6 +198,97 @@ h1, h2, h3, h4, .font-display {
   .rip-flash, .rip-burst, .rip-rays, .pack-scan { animation: none !important; }
 }
 
+@keyframes cover-sheen {
+  0% { transform: translateX(0); opacity: 0; }
+  20% { opacity: 0.9; }
+  70% { opacity: 0.35; }
+  100% { transform: translateX(420%); opacity: 0; }
+}
+.cover-sheen { animation: cover-sheen 4.2s ease-in-out infinite; }
+
+@keyframes opening-shuffle {
+  0%, 100% { transform: translateY(0) rotate(0deg) scale(1); opacity: 0.55; }
+  50% { transform: translateY(-16px) rotate(5deg) scale(1.03); opacity: 1; }
+}
+.opening-card { animation: opening-shuffle 1.5s ease-in-out infinite; }
+
+/* --- premium card back --- */
+@keyframes cb-spin { to { transform: translate(-50%, -50%) rotate(360deg); } }
+.card-back-vortex { animation: cb-spin 28s linear infinite; }
+
+@keyframes cb-sparkle {
+  0%, 100% { opacity: 0.18; }
+  50% { opacity: 0.5; }
+}
+.card-back-sparkle {
+  background-image:
+    radial-gradient(1.6px 1.6px at 18% 26%, rgba(255,255,255,0.9), transparent 60%),
+    radial-gradient(1.4px 1.4px at 78% 18%, rgba(191,219,254,0.9), transparent 60%),
+    radial-gradient(1.8px 1.8px at 64% 82%, rgba(255,255,255,0.8), transparent 60%),
+    radial-gradient(1.2px 1.2px at 30% 72%, rgba(253,230,138,0.8), transparent 60%),
+    radial-gradient(1.2px 1.2px at 86% 60%, rgba(255,255,255,0.7), transparent 60%);
+  animation: cb-sparkle 5.5s ease-in-out infinite;
+}
+
+/* --- rarity treatments for card grids --- */
+@keyframes fx-rainbow { to { filter: hue-rotate(360deg); } }
+@keyframes fx-pulse {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
+}
+@keyframes fx-shine {
+  0% { transform: translateX(-130%) skewX(-18deg); }
+  55%, 100% { transform: translateX(230%) skewX(-18deg); }
+}
+
+.fx-frame::before {
+  content: "";
+  position: absolute;
+  inset: -1.5px;
+  border-radius: 10px;
+  padding: 1.5px;
+  background: var(--fx-grad, #fff);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: exclude;
+  pointer-events: none;
+}
+
+.fx-rare { --fx-grad: linear-gradient(135deg, #22d3ee, #7c5cff); }
+.fx-rare::before { box-shadow: 0 0 14px -2px #22d3ee66; }
+
+.fx-ultra { --fx-grad: linear-gradient(135deg, #a78bfa, #f0abfc, #7c5cff); }
+.fx-ultra::before { animation: fx-pulse 2.6s ease-in-out infinite; }
+
+.fx-illustration { --fx-grad: conic-gradient(from 0deg, #f87171, #fbbf24, #34d399, #22d3ee, #a78bfa, #f472b6, #f87171); }
+.fx-illustration::before { animation: fx-rainbow 6s linear infinite; }
+.fx-illustration::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 9px;
+  background: linear-gradient(115deg, transparent 30%, rgba(255,255,255,0.45) 48%, transparent 62%);
+  animation: fx-shine 3.4s ease-in-out infinite;
+  pointer-events: none;
+  mix-blend-mode: screen;
+}
+
+.fx-secret { --fx-grad: conic-gradient(from 90deg, #f5c24b, #fff3c4, #e9a825, #fff8dd, #f5c24b); }
+.fx-secret::before { animation: fx-rainbow 9s linear infinite; }
+.fx-secret::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 9px;
+  background:
+    radial-gradient(60% 50% at 50% 0%, rgba(245,194,75,0.55), transparent 70%),
+    linear-gradient(115deg, transparent 34%, rgba(255,255,255,0.55) 50%, transparent 66%);
+  animation: fx-shine 2.8s ease-in-out infinite;
+  pointer-events: none;
+  mix-blend-mode: screen;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .foil::after, .holo-shine, .shimmer, .animate-up, .animate-burst { animation: none !important; }
   .flip-inner, .card-3d { transition: none !important; }

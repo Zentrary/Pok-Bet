@@ -11,7 +11,7 @@ import { CardImage } from "@/components/card-image";
 import { RevealDeck } from "@/components/reveal-deck";
 import { PackCover } from "@/components/pack-cover";
 import { preloadImages } from "@/lib/preload";
-import { DEFAULT_CARD_BACK, useCardBackImage } from "@/components/card-back";
+import { CardBack, DEFAULT_CARD_BACK, useCardBackImage } from "@/components/card-back";
 
 type TierRow = { tier: string; weight: number };
 
@@ -56,7 +56,12 @@ export function OpeningStudio({
   const [jackpot, setJackpot] = useState<PullCard | null>(null);
   const [sound, setSound] = useState(true);
   const [ripping, setRipping] = useState(false);
+  const [burstKey, setBurstKey] = useState(0);
   const [art, setArt] = useState({ done: 0, total: 0 });
+  const [openError, setOpenError] = useState<string | null>(null);
+  const [soldOut, setSoldOut] = useState(false);
+  const [autoRevealing, setAutoRevealing] = useState(false);
+  const revealTimers = useRef<number[]>([]);
   const cardBack = useCardBackImage();
   const started = useRef(false);
   const dragRef = useRef(0);
@@ -66,13 +71,22 @@ export function OpeningStudio({
   const runOpen = useCallback(async () => {
     if (started.current) return;
     started.current = true;
+    setOpenError(null);
     setPhase("opening");
     setBusy(true);
-    const { data, error } = await supabase.rpc("tcg_open_pack", {
-      p_pack_id: pack.id,
-      p_quantity: quantity,
-      p_idem: uid(),
-    });
+    let data: unknown = null;
+    let error: { message: string } | null = null;
+    try {
+      const res = await supabase.rpc("tcg_open_pack", {
+        p_pack_id: pack.id,
+        p_quantity: quantity,
+        p_idem: uid(),
+      });
+      data = res.data;
+      error = res.error;
+    } catch (e) {
+      error = { message: e instanceof Error ? e.message : "NETWORK_ERROR" };
+    }
     if (error) {
       const msg = error.message.includes("INSUFFICIENT_POINTS")
         ? t("pack.insufficient")
@@ -82,6 +96,7 @@ export function OpeningStudio({
             ? t("pack.paused")
             : error.message;
       push(msg, "error");
+      setOpenError(msg);
       sfx.error();
       started.current = false;
       setBusy(false);
@@ -105,19 +120,22 @@ export function OpeningStudio({
     sfx.open();
   }, [pack.id, quantity, push, t, lang, onClose, onFinished, cardBack]);
 
-  const tear = () => {
+  const tear = useCallback(() => {
     if (busy || ripping) return;
     setRipping(true);
-    sfx.tear();
-    if (typeof navigator !== "undefined" && "vibrate" in navigator) {
-      try {
-        navigator.vibrate?.(28);
-      } catch {
-        /* ignore */
-      }
+    setBurstKey((k) => k + 1);
+    try {
+      sfx.tear();
+    } catch {
+      /* audio is best-effort */
     }
-    window.setTimeout(() => void runOpen(), 460);
-  };
+    try {
+      navigator.vibrate?.(30);
+    } catch {
+      /* ignore */
+    }
+    window.setTimeout(() => void runOpen(), 480);
+  }, [busy, ripping, runOpen]);
 
   const onPointer = (e: React.PointerEvent<HTMLDivElement>) => {
     if (phase !== "pack") return;
@@ -148,11 +166,14 @@ export function OpeningStudio({
   const endSwipe = () => {
     const pulled = dragRef.current;
     swipeStart.current = null;
-    if (pulled > 0.4) tear();
-    else {
-      dragRef.current = 0;
-      setDrag(0);
+    if (pulled > 0.34) {
+      tear();
+      return;
     }
+    dragRef.current = 0;
+    setDrag(0);
+    // a tap (no real drag) on the pack also opens it
+    if (pulled < 0.12) tear();
   };
 
   const pulls = result?.pulls ?? [];
@@ -176,14 +197,39 @@ export function OpeningStudio({
     }
   };
 
-  const revealAll = () => {
-    pulls.forEach((c, i) => {
-      setTimeout(() => {
+  const revealAll = useCallback(() => {
+    if (autoRevealing) {
+      revealTimers.current.forEach((id) => window.clearTimeout(id));
+      revealTimers.current = [];
+      setFlipped(Object.fromEntries(pulls.map((c) => [c.vault_item_id, true])));
+      setAutoRevealing(false);
+      return;
+    }
+    const pending = pulls.filter((c) => !flipped[c.vault_item_id]);
+    if (!pending.length) return;
+
+    const n = pending.length;
+    const base = Math.max(110, Math.min(380, 16000 / n));
+    const extra = (tier: string) =>
+      tier === "secret" ? 850 : tier === "illustration" ? 560 : tier === "ultra" ? 340 : tier === "rare" ? 150 : 0;
+
+    setAutoRevealing(true);
+    let at = 0;
+    pending.forEach((c, i) => {
+      at += base + extra(c.tier);
+      const id = window.setTimeout(() => {
         setFlipped((f) => (f[c.vault_item_id] ? f : { ...f, [c.vault_item_id]: true }));
         sfx.flip();
-      }, i * 90);
+        if (c.tier === "secret" || c.tier === "illustration") window.setTimeout(() => sfx.reveal(c.tier), 90);
+        if (i === pending.length - 1) setAutoRevealing(false);
+      }, at);
+      revealTimers.current.push(id);
     });
-  };
+  }, [autoRevealing, pulls, flipped]);
+
+  useEffect(() => {
+    return () => revealTimers.current.forEach((id) => window.clearTimeout(id));
+  }, []);
 
   const totalValue = pulls.reduce((s, p) => s + (p.buyback_points ?? 0), 0);
 
@@ -201,9 +247,12 @@ export function OpeningStudio({
     }
     sfx.coin();
     setSold(true);
+    setSoldOut(true);
     push(lang === "th" ? `ขายคืนสำเร็จ +${fmt(data.points_added)} พอยต์` : `Sold back for +${fmt(data.points_added)} pts`, "success");
     onFinished(data.balance);
     await refresh();
+    // cards are gone — leave the reveal screen instead of showing cards we no longer own
+    window.setTimeout(() => onClose(), 1250);
   };
 
   const keep = async () => {
@@ -345,8 +394,29 @@ export function OpeningStudio({
               {lang === "th" ? "ฉีกซอง" : "Tear open"} · {fmt(pack.price_points * quantity)} {t("common.points")}
             </Button>
             <p className="mt-2 text-center text-[11px] text-white/35">
-              {lang === "th" ? "กดปุ่ม หรือปัดบนซองเพื่อฉีก" : "Tap the button or swipe the pack"}
+              {lang === "th" ? "กดที่ซองหรือปุ่มเพื่อฉีกได้เลย" : "Tap the pack or the button to rip it open"}
             </p>
+            {openError && (
+              <div className="mt-3 rounded-xl border border-red-400/30 bg-red-500/10 px-3 py-2 text-center text-[12px] font-medium text-red-200">
+                {openError}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {soldOut && (
+        <div className="pointer-events-none fixed inset-0 z-[96] flex items-center justify-center bg-[#04050a]/70 backdrop-blur-sm">
+          <div className="animate-up flex flex-col items-center gap-2 rounded-3xl border border-gold/40 bg-black/70 px-9 py-7 text-center shadow-[0_30px_80px_-30px_#f5c24b66]">
+            <div className="flex h-16 w-16 items-center justify-center rounded-full bg-gold/15 ring-1 ring-gold/50">
+              <Coins className="h-8 w-8 text-gold" />
+            </div>
+            <div className="font-display text-xl font-extrabold text-gold">
+              {lang === "th" ? "ขายคืนเรียบร้อย" : "Sold back"}
+            </div>
+            <div className="text-sm text-white/70">
+              +{fmt(totalValue)} {t("common.points")}
+            </div>
           </div>
         </div>
       )}
@@ -361,25 +431,36 @@ export function OpeningStudio({
 
       {phase === "opening" && (
         <div className="flex flex-col items-center">
-          <div className="relative h-44 w-32">
-            <div className="absolute -inset-10 animate-pulse rounded-full bg-violet/30 blur-3xl" />
-            <div className="relative h-full w-full overflow-hidden rounded-lg bg-[linear-gradient(150deg,#1b1f2e,#0a0c12)] ring-1 ring-white/15">
-              <div className="absolute inset-0 flex items-center justify-center">
-                <span className="font-display text-[10px] font-extrabold uppercase tracking-[0.36em] text-white/30">TCGBet</span>
+          <div className="relative h-48 w-36" style={{ perspective: "900px" }}>
+            <div className="absolute -inset-12 animate-pulse rounded-full bg-violet/25 blur-3xl" />
+            {[2, 1, 0].map((i) => (
+              <div
+                key={i}
+                className="opening-card absolute inset-0"
+                style={{ animationDelay: `${i * 170}ms`, zIndex: 10 - i }}
+              >
+                <CardBack glow={i === 0 ? "#7c5cff" : undefined} />
               </div>
-              <div className="pack-scan absolute inset-y-0 w-1/3 bg-[linear-gradient(90deg,transparent,rgba(255,255,255,0.28),transparent)]" />
-            </div>
+            ))}
           </div>
-          <div className="mt-5 flex items-center gap-2 text-sm text-white/65">
-            <Loader2 className="h-4 w-4 animate-spin" />
-            {lang === "th" ? "กำลังสุ่มและเตรียมภาพการ์ด..." : "Rolling and preparing art…"}
+          <div className="mt-6 flex items-center gap-2 text-sm text-white/70">
+            <Loader2 className="h-4 w-4 animate-spin text-violet-300" />
+            {lang === "th" ? "กำลังสับไพ่และเตรียมภาพการ์ด..." : "Shuffling and preparing the art…"}
           </div>
           {art.total > 0 && (
-            <div className="mt-2 w-40">
-              <div className="h-1 overflow-hidden rounded-full bg-white/10">
-                <div className="h-full bg-gradient-to-r from-violet to-cyan" style={{ width: `${(art.done / art.total) * 100}%` }} />
+            <>
+              <div className="mt-3 w-44">
+                <div className="h-1 overflow-hidden rounded-full bg-white/10">
+                  <div
+                    className="h-full rounded-full bg-gradient-to-r from-violet to-cyan transition-all duration-200"
+                    style={{ width: `${Math.round((art.done / art.total) * 100)}%` }}
+                  />
+                </div>
               </div>
-            </div>
+              <div className="mt-1.5 text-[11px] tabular-nums text-white/35">
+                {art.done}/{art.total} {lang === "th" ? "ใบ" : "cards"}
+              </div>
+            </>
           )}
         </div>
       )}
@@ -393,8 +474,10 @@ export function OpeningStudio({
               </span>
               {lang === "th" ? "ใบ" : "cards"}
             </div>
-            <Button size="sm" variant="ghost" onClick={revealAll}>
-              {t("open.skip")}
+            <Button size="sm" variant={autoRevealing ? "gold" : "ghost"} onClick={revealAll}>
+              {autoRevealing
+                ? lang === "th" ? "เร็วขึ้น" : "Speed up"
+                : lang === "th" ? "เปิดทั้งหมด" : t("open.skip")}
             </Button>
           </div>
           <div className="mx-auto mb-3 h-px w-full max-w-sm overflow-hidden rounded-full bg-white/10">
@@ -430,15 +513,26 @@ export function OpeningStudio({
             </div>
 
             <div className="mt-4 grid grid-cols-4 gap-2 sm:grid-cols-6">
-              {pulls.map((c) => (
+              {pulls.map((c, i) => (
                 <div
                   key={c.vault_item_id}
-                  className="relative overflow-hidden rounded-lg border"
-                  style={{ borderColor: `${c.tier_color}55` }}
+                  className={cn(
+                    "group relative overflow-hidden rounded-lg border transition-transform",
+                    c.tier === "secret" && "fx-frame fx-secret",
+                    c.tier === "illustration" && "fx-frame fx-illustration",
+                    c.tier === "ultra" && "fx-frame fx-ultra",
+                    c.tier === "rare" && "fx-frame fx-rare",
+                  )}
+                  style={{
+                    borderColor: c.tier === "secret" ? "#f5c24b99" : `${c.tier_color}66`,
+                    animation: `float-up 420ms cubic-bezier(.2,.8,.2,1) ${Math.min(i * 18, 600)}ms both`,
+                  }}
                 >
                   <CardImage src={c.image_small} alt={c.name} className="rounded-lg" />
                   {(c.tier === "secret" || c.tier === "illustration") && (
-                    <div className="pointer-events-none absolute inset-0 holo-shine opacity-35" />
+                    <span className="pointer-events-none absolute right-1 top-1 rounded-full bg-black/70 px-1.5 py-[1px] text-[9px] font-black text-gold">
+                      {c.tier === "secret" ? "SECRET" : "ILLUS"}
+                    </span>
                   )}
                 </div>
               ))}
@@ -455,6 +549,8 @@ export function OpeningStudio({
               <Button
                 onClick={() => {
                   started.current = false;
+                  setOpenError(null);
+                  setAutoRevealing(false);
                   setResult(null);
                   setFlipped({});
                   setSold(false);

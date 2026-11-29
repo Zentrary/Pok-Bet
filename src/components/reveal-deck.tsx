@@ -2,10 +2,19 @@
 import { useCallback, useMemo, useState } from "react";
 import { Sparkles } from "lucide-react";
 import { CardImage } from "@/components/card-image";
+import { CardBack } from "@/components/card-back";
 import { cn, fmt } from "@/lib/utils";
 import type { PullCard } from "@/lib/supabase";
 
-const HOLD_MS = 560;
+const HOLD_MS = 620;
+
+function tierFx(tier: string) {
+  if (tier === "secret") return "fx-frame fx-secret";
+  if (tier === "illustration") return "fx-frame fx-illustration";
+  if (tier === "ultra") return "fx-frame fx-ultra";
+  if (tier === "rare") return "fx-frame fx-rare";
+  return "";
+}
 
 export function RevealDeck({
   pulls,
@@ -45,23 +54,34 @@ export function RevealDeck({
   }, [pulls, top]);
 
   const pile = revealed.filter((p) => p.vault_item_id !== holding).slice(-9);
+  const rare = top && (top.tier === "secret" || top.tier === "illustration" || top.tier === "ultra");
 
   return (
     <div className="relative flex h-full w-full flex-col items-center justify-between">
-      <div className="relative flex w-full flex-1 items-center justify-center [perspective:1400px]">
-        <div className="pointer-events-none absolute h-64 w-64 rounded-full bg-violet/20 blur-[70px]" />
+      <div className="relative flex w-full flex-1 items-center justify-center [perspective:1500px]">
+        {/* aura behind the deck, reacts to the card that is on top */}
+        <div
+          className="pointer-events-none absolute h-[68%] w-[68%] rounded-full blur-[64px] transition-all duration-500"
+          style={{
+            background: `radial-gradient(circle, ${top?.tier_color ?? "#7c5cff"}${rare ? "77" : "44"}, transparent 68%)`,
+            transform: holding ? "scale(1.18)" : "scale(1)",
+          }}
+        />
+        {holding && <div className="pointer-events-none absolute h-64 w-64 animate-burst rounded-full bg-[radial-gradient(circle,#ffffff88,transparent_62%)]" />}
 
         {behind.map(({ card, depth }) => (
           <div
             key={card.vault_item_id}
             className="absolute w-[62vw] max-w-[268px] transition-all duration-500"
             style={{
-              transform: `translateY(${depth * 11}px) scale(${1 - depth * 0.045}) rotate(${depth * -1.6}deg)`,
+              transform: `translateY(${depth * 12}px) scale(${1 - depth * 0.05}) rotate(${depth * -2}deg)`,
               zIndex: 20 - depth,
-              opacity: 0.9 - depth * 0.12,
+              opacity: 0.85 - depth * 0.16,
             }}
           >
-            <CardBack />
+            <div className="aspect-[5/7] w-full">
+              <CardBack />
+            </div>
           </div>
         ))}
 
@@ -73,31 +93,53 @@ export function RevealDeck({
             disabled={Boolean(holding)}
             aria-label={top.name}
             className={cn(
-              "group absolute w-[72vw] max-w-[300px] [transform-style:preserve-3d] transition-transform duration-500",
-              holding ? "scale-[1.04]" : "scale-100",
+              "group absolute w-[74vw] max-w-[312px] [transform-style:preserve-3d] transition-transform duration-300 active:scale-[0.985]",
+              holding ? "scale-[1.05]" : "scale-100",
             )}
-            style={{ zIndex: 30 }}
+            style={{
+              zIndex: 30,
+              transitionTimingFunction: "cubic-bezier(.2,.8,.2,1)",
+            }}
           >
             <div
-              className="relative aspect-[5/7] w-full transition-transform duration-500 [transform-style:preserve-3d]"
-              style={{ transform: holding ? "rotateY(180deg)" : "rotateY(0deg)" }}
+              className="relative aspect-[5/7] w-full [transform-style:preserve-3d]"
+              style={{
+                transform: holding ? "rotateY(180deg)" : "rotateY(0deg)",
+                transition: "transform 560ms cubic-bezier(.2,.75,.15,1)",
+              }}
             >
+              {/* back */}
               <div className="absolute inset-0 [backface-visibility:hidden]">
+                <div className="absolute -inset-3 rounded-2xl bg-gradient-to-b from-white/10 to-transparent opacity-60 blur-md" />
                 <CardBack glow={top.tier_color} />
               </div>
+
+              {/* face */}
               <div
-                className="absolute inset-0 overflow-hidden rounded-2xl border bg-[#0b0d13] [backface-visibility:hidden]"
+                className={cn(
+                  "absolute inset-0 overflow-hidden rounded-2xl border bg-[#0b0d13] [backface-visibility:hidden]",
+                  tierFx(top.tier),
+                )}
                 style={{
                   transform: "rotateY(180deg)",
                   borderColor: `${top.tier_color}88`,
-                  boxShadow: `0 24px 70px -30px ${top.tier_color}, 0 0 40px -18px ${top.tier_color}aa`,
+                  boxShadow: `0 28px 80px -32px ${top.tier_color}, 0 0 46px -18px ${top.tier_color}aa`,
                 }}
               >
                 <CardImage src={top.image_large || top.image_small} alt={top.name} className="rounded-2xl" />
-                {top.tier !== "common" && <div className="pointer-events-none absolute inset-0 holo-shine opacity-35" />}
+                {top.tier !== "common" && <div className="pointer-events-none absolute inset-0 holo-shine opacity-30" />}
+                {holding && (
+                  <div
+                    className="pointer-events-none absolute inset-0"
+                    style={{
+                      background: "linear-gradient(115deg, transparent 34%, rgba(255,255,255,0.55) 50%, transparent 66%)",
+                      animation: "fx-shine 900ms ease-out",
+                    }}
+                  />
+                )}
                 <div
                   className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 px-3 py-2"
-                  style={{ background: "linear-gradient(0deg,#000000dd,#00000000)" }}
+                  style={{ background: "linear-gradient(0deg,#000000e6,#00000000)" }}
                 >
                   <span className="min-w-0">
                     <span className="block truncate text-sm font-semibold text-white">{top.name}</span>
@@ -115,18 +157,19 @@ export function RevealDeck({
         )}
       </div>
 
-      <div className="mt-4 flex h-14 w-full items-center justify-center gap-1.5">
+      <div className="mt-4 flex h-16 w-full items-center justify-center gap-1.5 px-1">
         {pile.map((card, i) => (
           <div
             key={card.vault_item_id}
-            className="h-12 w-[34px] overflow-hidden rounded-[5px] border transition-all duration-300"
+            className={cn("relative h-14 w-[38px] overflow-hidden rounded-[6px] border transition-all duration-300", tierFx(card.tier))}
             style={{
-              borderColor: `${card.tier_color}66`,
-              transform: `rotate(${(i - (pile.length - 1) / 2) * 4}deg) translateY(${Math.abs(i - (pile.length - 1) / 2) * 1.4}px)`,
-              opacity: 0.55 + i * 0.05,
+              borderColor: `${card.tier_color}77`,
+              transform: `rotate(${(i - (pile.length - 1) / 2) * 3.4}deg) translateY(${Math.abs(i - (pile.length - 1) / 2) * 1.6}px)`,
+              opacity: 0.7 + i * 0.03,
+              animation: `float-up 300ms cubic-bezier(.2,.8,.2,1) both`,
             }}
           >
-            <CardImage src={card.image_small} alt={card.name} className="rounded-[5px]" />
+            <CardImage src={card.image_small} alt={card.name} className="rounded-[6px]" />
           </div>
         ))}
         {revealed.length > pile.length && (
@@ -140,26 +183,6 @@ export function RevealDeck({
         <Sparkles className="h-3 w-3 text-gold/70" />
         {lang === "th" ? "แตะที่การ์ดเพื่อพลิก" : "Tap the card to flip"}
       </p>
-    </div>
-  );
-}
-
-function CardBack({ glow }: { glow?: string }) {
-  return (
-    <div
-      className="relative aspect-[5/7] w-full overflow-hidden rounded-2xl border border-white/12"
-      style={{
-        background: "linear-gradient(155deg,#171b28 0%,#0a0c12 55%,#1d2436 100%)",
-        boxShadow: glow ? `0 20px 60px -34px ${glow}` : "0 20px 50px -34px #000",
-      }}
-    >
-      <div className="absolute inset-0 opacity-50 [background-image:radial-gradient(circle_at_28%_18%,#7c5cff55,transparent_58%),radial-gradient(circle_at_72%_82%,#22d3ee33,transparent_58%)]" />
-      <div className="absolute inset-3 rounded-xl border border-white/8" />
-      <div className="absolute inset-0 flex flex-col items-center justify-center gap-1">
-        <span className="font-display text-[11px] font-extrabold uppercase tracking-[0.32em] text-white/45">TCGBet</span>
-        <span className="h-px w-10 bg-white/15" />
-      </div>
-      <div className="pointer-events-none absolute -inset-x-8 -top-16 h-40 rotate-12 bg-gradient-to-b from-white/10 to-transparent blur-xl" />
     </div>
   );
 }

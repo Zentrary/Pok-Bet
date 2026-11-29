@@ -23,12 +23,19 @@ function hue(seed: string) {
   return h;
 }
 
+/**
+ * Booster pack cover.
+ * - `manual` + cover_url  -> real product photo (full bleed)
+ * - otherwise             -> sealed-foil wrapper rendered from the set art:
+ *                            logo forward, crimped edges, holo sweep, no card pasted in the middle.
+ */
 export function PackCover({ pack, className, compact = false }: { pack: CoverPack; className?: string; compact?: boolean }) {
-  if (pack.cover_mode === "manual" && pack.cover_url) {
+  if ((pack.cover_mode === "manual" || pack.cover_mode === "image") && pack.cover_url) {
     return (
-      <div className={cn("relative aspect-[3/4.2] w-full overflow-hidden rounded-xl bg-[#12141b]", className)}>
-        
+      <div className={cn("relative aspect-[3/4.2] w-full overflow-hidden rounded-xl bg-[#0b0d13]", className)}>
         <img src={pack.cover_url} alt={pack.name} className="h-full w-full object-cover" loading="lazy" />
+        <div className="pointer-events-none absolute inset-0 rounded-xl ring-1 ring-inset ring-white/15" />
+        <div className="pointer-events-none absolute inset-0 rounded-xl shadow-[inset_0_-40px_60px_-30px_rgba(0,0,0,0.8)]" />
       </div>
     );
   }
@@ -38,73 +45,70 @@ export function PackCover({ pack, className, compact = false }: { pack: CoverPac
   const symbol = pack.config?.symbol;
   const hero = pack.config?.hero_image;
   const cards = pack.config?.cards_per_pack ?? 10;
-  const label = pack.name.replace(/^ซอง\s*/, "");
+  const title = (pack.name_en || pack.name).replace(/\s*Booster$/i, "").replace(/^ซอง\s*/, "");
+  const accent = `hsl(${h} 85% 62%)`;
+  const accent2 = `hsl(${(h + 45) % 360} 85% 62%)`;
 
   return (
     <div
       className={cn(
-        "relative aspect-[3/4.2] w-full overflow-hidden rounded-xl border border-white/12",
-        "shadow-[0_18px_44px_-26px_rgba(0,0,0,0.95)]",
+        "relative aspect-[3/4.2] w-full overflow-hidden rounded-[10px] border border-white/15",
+        "shadow-[0_26px_60px_-28px_rgba(0,0,0,0.95)]",
         className,
       )}
-      style={{
-        background: `linear-gradient(168deg, hsl(${h} 42% 16%) 0%, #0a0c12 46%, hsl(${(h + 26) % 360} 38% 13%) 100%)`,
-      }}
+      style={{ background: "#07090f" }}
     >
-      <div
-        className="pointer-events-none absolute inset-0 opacity-[0.55]"
-        style={{
-          backgroundImage: `repeating-linear-gradient(115deg, rgba(255,255,255,0.055) 0 1px, transparent 1px 7px)`,
-        }}
+      {/* real sealed-foil wrapper, recoloured per set */}
+      <img
+        src="/foil-pack.jpg"
+        alt=""
+        aria-hidden
+        loading="lazy"
+        className="absolute inset-0 h-full w-full object-cover"
+        style={{ filter: `hue-rotate(${h}deg) saturate(1.15) contrast(1.05)` }}
       />
-      <div className="pointer-events-none absolute inset-x-0 top-0 h-8 bg-[linear-gradient(180deg,rgba(255,255,255,0.16),transparent)]" />
-      <div className="pointer-events-none absolute -left-1/3 top-1/4 h-40 w-2/3 rotate-[24deg] bg-[linear-gradient(90deg,transparent,rgba(255,255,255,0.11),transparent)] blur-md" />
+      <div
+        className="pointer-events-none absolute inset-0 mix-blend-soft-light"
+        style={{ background: `radial-gradient(120% 70% at 50% 20%, ${accent}55, transparent 62%)` }}
+      />
+      <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(180deg,rgba(3,5,10,0.72)_0%,rgba(3,5,10,0.12)_26%,rgba(3,5,10,0.08)_52%,rgba(3,5,10,0.78)_88%,rgba(3,5,10,0.92)_100%)]" />
 
-      <div className="absolute inset-x-0 top-0 h-[6px] bg-[repeating-linear-gradient(90deg,rgba(255,255,255,0.28)_0_2px,transparent_2px_5px)] opacity-70" />
-      <div className="absolute inset-x-0 bottom-0 h-[6px] bg-[repeating-linear-gradient(90deg,rgba(255,255,255,0.28)_0_2px,transparent_2px_5px)] opacity-70" />
-
-      <div className="relative flex h-full flex-col px-3 pb-3 pt-4">
-        <div className="flex items-start justify-between gap-1">
+      <div className="relative flex h-full flex-col items-center px-3 pb-4 pt-6 text-center">
+        {/* set logo */}
+        <div className="flex w-full items-center justify-center">
           {logo ? (
-
             <img
-              src={`${logo}.webp`}
-              alt={label}
+              src={logo}
+              alt={title}
+              className="max-h-[22%] w-[88%] object-contain drop-shadow-[0_6px_16px_rgba(0,0,0,0.75)]"
               loading="lazy"
-              className={cn("w-auto object-contain drop-shadow-[0_2px_6px_rgba(0,0,0,0.7)]", compact ? "max-h-6 max-w-[62%]" : "max-h-9 max-w-[68%]")}
             />
           ) : (
-            <span className="font-display text-[10px] font-bold uppercase tracking-[0.18em] text-white/75">{label}</span>
-          )}
-          {symbol && (
-
-            <img src={`${symbol}.webp`} alt="" loading="lazy" className={cn("object-contain opacity-70", compact ? "h-4 w-4" : "h-5 w-5")} />
-          )}
-        </div>
-
-        <div className="relative mt-2 flex flex-1 items-center justify-center">
-          {hero ? (
-
-            <img
-              src={hero}
-              alt={pack.config?.hero_name ?? label}
-              loading="lazy"
-              className="max-h-[74%] w-auto rotate-[-3deg] rounded-[3px] shadow-[0_12px_26px_-10px_rgba(0,0,0,0.95)] ring-1 ring-white/25 transition-transform duration-500 group-hover:rotate-0"
-            />
-          ) : (
-            <span className="font-display text-center text-[11px] leading-tight text-white/55">{label}</span>
-          )}
-        </div>
-
-        <div className="relative mt-1">
-          <div className="truncate font-display text-[11px] font-bold leading-tight text-white/90">
-            {pack.name_en || label}
-          </div>
-          <div className="mt-1 flex items-center justify-between gap-1">
-            <span className="rounded-[3px] border border-white/15 px-1.5 py-[1px] text-[8px] font-bold uppercase tracking-[0.14em] text-white/60">
-              {cards} {cards > 1 ? "CARDS" : "CARD"}
+            <span className="font-display text-[13px] font-extrabold uppercase leading-tight tracking-[0.12em] text-white/95 drop-shadow">
+              {title}
             </span>
-            <span className="font-display text-[8px] font-bold uppercase tracking-[0.18em] text-white/35">TCGBet</span>
+          )}
+        </div>
+
+        {!compact && (
+          <div className="mt-1 flex items-center gap-1.5 rounded-full bg-black/30 px-2 py-0.5 backdrop-blur-sm">
+            {symbol && <img src={symbol} alt="" className="h-3 w-3 object-contain opacity-85" loading="lazy" />}
+            <span className="text-[7px] font-bold uppercase tracking-[0.26em] text-white/60">Trading Card Game</span>
+          </div>
+        )}
+
+        <div className="mt-auto flex w-full flex-col items-center gap-1.5">
+          <div
+            className="rounded-[5px] px-2.5 py-1 shadow-[0_6px_18px_-8px_rgba(0,0,0,0.9)]"
+            style={{ background: `linear-gradient(180deg, ${accent}dd, ${accent2}aa)`, color: "#0a0c12" }}
+          >
+            <span className="font-display text-[10px] font-black uppercase tracking-[0.14em]">
+              {cards} cards
+            </span>
+          </div>
+          <div className="w-full rounded-[4px] bg-black/60 px-2 py-1 backdrop-blur-sm">
+            <div className="truncate text-[9px] font-bold text-white/85">{title}</div>
+            <div className="text-[7px] font-semibold uppercase tracking-[0.28em] text-white/45">Sealed · TCGBet</div>
           </div>
         </div>
       </div>
