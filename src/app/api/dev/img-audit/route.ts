@@ -8,7 +8,7 @@ import { NextResponse } from "next/server";
  */
 export const dynamic = "force-dynamic";
 
-export async function GET() {
+export async function GET(request: Request) {
   try {
     const manifest: any = await (await fetch("https://assets.tcgdex.net/datas.json", { cache: "no-store" })).json();
     const en: Record<string, Record<string, Record<string, string>>> = manifest.en;
@@ -18,11 +18,47 @@ export async function GET() {
     const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!);
     type Row = { set_id: string; local_id: string; image_base: string | null };
     let rows: Row[] = [];
-    for (let off = 0; ; off += 2000) {
-      const { data, error } = await sb.from("tcg_cards").select("set_id,local_id,image_base").range(off, off + 1999);
+    for (let off = 0; ; off += 1000) {
+      const { data, error } = await sb.from("tcg_cards").select("set_id,local_id,image_base").order("set_id").order("local_id").range(off, off + 999);
       if (error) return NextResponse.json({ error: error.message }, { status: 500 });
       rows = rows.concat((data as Row[]) ?? []);
-      if (!data || data.length < 2000) break;
+      if (!data || data.length < 1000) break;
+    }
+
+    // per-set diff mode: ?set=swsh9tg → manifest keys vs db ids with suggested fixes
+    const onlySet = new URL(request.url).searchParams.get("set");
+    if (onlySet) {
+      const serie = index.get(onlySet) ?? null;
+      const keys = serie ? Object.keys(en[serie][onlySet] ?? {}) : [];
+      const dbRows = rows.filter((r) => r.set_id === onlySet);
+      const keySet = new Set(keys);
+      const diff = dbRows.map((r) => {
+        const u = r.image_base ?? "";
+        const p = u.split("/");
+        const idInUrl = p[6] ?? "";
+        if (keySet.has(idInUrl)) return { id: r.local_id, url: idInUrl, fix: null as string | null };
+        const num = /^\d+$/.test(idInUrl) ? parseInt(idInUrl, 10) : NaN;
+        let fix: string | null = null;
+        if (!Number.isNaN(num)) {
+          if (keySet.has(String(num))) fix = "unpad";
+          else if (keySet.has(String(num).padStart(3, "0"))) fix = "pad3";
+          else if (keySet.has(String(num).padStart(2, "0"))) fix = "pad2";
+        }
+        if (!fix) {
+          const hit = keys.find((k) => k.toLowerCase() === idInUrl.toLowerCase());
+          if (hit) fix = "case:" + hit;
+        }
+        return { id: r.local_id, url: idInUrl, fix };
+      });
+      return NextResponse.json({
+        set: onlySet,
+        manifestSerie: serie,
+        manifestKeyCount: keys.length,
+        sampleKeys: keys.slice(0, 12),
+        dbCount: dbRows.length,
+        unmatched: diff.filter((d) => d.fix !== null || !keySet.has(d.url)).slice(0, 400),
+        unmatchedCount: diff.filter((d) => !keySet.has(d.url)).length,
+      });
     }
 
     let ok = 0;
