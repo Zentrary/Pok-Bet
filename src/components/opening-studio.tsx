@@ -655,7 +655,7 @@ export function OpeningStudio({
             </div>
             <div className="flex items-center gap-1.5">
               <div className="flex items-center rounded-lg border border-white/10 bg-black/40 p-0.5">
-                {[1, 2, 3].map((sp) => (
+                {[1, 2, 3, 4, 5].map((sp) => (
                   <button
                     key={sp}
                     type="button"

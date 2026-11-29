@@ -1,10 +1,11 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Banknote, Check, Clock, Copy, ImagePlus, QrCode, RefreshCw, Upload } from "lucide-react";
+import { Banknote, Check, Clock, Copy, ImagePlus, QrCode, RefreshCw, Upload, X } from "lucide-react";
 import QRCode from "qrcode";
 import { supabase } from "@/lib/supabase";
 import { useAuth, useToast } from "@/components/providers";
+import { useConfirm } from "@/components/confirm";
 import { useI18n } from "@/lib/i18n";
 import { Button, Card, Input, Badge, Skeleton } from "@/components/ui";
 import { fmt, promptPayPayload, sha256Hex, timeLeft } from "@/lib/utils";
@@ -15,7 +16,7 @@ type Topup = {
   amount_thb: number;
   points: number;
   bonus_points: number;
-  status: "pending" | "approved" | "rejected" | "expired";
+  status: "pending" | "approved" | "rejected" | "expired" | "cancelled";
   slip_path: string | null;
   reject_reason: string | null;
   expires_at: string | null;
@@ -28,6 +29,7 @@ export default function TopupPage() {
   const { t, lang } = useI18n();
   const { profile, refresh } = useAuth();
   const { push } = useToast();
+  const confirm = useConfirm();
   const [amount, setAmount] = useState<number>(300);
   const [custom, setCustom] = useState("");
   const [active, setActive] = useState<Topup | null>(null);
@@ -80,6 +82,44 @@ export default function TopupPage() {
       clearInterval(timer);
     };
   }, [profile, loadList, refresh]);
+
+  const cancelTopup = async (row: Topup) => {
+    const ok = await confirm({
+      title: lang === "th" ? "ยกเลิกคำขอเติมเงินนี้?" : "Cancel this top-up request?",
+      body:
+        lang === "th"
+          ? "ใช้เมื่อยังไม่ได้โอนเงินเท่านั้น — รายการจะหายจากคิวตรวจของแอดมินทันที"
+          : "Only cancel if you have NOT transferred the money — the request leaves the staff queue immediately.",
+      details: [{ label: row.ref_code, from: `฿${fmt(row.amount_thb)}`, to: lang === "th" ? "ยกเลิก" : "cancelled" }],
+      confirmText: lang === "th" ? "ยกเลิกคำขอ" : "Cancel request",
+      tone: "danger",
+    });
+    if (!ok) return;
+    setBusy(true);
+    const { error } = await supabase.rpc("tcg_cancel_topup", { p_id: row.id });
+    setBusy(false);
+    if (error) {
+      push(
+        error.message.includes("SLIP_ATTACHED")
+          ? lang === "th"
+            ? "แนบสลิปแล้ว = โอนเงินแล้ว ยกเลิกเองไม่ได้ กรุณาติดต่อแอดมิน"
+            : "A slip is attached, so the money was sent — contact staff instead."
+          : error.message.includes("BAD_STATUS")
+            ? lang === "th"
+              ? "รายการนี้ถูกดำเนินการไปแล้ว"
+              : "This request was already processed."
+            : error.message,
+        "error",
+      );
+      return;
+    }
+    push(lang === "th" ? "ยกเลิกคำขอเติมเงินแล้ว" : "Top-up request cancelled", "success");
+    if (active?.id === row.id) {
+      setActive(null);
+      setQr(null);
+    }
+    void loadList();
+  };
 
   const createTopup = async () => {
     const value = custom ? Number(custom) : amount;
@@ -237,13 +277,22 @@ export default function TopupPage() {
                       <div className="text-[10px] text-white/35">{row.ref_code} · {new Date(row.created_at).toLocaleString(lang === "th" ? "th-TH" : "en-GB")}</div>
                     </div>
                     {row.status === "pending" && !row.slip_path ? (
-                      <button
-                        onClick={() => void resumeTopup(row)}
-                        className="shrink-0 rounded-lg border border-amber-400/40 bg-amber-500/15 px-2.5 py-1.5 text-[11px] font-semibold text-amber-200 transition hover:bg-amber-500/25"
-                      >
-                        <ImagePlus className="mr-1 inline h-3 w-3" />
-                        {lang === "th" ? "แนบสลิป" : "Attach slip"}
-                      </button>
+                      <div className="flex shrink-0 items-center gap-1.5">
+                        <button
+                          onClick={() => void resumeTopup(row)}
+                          className="shrink-0 rounded-lg border border-amber-400/40 bg-amber-500/15 px-2.5 py-1.5 text-[11px] font-semibold text-amber-200 transition hover:bg-amber-500/25"
+                        >
+                          <ImagePlus className="mr-1 inline h-3 w-3" />
+                          {lang === "th" ? "แนบสลิป" : "Attach slip"}
+                        </button>
+                        <button
+                          onClick={() => void cancelTopup(row)}
+                          className="shrink-0 rounded-lg border border-red-400/40 bg-red-500/10 px-2.5 py-1.5 text-[11px] font-semibold text-red-300 transition hover:bg-red-500/20"
+                        >
+                          <X className="mr-1 inline h-3 w-3" />
+                          {lang === "th" ? "ยกเลิก" : "Cancel"}
+                        </button>
+                      </div>
                     ) : (
                       <Badge
                         className={
@@ -251,10 +300,20 @@ export default function TopupPage() {
                             ? "border-emerald-400/30 bg-emerald-500/10 text-emerald-300"
                             : row.status === "pending"
                               ? "border-amber-400/30 bg-amber-500/10 text-amber-300"
-                              : "border-red-400/30 bg-red-500/10 text-red-300"
+                              : row.status === "cancelled"
+                                ? "border-white/15 bg-white/5 text-white/45"
+                                : "border-red-400/30 bg-red-500/10 text-red-300"
                         }
                       >
-                        {row.status === "approved" ? (lang === "th" ? "อนุมัติแล้ว" : "Approved") : row.status === "pending" ? (lang === "th" ? "รอตรวจสอบ" : "Pending") : row.status === "rejected" ? (lang === "th" ? "ถูกปฏิเสธ" : "Rejected") : (lang === "th" ? "หมดอายุ" : "Expired")}
+                        {row.status === "approved"
+                          ? (lang === "th" ? "อนุมัติแล้ว" : "Approved")
+                          : row.status === "pending"
+                            ? (lang === "th" ? "รอตรวจสอบ" : "Pending")
+                            : row.status === "rejected"
+                              ? (lang === "th" ? "ถูกปฏิเสธ" : "Rejected")
+                              : row.status === "cancelled"
+                                ? (lang === "th" ? "ยกเลิกแล้ว" : "Cancelled")
+                                : (lang === "th" ? "หมดอายุ" : "Expired")}
                       </Badge>
                     )}
                   </div>
@@ -332,8 +391,11 @@ export default function TopupPage() {
                   <Button className="w-full" variant="gold" onClick={() => fileRef.current?.click()} loading={busy}>
                     <Upload className="h-4 w-4" /> {lang === "th" ? "อัปโหลดรูปสลิป" : "Upload slip"}
                   </Button>
+                  <Button className="mt-2 w-full" variant="danger" onClick={() => void cancelTopup(active)} loading={busy}>
+                    <X className="h-4 w-4" /> {lang === "th" ? "ยกเลิกคำขอเติมเงินนี้" : "Cancel this top-up request"}
+                  </Button>
                   <p className="mt-2 flex items-center justify-center gap-1 text-[11px] text-white/35">
-                    <ImagePlus className="h-3 w-3" /> JPG / PNG / WEBP ≤ 5MB
+                    <ImagePlus className="h-3 w-3" /> JPG / PNG / WEBP ≤ 5MB · {lang === "th" ? "ยกเลิกได้ตราบใดที่ยังไม่ได้แนบสลิป" : "cancel anytime before attaching a slip"}
                   </p>
                 </div>
               )}

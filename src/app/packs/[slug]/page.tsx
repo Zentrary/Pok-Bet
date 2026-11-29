@@ -220,7 +220,7 @@ export default function PackPage({ params }: { params: Promise<{ slug: string }>
           </div>
         </div>
 
-        <div>
+        <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <Badge className="border-violet/30 bg-violet/15 text-violet-200">{pack.series_name || "—"}</Badge>
             {pack.release_date && <Badge>{pack.release_date.slice(0, 4)}</Badge>}
@@ -235,7 +235,7 @@ export default function PackPage({ params }: { params: Promise<{ slug: string }>
             </Badge>
           </div>
 
-          <h1 className="mt-3 min-w-0 break-words font-display text-2xl font-extrabold leading-snug sm:text-3xl lg:text-4xl">
+          <h1 className="mt-3 min-w-0 break-words font-display text-2xl font-extrabold leading-snug [overflow-wrap:anywhere] sm:text-3xl lg:text-4xl">
             {lang === "th" ? pack.name : pack.name_en || pack.name}
           </h1>
           <p className="mt-1 break-words text-sm text-white/45">
