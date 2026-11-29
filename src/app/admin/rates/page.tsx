@@ -1,7 +1,7 @@
 "use client";
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { FlaskConical, RotateCcw, Save, Search, Sparkles, Wand2 } from "lucide-react";
+import { FlaskConical, RotateCcw, Save, Search, Wand2 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { useToast } from "@/components/providers";
 import { useConfirm } from "@/components/confirm";
@@ -370,7 +370,7 @@ function RatesInner() {
             </>
           ) : (
             <Card className="p-6 text-center">
-              <Sparkles className="mx-auto h-8 w-8 text-white/20" />
+              <Wand2 className="mx-auto h-8 w-8 text-white/20" />
               <p className="mt-2 text-sm text-white/40">
                 {lang === "th" ? "กดจำลองเพื่อดู EV, RTP และการกระจายการ์ดก่อนบันทึกจริง" : "Run a simulation to preview EV, RTP and distribution."}
               </p>

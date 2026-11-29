@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
-import { ChevronRight, Hand, Sparkles } from "lucide-react";
+import { ChevronRight, Hand, Star } from "lucide-react";
 import { CardImage } from "@/components/card-image";
 import { CardBack } from "@/components/card-back";
 import { preloadImages } from "@/lib/preload";
@@ -194,7 +194,7 @@ export function RevealDeck({
       </div>
 
       <p className="mt-1 flex items-center gap-1.5 pb-1 text-[11px] text-white/30">
-        <Sparkles className="h-3 w-3 text-gold/70" />
+        <Star className="h-3 w-3 text-gold/70" />
         {lang === "th" ? "เปิดทีละใบ — ภาพชัดทุกใบ" : "One card at a time — every face loads"}
       </p>
     </div>
