@@ -141,29 +141,35 @@ export async function GET(request: Request) {
     /** names of the cards that belong to the given sets, keyed by local id and by url id */
     async function namesFor(sets: string[]) {
       const m = new Map<string, string>();
+      const meta = new Map<string, { hp: number | null; cat: string }>();
       const uniq = [...new Set(sets)];
       for (let i = 0; i < uniq.length; i += 15) {
         const slice = uniq.slice(i, i + 15);
         for (let off = 0; ; off += 1000) {
           const { data, error } = await sb
             .from("tcg_cards")
-            .select("set_id,local_id,name,image_base")
+            .select("set_id,local_id,name,image_base,hp,category")
             .in("set_id", slice)
             .order("set_id")
             .order("local_id")
             .range(off, off + 999);
           if (error) throw new Error(error.message);
-          const arr = (data as { set_id: string; local_id: string; name: string | null; image_base: string | null }[]) ?? [];
+          const arr =
+            (data as { set_id: string; local_id: string; name: string | null; image_base: string | null; hp: number | null; category: string | null }[]) ?? [];
           for (const r of arr) {
             const nm = (r.name ?? "").trim();
             m.set(`${r.set_id}|${r.local_id}`, nm);
+            meta.set(`${r.set_id}|${r.local_id}`, { hp: r.hp, cat: (r.category ?? "").toLowerCase() });
             const uid = parse(r.image_base ?? "").id;
-            if (uid) m.set(`${r.set_id}|${uid}`, nm);
+            if (uid) {
+              m.set(`${r.set_id}|${uid}`, nm);
+              meta.set(`${r.set_id}|${uid}`, { hp: r.hp, cat: (r.category ?? "").toLowerCase() });
+            }
           }
           if (arr.length < 1000) break;
         }
       }
-      return m;
+      return { names: m, meta };
     }
 
     // ---- probe oracle ----------------------------------------------------
@@ -221,7 +227,7 @@ export async function GET(request: Request) {
     // ---- name pass: exact card-name lookup across the whole catalogue -----
     if (params.get("name")) {
       const todo = (await readFix("dead2|dead3")).filter((d) => !NO_NAME_MATCH.has(d.set_id)).slice(0, lim);
-      const nameOf = await namesFor(todo.map((t) => t.set_id));
+      const { names: nameOf, meta } = await namesFor(todo.map((t) => t.set_id));
       const cardCache = new Map<string, any[] | null>();
       async function byName(name: string) {
         const key = name.toLowerCase();
@@ -246,17 +252,23 @@ export async function GET(request: Request) {
         cardCache.set(key, arr);
         return arr;
       }
-      const recs: Rec[] = [];
       const buf: Rec[] = [];
-      for (const d of todo) {
-        const nm = (nameOf.get(`${d.set_id}|${d.url_id}`) ?? "").trim();
+      const recs = await mapPool(todo, 4, async (d): Promise<Rec> => {
+        const key = `${d.set_id}|${d.url_id}`;
+        const nm = (nameOf.get(key) ?? "").trim();
+        const want = meta.get(key);
         let pick: { small: string; large: string; via: string } | null = null;
         if (nm) {
           const cands = (await byName(nm)) ?? [];
           const scored = cands
             .filter((c) => String(c?.name ?? "").trim().toLowerCase() === nm.toLowerCase() && c?.images?.small)
-            .sort((a, b) => String(b?.set?.releaseDate ?? "").localeCompare(String(a?.set?.releaseDate ?? "")));
-          for (const c of scored.slice(0, 6)) {
+            .map((c) => {
+              const cat = String(c?.supertype ?? "").toLowerCase();
+              const score = (want?.hp != null && Number(c?.hp) === want.hp ? 2 : 0) + (want?.cat && cat.includes(want.cat.slice(0, 4)) ? 1 : 0);
+              return { c, score };
+            })
+            .sort((a, b) => b.score - a.score || String(b.c?.set?.releaseDate ?? "").localeCompare(String(a.c?.set?.releaseDate ?? "")));
+          for (const { c } of scored.slice(0, 3)) {
             if (await alive(c.images.small)) {
               pick = { small: c.images.small, large: c.images.large ?? c.images.small, via: `api:${c.set?.id}/${c.number}` };
               break;
@@ -266,10 +278,10 @@ export async function GET(request: Request) {
         const rec: Rec = pick
           ? { set_id: d.set_id, url_id: d.url_id, status: "name", new_small: pick.small, new_large: pick.large, source: pick.via }
           : { set_id: d.set_id, url_id: d.url_id, status: "dead3", new_small: null, new_large: null, source: nm || null };
-        recs.push(rec);
         buf.push(rec);
-        if (buf.length >= 10) await writeRecs(buf.splice(0, buf.length));
-      }
+        if (buf.length >= 20) await writeRecs(buf.splice(0, buf.length));
+        return rec;
+      });
       await writeRecs(buf);
       return NextResponse.json({
         scanned: todo.length,
@@ -283,7 +295,7 @@ export async function GET(request: Request) {
     if (params.get("alias")) {
       const dead = await readFix(params.get("retry") ? "dead|dead2" : "dead");
       const todo = dead.slice(0, lim);
-      const nameOf = await namesFor(todo.map((t) => t.set_id));
+      const { names: nameOf } = await namesFor(todo.map((t) => t.set_id));
       const recs: Rec[] = [];
       const buf: Rec[] = [];
       const mirrorStats: Record<string, number> = {};
