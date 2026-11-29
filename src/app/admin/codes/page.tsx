@@ -292,48 +292,79 @@ export default function AdminCodesPage() {
         )}
       </div>
 
-      <Modal open={creating} onClose={() => setCreating(false)} wide>
-        <h2 className="font-display text-lg font-extrabold">
-          {editing ? (th ? `แก้ไขโค้ด ${String(editing.code)}` : `Edit ${String(editing.code)}`) : th ? "สร้างโค้ดใหม่" : "Create code"}
-        </h2>
-        <div className="mt-4 space-y-3">
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div>
-              <label className="mb-1 block text-xs text-white/50">{th ? "โค้ด (A-Z 0-9 _ -)" : "Code (A-Z 0-9 _ -)"}</label>
-              <Input value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value.toUpperCase() })} placeholder="TCGBET100" className="font-mono" />
+      <Modal open={creating} onClose={() => setCreating(false)}>
+        <div className="p-6">
+          <h2 className="font-display text-lg font-extrabold">
+            {editing ? (th ? `แก้ไขโค้ด ${String(editing.code)}` : `Edit ${String(editing.code)}`) : th ? "สร้างโค้ดใหม่" : "Create code"}
+          </h2>
+          <p className="mt-0.5 text-xs text-white/40">
+            {th ? "ตั้งค่าโค้ด ขีดจำกัด และช่วงเวลาที่ใช้ได้" : "Set the code, its limits and the active window"}
+          </p>
+
+          <div className="mt-5 space-y-5">
+            <section>
+              <p className="mb-2 text-[11px] font-bold uppercase tracking-wider text-white/35">{th ? "ข้อมูลโค้ด" : "Code details"}</p>
+              <div className="grid gap-3 sm:grid-cols-[1fr_120px]">
+                <label className="block">
+                  <span className="mb-1 block text-xs text-white/50">{th ? "โค้ด" : "Code"}</span>
+                  <Input value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value.toUpperCase() })} placeholder="TCGBET100" className="font-mono" />
+                </label>
+                <label className="block">
+                  <span className="mb-1 block text-xs text-white/50">{th ? "มูลค่า" : "Value"}</span>
+                  <Input type="number" min={1} value={form.value} onChange={(e) => setForm({ ...form, value: e.target.value })} />
+                </label>
+              </div>
+              <p className="mt-1 text-[11px] text-white/30">{th ? "A-Z 0-9 _ - ยาว 3–40 ตัว · มูลค่าเป็นพอยต์" : "A-Z 0-9 _ - (3–40 chars) · value in points"}</p>
+            </section>
+
+            <section className="border-t border-white/8 pt-4">
+              <p className="mb-2 text-[11px] font-bold uppercase tracking-wider text-white/35">{th ? "ขีดจำกัดการใช้งาน" : "Usage limits"}</p>
+              <div className="grid grid-cols-2 gap-3">
+                <label className="block">
+                  <span className="mb-1 block text-xs text-white/50">{th ? "ใช้ได้ทั้งหมด" : "Max redemptions"}</span>
+                  <Input type="number" min={1} value={form.max_redemptions} onChange={(e) => setForm({ ...form, max_redemptions: e.target.value })} placeholder="100" />
+                  <span className="mt-1 block text-[11px] text-white/30">{th ? "เว้นว่าง = ไม่จำกัด" : "Blank = unlimited"}</span>
+                </label>
+                <label className="block">
+                  <span className="mb-1 block text-xs text-white/50">{th ? "ต่อผู้ใช้ 1 คน" : "Per user"}</span>
+                  <Input type="number" min={1} value={form.per_user_limit} onChange={(e) => setForm({ ...form, per_user_limit: e.target.value })} />
+                  <span className="mt-1 block text-[11px] text-white/30">{th ? "ครั้ง" : "times"}</span>
+                </label>
+              </div>
+            </section>
+
+            <section className="border-t border-white/8 pt-4">
+              <p className="mb-2 text-[11px] font-bold uppercase tracking-wider text-white/35">{th ? "ช่วงเวลา (ไม่บังคับ)" : "Active window (optional)"}</p>
+              <div className="grid grid-cols-2 gap-3">
+                <label className="block">
+                  <span className="mb-1 block text-xs text-white/50">{th ? "เริ่มใช้" : "Starts at"}</span>
+                  <Input type="datetime-local" value={form.starts_at} onChange={(e) => setForm({ ...form, starts_at: e.target.value })} className="min-w-0" />
+                </label>
+                <label className="block">
+                  <span className="mb-1 block text-xs text-white/50">{th ? "หมดอายุ" : "Ends at"}</span>
+                  <Input type="datetime-local" value={form.ends_at} onChange={(e) => setForm({ ...form, ends_at: e.target.value })} className="min-w-0" />
+                </label>
+              </div>
+            </section>
+
+            <button
+              type="button"
+              onClick={() => setForm({ ...form, is_active: !form.is_active })}
+              className="flex w-full items-center justify-between rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-left transition hover:border-white/20"
+            >
+              <span>
+                <span className="block text-sm font-semibold text-white/80">{th ? "เปิดใช้งานโค้ดนี้" : "Active"}</span>
+                <span className="block text-[11px] text-white/35">{form.is_active ? (th ? "ผู้ใช้เอาโค้ดไปแลกได้ตอนนี้" : "Users can redeem it now") : th ? "ปิดอยู่ — ยังแลกไม่ได้" : "Off — cannot be redeemed yet"}</span>
+              </span>
+              <span className={`relative h-6 w-11 shrink-0 rounded-full transition ${form.is_active ? "bg-gold" : "bg-white/15"}`}>
+                <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${form.is_active ? "left-[22px]" : "left-0.5"}`} />
+              </span>
+            </button>
+
+            <div className="flex justify-end gap-2 border-t border-white/8 pt-4">
+              <Button variant="ghost" onClick={() => setCreating(false)}>{th ? "ยกเลิก" : "Cancel"}</Button>
+              <Button variant="gold" onClick={save} loading={busy}>{editing ? (th ? "บันทึกการแก้ไข" : "Save changes") : th ? "สร้างโค้ด" : "Create code"}</Button>
             </div>
-            <div>
-              <label className="mb-1 block text-xs text-white/50">{th ? "มูลค่า (พอยต์)" : "Value (points)"}</label>
-              <Input type="number" min={1} value={form.value} onChange={(e) => setForm({ ...form, value: e.target.value })} />
-            </div>
-          </div>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div>
-              <label className="mb-1 block text-xs text-white/50">{th ? "จำนวนครั้งที่ใช้ได้ทั้งหมด (เว้นว่าง = ไม่จำกัด)" : "Max redemptions (blank = unlimited)"}</label>
-              <Input type="number" min={1} value={form.max_redemptions} onChange={(e) => setForm({ ...form, max_redemptions: e.target.value })} placeholder="100" />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs text-white/50">{th ? "จำนวนครั้งต่อผู้ใช้" : "Per-user limit"}</label>
-              <Input type="number" min={1} value={form.per_user_limit} onChange={(e) => setForm({ ...form, per_user_limit: e.target.value })} />
-            </div>
-          </div>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div>
-              <label className="mb-1 block text-xs text-white/50">{th ? "เริ่มใช้ (ไม่บังคับ)" : "Starts at (optional)"}</label>
-              <Input type="datetime-local" value={form.starts_at} onChange={(e) => setForm({ ...form, starts_at: e.target.value })} />
-            </div>
-            <div>
-              <label className="mb-1 block text-xs text-white/50">{th ? "หมดอายุ (ไม่บังคับ)" : "Ends at (optional)"}</label>
-              <Input type="datetime-local" value={form.ends_at} onChange={(e) => setForm({ ...form, ends_at: e.target.value })} />
-            </div>
-          </div>
-          <label className="flex items-center gap-2 text-sm text-white/70">
-            <input type="checkbox" checked={form.is_active} onChange={(e) => setForm({ ...form, is_active: e.target.checked })} className="h-4 w-4 accent-violet-500" />
-            {th ? "เปิดใช้งานโค้ดนี้" : "Active"}
-          </label>
-          <div className="flex justify-end gap-2 pt-2">
-            <Button variant="ghost" onClick={() => setCreating(false)}>{th ? "ยกเลิก" : "Cancel"}</Button>
-            <Button variant="gold" onClick={save} loading={busy}>{th ? "บันทึก" : "Save"}</Button>
           </div>
         </div>
       </Modal>
