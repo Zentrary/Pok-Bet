@@ -268,7 +268,7 @@ export default function PackPage({ params }: { params: Promise<{ slug: string }>
           </div>
 
           <div className="mt-5 rounded-2xl border border-white/10 bg-white/[0.03] p-3">
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-1 rounded-xl border border-white/10 bg-black/30 p-1">
                 <button
                   type="button"
@@ -316,21 +316,35 @@ export default function PackPage({ params }: { params: Promise<{ slug: string }>
                 </button>
               </div>
 
-              <Button
-                onClick={() => start(qty)}
-                disabled={pack.status !== "active"}
-                size="lg"
-                className="min-w-[190px] flex-1 justify-between"
-              >
-                <span className="flex items-center gap-2">
-                  <PackageOpen className="h-4 w-4" />
-                  {lang === "th" ? "เปิด" : "Open"} {qty} {lang === "th" ? "ซอง" : qty > 1 ? "packs" : "pack"}
-                </span>
-                <span className="text-xs opacity-75">{fmt(pack.price_points * qty)}</span>
-              </Button>
+              <div className="min-w-0 text-right">
+                <div className="truncate text-[10px] uppercase tracking-wide text-white/35">
+                  {lang === "th" ? "รวมทั้งหมด" : "Total"}
+                </div>
+                <div className="font-display text-lg font-extrabold leading-tight text-gold tabular-nums">
+                  {fmt(pack.price_points * qty)}
+                  <span className="ml-1 text-[11px] font-semibold text-white/40">{t("common.points")}</span>
+                </div>
+              </div>
             </div>
 
-            <div className="mt-2 flex items-center gap-1.5">
+            <Button
+              onClick={() => start(qty)}
+              disabled={pack.status !== "active" || remainingToday === 0}
+              size="lg"
+              className="mt-3 w-full justify-between gap-3 whitespace-nowrap"
+            >
+              <span className="flex min-w-0 items-center gap-2">
+                <PackageOpen className="h-4 w-4 shrink-0" />
+                <span className="truncate">
+                  {lang === "th" ? "เปิด" : "Open"} {qty} {lang === "th" ? "ซอง" : qty > 1 ? "packs" : "pack"}
+                </span>
+              </span>
+              <span className="shrink-0 text-xs font-semibold tabular-nums opacity-80">
+                {fmt(pack.price_points * qty)} {t("common.points")}
+              </span>
+            </Button>
+
+            <div className="mt-2 flex flex-wrap items-center gap-1.5">
               <span className="text-[10px] uppercase tracking-wide text-white/30">{lang === "th" ? "ลัด" : "Quick"}</span>
               {[1, 3, 5, 10].map((q) => (
                 <button
@@ -353,11 +367,9 @@ export default function PackPage({ params }: { params: Promise<{ slug: string }>
               <span className="ml-auto text-[11px] text-white/35">
                 {remainingToday !== null && dailyLimit !== null
                   ? lang === "th"
-                    ? `เหลือ ${remainingToday}/${dailyLimit} ซองวันนี้ · รวม ${fmt(pack.price_points * qty)}`
-                    : `${remainingToday}/${dailyLimit} left today · total ${fmt(pack.price_points * qty)}`
-                  : lang === "th"
-                    ? `รวม ${fmt(pack.price_points * qty)}`
-                    : `Total ${fmt(pack.price_points * qty)}`}
+                    ? `เหลือ ${remainingToday}/${dailyLimit} ซองวันนี้`
+                    : `${remainingToday}/${dailyLimit} left today`
+                  : ""}
               </span>
             </div>
           </div>

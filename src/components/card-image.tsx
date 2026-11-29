@@ -7,28 +7,40 @@ export function CardImage({
   alt,
   className,
   sizes,
+  fallbackSrc,
 }: {
   src?: string | null;
   alt: string;
   className?: string;
   sizes?: string;
+  /** tried automatically when the main scan 404s (e.g. high-res → low-res) */
+  fallbackSrc?: string | null;
 }) {
   const [failed, setFailed] = useState(false);
   const [loaded, setLoaded] = useState(false);
+  const [used, setUsed] = useState<string | null>(null);
+  const current = used ?? src ?? null;
 
   return (
     <div className={cn("relative aspect-[5/7] w-full overflow-hidden rounded-lg bg-[#12141b]", className)}>
       {!loaded && !failed && <div className="shimmer absolute inset-0" />}
-      {src && !failed ? (
+      {current && !failed ? (
 
         <img
-          src={src}
+          src={current}
           alt={alt}
           loading="lazy"
           decoding="async"
           sizes={sizes}
           onLoad={() => setLoaded(true)}
-          onError={() => setFailed(true)}
+          onError={() => {
+            if (fallbackSrc && current !== fallbackSrc) {
+              setUsed(fallbackSrc);
+              setLoaded(false);
+            } else {
+              setFailed(true);
+            }
+          }}
           className={cn("h-full w-full object-contain transition-opacity duration-500", loaded ? "opacity-100" : "opacity-0")}
         />
       ) : (

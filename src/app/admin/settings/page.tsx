@@ -1,14 +1,38 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Save } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { useToast } from "@/components/providers";
+import { useConfirm } from "@/components/confirm";
 import { useI18n } from "@/lib/i18n";
+import { ImageUpload } from "@/components/image-upload";
 import { Button, Card, Input, Skeleton } from "@/components/ui";
 
-const editable = [
+type Field = {
+  key: string;
+  label: [string, string];
+  type: "text" | "number" | "image";
+  folder?: string;
+  hint?: [string, string];
+};
+
+const editable: Field[] = [
   { key: "store_name", label: ["ชื่อร้าน", "Store name"], type: "text" },
   { key: "store_tagline", label: ["สโลแกน", "Tagline"], type: "text" },
+  {
+    key: "logo_url",
+    label: ["โลโก้ร้าน", "Store logo"],
+    type: "image",
+    folder: "brand",
+    hint: ["เว้นว่าง = หัวเว็บแสดงแค่ตัวอักษร TCGBet", "Empty = the header shows the TCGBet wordmark only"],
+  },
+  {
+    key: "card_back_url",
+    label: ["รูปหลังการ์ด", "Card back image"],
+    type: "image",
+    folder: "cards",
+    hint: ["ใช้เป็นด้านหลังของการ์ดตอนเปิดซอง", "Used as the back face while packs are opened"],
+  },
   { key: "promptpay_id", label: ["PromptPay (เบอร์/เลขบัตร)", "PromptPay ID"], type: "text" },
   { key: "promptpay_name", label: ["ชื่อบัญชี PromptPay", "PromptPay name"], type: "text" },
   { key: "exchange_rate_baht_per_point", label: ["บาทต่อ 1 พอยต์", "THB per point"], type: "number" },
@@ -18,13 +42,14 @@ const editable = [
   { key: "free_shipping_threshold_points", label: ["ส่งฟรีเมื่อมูลค่า ≥", "Free shipping above"], type: "number" },
   { key: "support_contact", label: ["ช่องทางติดต่อ", "Support contact"], type: "text" },
   { key: "topup_slip_max_mb", label: ["ขนาดสลิปสูงสุด (MB)", "Max slip size (MB)"], type: "number" },
-  { key: "card_back_url", label: ["รูปหลังการ์ด (URL)", "Card back image URL"], type: "text" },
-] as const;
+];
 
 export default function AdminSettings() {
   const { t, lang } = useI18n();
   const { push } = useToast();
+  const confirm = useConfirm();
   const [values, setValues] = useState<Record<string, string>>({});
+  const [original, setOriginal] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
 
@@ -39,14 +64,39 @@ export default function AdminSettings() {
           map[row.key] = typeof v === "string" ? v : String(v ?? "");
         });
         setValues(map);
+        setOriginal(map);
         setLoading(false);
       });
   }, []);
 
+  const changed = useMemo(
+    () => editable.filter((f) => (values[f.key] ?? "") !== (original[f.key] ?? "")),
+    [values, original],
+  );
+
   const save = async () => {
+    if (!changed.length) {
+      push(lang === "th" ? "ยังไม่มีการเปลี่ยนแปลง" : "Nothing changed yet", "info");
+      return;
+    }
+    const ok = await confirm({
+      title: lang === "th" ? "บันทึกการตั้งค่า?" : "Save these settings?",
+      body:
+        lang === "th"
+          ? "ค่าต่อไปนี้จะเปลี่ยนบนหน้าร้านทันทีหลังยืนยัน"
+          : "These values go live on the storefront as soon as you confirm.",
+      details: changed.map((f) => ({
+        label: lang === "th" ? f.label[0] : f.label[1],
+        from: (original[f.key] || "—").slice(0, 42),
+        to: (values[f.key] || "—").slice(0, 42) || "—",
+      })),
+      confirmText: lang === "th" ? "ยืนยันบันทึก" : "Save changes",
+    });
+    if (!ok) return;
+
     setBusy(true);
     const results = await Promise.all(
-      editable.map((f) => {
+      changed.map((f) => {
         const raw = values[f.key] ?? "";
         const value = f.type === "number" ? Number(raw || 0) : raw;
         return supabase.rpc("tcg_admin_upsert_setting", { p_key: f.key, p_value: value });
@@ -58,29 +108,64 @@ export default function AdminSettings() {
       push(err.message, "error");
       return;
     }
+    setOriginal({ ...values });
     push(t("common.save"), "success");
   };
 
   if (loading) return <Skeleton className="h-96 w-full" />;
+
+  const textFields = editable.filter((f) => f.type !== "image");
+  const imageFields = editable.filter((f) => f.type === "image");
 
   return (
     <div>
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
           <h1 className="font-display text-2xl font-extrabold">{t("admin.settings")}</h1>
-          <p className="mt-1 text-xs text-white/45">{lang === "th" ? "ค่าพวกนี้มีผลกับหน้าร้านทันที" : "These values take effect immediately."}</p>
+          <p className="mt-1 text-xs text-white/45">
+            {lang === "th"
+              ? "อัปโหลดรูปได้จากมือถือโดยตรง · ทุกการแก้ไขมีกล่องยืนยันก่อนบันทึก"
+              : "Upload art straight from your phone — every save asks for confirmation."}
+          </p>
         </div>
-        <Button onClick={save} loading={busy}><Save className="h-4 w-4" /> {t("common.save")}</Button>
+        <Button onClick={save} loading={busy} disabled={!changed.length}>
+          <Save className="h-4 w-4" /> {t("common.save")}
+          {changed.length > 0 && (
+            <span className="ml-1 rounded-full bg-black/20 px-1.5 text-[10px] font-bold">{changed.length}</span>
+          )}
+        </Button>
       </div>
 
       <Card className="mt-4 p-5">
+        <div className="mb-1 text-xs font-semibold uppercase tracking-wider text-white/40">
+          {lang === "th" ? "รูปภาพ" : "Images"}
+        </div>
         <div className="grid gap-3 sm:grid-cols-2">
-          {editable.map((f) => (
+          {imageFields.map((f) => (
+            <div key={f.key}>
+              <ImageUpload
+                folder={f.folder ?? "uploads"}
+                label={lang === "th" ? f.label[0] : f.label[1]}
+                hint={f.hint ? (lang === "th" ? f.hint[0] : f.hint[1]) : undefined}
+                value={values[f.key] ?? ""}
+                onChange={(url) => setValues((v) => ({ ...v, [f.key]: url }))}
+                previewClass="h-24 w-24"
+              />
+              <span className="mt-0.5 block px-1 font-mono text-[10px] text-white/20">{f.key}</span>
+            </div>
+          ))}
+        </div>
+
+        <div className="mb-1 mt-5 text-xs font-semibold uppercase tracking-wider text-white/40">
+          {lang === "th" ? "ค่าทั่วไป" : "General"}
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          {textFields.map((f) => (
             <label key={f.key} className="text-xs text-white/50">
               {lang === "th" ? f.label[0] : f.label[1]}
               <Input
                 className="mt-1"
-                type={f.type}
+                type={f.type === "number" ? "number" : "text"}
                 value={values[f.key] ?? ""}
                 onChange={(e) => setValues((v) => ({ ...v, [f.key]: e.target.value }))}
               />

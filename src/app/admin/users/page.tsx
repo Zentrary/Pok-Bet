@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Search, ShieldBan, ShieldCheck, Wallet } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { useToast } from "@/components/providers";
+import { useConfirm } from "@/components/confirm";
 import { useI18n } from "@/lib/i18n";
 import { Badge, Button, Card, Input, Modal, Select, Skeleton } from "@/components/ui";
 import { fmt } from "@/lib/utils";
@@ -22,6 +23,7 @@ type User = {
 export default function AdminUsers() {
   const { t, lang } = useI18n();
   const { push } = useToast();
+  const confirm = useConfirm();
   const [rows, setRows] = useState<User[] | null>(null);
   const [q, setQ] = useState("");
   const [role, setRole] = useState("all");
@@ -63,6 +65,17 @@ export default function AdminUsers() {
     if (!editing) return;
     const delta = Number(form.delta);
     if (!delta) return;
+    const ok = await confirm({
+      title: lang === "th" ? "ปรับพอยต์บัญชีนี้?" : "Adjust this wallet?",
+      body:
+        lang === "th"
+          ? "ยอดคงเหลือของผู้เล่นจะเปลี่ยนทันที และถูกบันทึกใน Audit Log"
+          : "The wallet changes immediately and the action is audit-logged.",
+      details: [{ label: editing.username, from: `${fmt(editing.balance ?? 0)} pts`, to: `${delta > 0 ? "+" : ""}${fmt(delta)} pts` }],
+      confirmText: lang === "th" ? "ยืนยัน" : "Confirm",
+      tone: delta > 0 ? "gold" : "danger",
+    });
+    if (!ok) return;
     setBusy(true);
     const { error } = await supabase.rpc("tcg_admin_adjust_points", { p_user: editing.id, p_delta: delta, p_reason: form.reason });
     setBusy(false);
@@ -77,6 +90,16 @@ export default function AdminUsers() {
   };
 
   const setStatus = async (u: User, status: string) => {
+    if (status === "banned" || status === "suspended") {
+      const ok = await confirm({
+        title: lang === "th" ? "ระงับบัญชีนี้?" : "Suspend this account?",
+        body: lang === "th" ? "ผู้เล่นจะเข้าใช้งานไม่ได้จนกว่าจะปลดระงับ" : "The player is blocked until you lift it.",
+        details: [{ label: u.username, from: u.status, to: status }],
+        confirmText: lang === "th" ? "ระงับ" : "Suspend",
+        tone: "danger",
+      });
+      if (!ok) return;
+    }
     const { error } = await supabase.rpc("tcg_admin_set_user_status", { p_user: u.id, p_status: status, p_reason: null });
     if (error) {
       push(error.message, "error");

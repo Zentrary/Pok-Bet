@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Check, ExternalLink, RefreshCw, X } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { useToast } from "@/components/providers";
+import { useConfirm } from "@/components/confirm";
 import { useI18n } from "@/lib/i18n";
 import { Button, Card, Input, Modal, Select, Skeleton, Badge } from "@/components/ui";
 import { fmt } from "@/lib/utils";
@@ -25,6 +26,7 @@ type Topup = {
 export default function AdminTopups() {
   const { t, lang } = useI18n();
   const { push } = useToast();
+  const confirm = useConfirm();
   const [rows, setRows] = useState<Topup[] | null>(null);
   const [status, setStatus] = useState("pending");
   const [busy, setBusy] = useState<string | null>(null);
@@ -67,6 +69,20 @@ export default function AdminTopups() {
   };
 
   const approve = async (row: Topup) => {
+    const ok = await confirm({
+      title: lang === "th" ? "อนุมัติเติมพอยต์?" : "Approve this top-up?",
+      body:
+        lang === "th"
+          ? "พอยต์จะเข้าบัญชีผู้เล่นทันทีและไม่สามารถย้อนกลับได้"
+          : "Points are credited immediately and cannot be undone.",
+      details: [
+        { label: row.username ?? row.user_id, from: row.ref_code, to: `+${fmt(row.points)} pts` },
+        { label: lang === "th" ? "ยอดเงิน" : "Amount", to: `฿${fmt(row.amount_thb)}` },
+      ],
+      confirmText: lang === "th" ? "อนุมัติ" : "Approve",
+      tone: "gold",
+    });
+    if (!ok) return;
     setBusy(row.id);
     const { error } = await supabase.rpc("tcg_approve_topup", { p_topup_id: row.id, p_note: null });
     setBusy(null);
@@ -81,6 +97,14 @@ export default function AdminTopups() {
 
   const reject = async () => {
     if (!rejecting) return;
+    const ok = await confirm({
+      title: lang === "th" ? "ปฏิเสธรายการนี้?" : "Reject this top-up?",
+      body: lang === "th" ? "ผู้เล่นจะไม่ได้รับพอยต์จากสลิปนี้" : "The player will not receive these points.",
+      details: [{ label: rejecting.username ?? rejecting.user_id, from: rejecting.ref_code, to: lang === "th" ? "ปฏิเสธ" : "rejected" }],
+      confirmText: lang === "th" ? "ปฏิเสธ" : "Reject",
+      tone: "danger",
+    });
+    if (!ok) return;
     setBusy(rejecting.id);
     const { error } = await supabase.rpc("tcg_reject_topup", { p_topup_id: rejecting.id, p_reason: reason || "ไม่ระบุเหตุผล" });
     setBusy(null);
