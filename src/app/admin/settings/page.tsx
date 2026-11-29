@@ -40,7 +40,11 @@ const editable: Field[] = [
   { key: "max_topup_thb", label: ["เติมสูงสุด (บาท)", "Max top-up (THB)"], type: "number" },
   { key: "shipping_fee_points", label: ["ค่าส่ง (พอยต์)", "Shipping fee (pts)"], type: "number" },
   { key: "free_shipping_threshold_points", label: ["ส่งฟรีเมื่อมูลค่า ≥", "Free shipping above"], type: "number" },
-  { key: "support_contact", label: ["ช่องทางติดต่อ", "Support contact"], type: "text" },
+  { key: "support_contact", label: ["ช่องทางติดต่อ (ข้อความ)", "Support contact (text)"], type: "text" },
+  { key: "contact_facebook", label: ["Facebook (ลิงก์)", "Facebook (link)"], type: "text" },
+  { key: "contact_tiktok", label: ["TikTok (ลิงก์/@username)", "TikTok (link/@username)"], type: "text" },
+  { key: "contact_instagram", label: ["Instagram (ลิงก์/@username)", "Instagram (link/@username)"], type: "text" },
+  { key: "contact_email", label: ["Email ติดต่อ", "Contact email"], type: "text" },
   { key: "topup_slip_max_mb", label: ["ขนาดสลิปสูงสุด (MB)", "Max slip size (MB)"], type: "number" },
 ];
 

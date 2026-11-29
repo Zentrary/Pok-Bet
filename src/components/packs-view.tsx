@@ -7,7 +7,7 @@ import { Input, Skeleton, Badge } from "@/components/ui";
 import { PackCard, type PackRow } from "@/components/pack-card";
 import { cn } from "@/lib/utils";
 
-const PER_PAGE = 48;
+const PER_PAGE = 25;
 
 type SortKey = "new" | "old" | "price" | "featured";
 

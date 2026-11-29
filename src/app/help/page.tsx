@@ -1,7 +1,9 @@
 "use client";
-import { useState } from "react";
-import { ChevronDown, CreditCard, HelpCircle, Package, ShieldCheck } from "lucide-react";
+import { useEffect, useState } from "react";
+import { ChevronDown, CreditCard, HelpCircle, Mail, Package, ShieldCheck } from "lucide-react";
+import { FacebookIcon, InstagramIcon, TikTokIcon } from "@/components/social-icons";
 import { useI18n } from "@/lib/i18n";
+import { supabase } from "@/lib/supabase";
 import { Card } from "@/components/ui";
 
 const faq = [
@@ -90,12 +92,62 @@ export default function HelpPage() {
         ))}
       </div>
 
-      <Card className="mt-6 p-5 text-center">
-        <div className="text-sm font-semibold">{lang === "th" ? "ยังมีคำถามอยู่?" : "Still stuck?"}</div>
-        <p className="mt-1 text-xs text-white/45">
-          {lang === "th" ? "ติดต่อทีมงานได้ที่ support@tcg.bet (ตอบในเวลาทำการ)" : "Email support@tcg.bet — we reply during business hours."}
-        </p>
-      </Card>
+      <ContactCard lang={lang} />
     </div>
+  );
+}
+
+function ContactCard({ lang }: { lang: "th" | "en" }) {
+  const [contacts, setContacts] = useState<{ key: string; label: string; url: string }[]>([]);
+  useEffect(() => {
+    void supabase
+      .from("tcg_settings")
+      .select("key,value")
+      .in("key", ["contact_facebook", "contact_tiktok", "contact_instagram", "contact_email", "support_contact"])
+      .then(({ data }) => {
+        const map = new Map((data ?? []).map((r) => [r.key, String(r.value).replace(/^"|"$/g, "").trim()]));
+        const list = [
+          { key: "facebook", label: "Facebook", url: map.get("contact_facebook") ?? "" },
+          { key: "tiktok", label: "TikTok", url: map.get("contact_tiktok") ?? "" },
+          { key: "instagram", label: "Instagram", url: map.get("contact_instagram") ?? "" },
+          { key: "email", label: "Email", url: map.get("contact_email") ?? "" },
+        ].filter((c) => c.url);
+        setContacts(list);
+      });
+  }, []);
+
+  const Icon = (key: string) =>
+    key === "facebook" ? FacebookIcon : key === "instagram" ? InstagramIcon : key === "tiktok" ? TikTokIcon : Mail;
+
+  return (
+    <Card className="mt-6 p-5 text-center">
+      <div className="text-sm font-semibold">{lang === "th" ? "ยังมีคำถามอยู่?" : "Still stuck?"}</div>
+      <p className="mt-1 text-xs text-white/45">
+        {lang === "th" ? "ทักสอบถามทีมงานได้ผ่านช่องทางด้านล่าง (ตอบในเวลาทำการ)" : "Reach the team through any channel below — we reply during business hours."}
+      </p>
+      {contacts.length > 0 ? (
+        <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+          {contacts.map((c) => {
+            const I = Icon(c.key);
+            const href = c.key === "email" ? `mailto:${c.url}` : c.url.startsWith("http") ? c.url : c.url.startsWith("@") ? `https://www.tiktok.com/${c.key === "tiktok" ? c.url : ""}` : `https://${c.url}`;
+            return (
+              <a
+                key={c.key}
+                href={href}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="flex items-center gap-1.5 rounded-lg border border-white/12 bg-white/5 px-3 py-1.5 text-xs font-medium text-white/70 transition hover:border-white/25 hover:text-white"
+              >
+                <I className="h-3.5 w-3.5" /> {c.label}
+              </a>
+            );
+          })}
+        </div>
+      ) : (
+        <p className="mt-1 text-xs text-white/45">
+          {lang === "th" ? "Email support@tcg.bet" : "Email support@tcg.bet"}
+        </p>
+      )}
+    </Card>
   );
 }
