@@ -6,7 +6,8 @@ import { supabase } from "@/lib/supabase";
 import { useI18n } from "@/lib/i18n";
 import { useToast } from "@/components/providers";
 import { Button, Card, Input } from "@/components/ui";
-import { Check, ShieldCheck, X } from "lucide-react";
+import { SiteBrand } from "@/components/site-brand";
+import { Check, X } from "lucide-react";
 
 export default function RegisterPage() {
   const { t, lang } = useI18n();
@@ -78,16 +79,14 @@ export default function RegisterPage() {
       router.push("/login");
       return;
     }
-    push(th ? "สมัครสมาชิกสำเร็จ!" : "Account created!", "success");
-    router.push("/account/topup");
+    push(th ? "สมัครสมาชิกสำเร็จ! ยินดีต้อนรับสู่ TCGBet" : "Account created! Welcome to TCGBet", "success");
+    router.push("/");
   };
 
   return (
     <div className="mx-auto flex max-w-md flex-col justify-center px-4 py-16">
       <div className="mb-6 text-center">
-        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-violet to-cyan text-black">
-          <ShieldCheck className="h-6 w-6" />
-        </div>
+        <SiteBrand />
         <h1 className="mt-3 font-display text-2xl font-extrabold">{t("auth.register")}</h1>
       </div>
       <Card className="p-6">

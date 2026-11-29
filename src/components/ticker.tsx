@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { useI18n } from "@/lib/i18n";
 import { fmt } from "@/lib/utils";
+import { CardImage } from "@/components/card-image";
 import { Flame } from "lucide-react";
 
 export type Hit = {
@@ -67,13 +68,12 @@ export function LiveTicker({ initialHits = null }: { initialHits?: Hit[] | null 
           className="group relative w-[132px] shrink-0 overflow-hidden rounded-xl border border-white/10 bg-[#0d0f15] p-1.5 transition hover:border-white/25"
           style={{ boxShadow: `0 12px 34px -22px ${h.tier_color}` }}
         >
-          <div className="relative aspect-[5/7] overflow-hidden rounded-md bg-[#0a0b10]">
-            
-            <img
-              src={h.image_small || h.image_large || ""}
+          <div className="relative aspect-[5/7] w-full overflow-hidden rounded-md bg-[#0a0b10]">
+            <CardImage
+              src={h.image_small || h.image_large}
+              fallbackSrc={h.image_large}
               alt={h.card_name}
-              loading="lazy"
-              className="h-full w-full object-contain"
+              className="rounded-md"
             />
             <div className="pointer-events-none absolute inset-0 holo-shine opacity-30" />
             <div

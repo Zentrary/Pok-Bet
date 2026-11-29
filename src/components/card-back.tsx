@@ -32,9 +32,13 @@ export const DEFAULT_CARD_BACK = "/card-back.jpg";
  * never fall back to an empty card on a slow phone connection).
  */
 export function CardBack({ className, glow }: { className?: string; glow?: string }) {
-  const url = useCardBackImage();
-  const [broken, setBroken] = useState(false);
-  const showImage = Boolean(url) && !broken;
+  const settingsUrl = useCardBackImage();
+  /** 0 = admin url (or the shipped pokemon back when unset), 1 = shipped back, 2 = css design */
+  const [stage, setStage] = useState(0);
+  useEffect(() => setStage(0), [settingsUrl]);
+  const primary = settingsUrl || DEFAULT_CARD_BACK;
+  const effective = stage === 0 ? primary : stage === 1 ? DEFAULT_CARD_BACK : null;
+  const showImage = effective !== null;
 
   return (
     <div
@@ -50,11 +54,11 @@ export function CardBack({ className, glow }: { className?: string; glow?: strin
     >
       {showImage ? (
         <img
-          src={url as string}
+          src={effective as string}
           alt=""
           aria-hidden
           draggable={false}
-          onError={() => setBroken(true)}
+          onError={() => setStage((s) => (effective !== DEFAULT_CARD_BACK ? 1 : 2))}
           className="h-full w-full select-none object-cover"
         />
       ) : (

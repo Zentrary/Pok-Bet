@@ -1,11 +1,11 @@
 "use client";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowDownWideNarrow, ChevronLeft, ChevronRight, Search, SlidersHorizontal } from "lucide-react";
+import { ArrowDownWideNarrow, ChevronLeft, ChevronRight, Images, Layers, Package, Search, SlidersHorizontal } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { useI18n } from "@/lib/i18n";
-import { Input, Skeleton, Badge } from "@/components/ui";
+import { Input, Skeleton, Badge, Card } from "@/components/ui";
 import { PackCard, type PackRow } from "@/components/pack-card";
-import { cn } from "@/lib/utils";
+import { cn, fmt } from "@/lib/utils";
 
 const PER_PAGE = 25;
 
@@ -19,6 +19,7 @@ export default function PacksView({ initialPacks = null }: { initialPacks?: Pack
   const [sort, setSort] = useState<SortKey>("new");
   const [status, setStatus] = useState<"sellable" | "all">("sellable");
   const [page, setPage] = useState(1);
+  const [stats, setStats] = useState<{ packs: number; sets: number; cards: number } | null>(null);
 
   useEffect(() => {
     const load = async () => {
@@ -28,6 +29,8 @@ export default function PacksView({ initialPacks = null }: { initialPacks?: Pack
         .neq("status", "archived")
         .limit(500);
       if (data && data.length) setAll(data as PackRow[]);
+      const { data: s } = await supabase.rpc("tcg_public_stats");
+      if (s) setStats({ packs: Number(s.packs ?? 0), sets: Number(s.sets ?? 0), cards: Number(s.cards ?? 0) });
     };
     void load();
   }, []);
@@ -119,8 +122,26 @@ export default function PacksView({ initialPacks = null }: { initialPacks?: Pack
         <h1 className="font-display text-2xl font-extrabold sm:text-3xl">{t("packs.title")}</h1>
         <div className="flex items-center gap-2 text-xs text-white/40">
           <Badge>{filtered.length} {lang === "th" ? "ซอง" : "packs"}</Badge>
-          {all && <Badge>{all.length} {lang === "th" ? "ในระบบ" : "total"}</Badge>}
         </div>
+      </div>
+
+      {/* catalog size at a glance: packs on sale, card sets, and every card in the database */}
+      <div className="mt-4 grid grid-cols-3 gap-2.5">
+        {[
+          { icon: Package, label: lang === "th" ? "ซองในระบบ" : "Packs", value: stats ? fmt(stats.packs) : "—" },
+          { icon: Layers, label: lang === "th" ? "ชุดการ์ด" : "Card sets", value: stats ? fmt(stats.sets) : "—" },
+          { icon: Images, label: lang === "th" ? "การ์ดทั้งหมด" : "All cards", value: stats ? fmt(stats.cards) : "—" },
+        ].map((s) => (
+          <Card key={s.label} className="flex items-center gap-2.5 p-3 sm:gap-3 sm:p-4">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white/5 text-violet">
+              <s.icon className="h-4 w-4" />
+            </div>
+            <div className="min-w-0">
+              <div className="truncate font-display text-base font-bold tabular-nums sm:text-lg">{s.value}</div>
+              <div className="truncate text-[10px] text-white/40 sm:text-[11px]">{s.label}</div>
+            </div>
+          </Card>
+        ))}
       </div>
 
       <div className="mt-5 flex flex-col gap-2.5 sm:flex-row sm:items-center">
