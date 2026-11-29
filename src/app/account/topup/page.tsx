@@ -8,7 +8,7 @@ import { useAuth, useToast } from "@/components/providers";
 import { useConfirm } from "@/components/confirm";
 import { useI18n } from "@/lib/i18n";
 import { Button, Card, Input, Badge, Skeleton } from "@/components/ui";
-import { fmt, promptPayPayload, sha256Hex, timeLeft } from "@/lib/utils";
+import { fmt, promptPayPayload, sha256Hex, timeLeft , fmtDateTime } from "@/lib/utils";
 
 type Topup = {
   id: string;
@@ -274,7 +274,7 @@ export default function TopupPage() {
                   <div key={row.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/8 bg-black/20 px-3 py-2.5 text-xs">
                     <div>
                       <div className="font-semibold text-white/80">฿{fmt(row.amount_thb)}</div>
-                      <div className="text-[10px] text-white/35">{row.ref_code} · {new Date(row.created_at).toLocaleString(lang === "th" ? "th-TH" : "en-GB")}</div>
+                      <div className="text-[10px] text-white/35">{row.ref_code} · {fmtDateTime(row.created_at, lang === "th" ? "th-TH" : "en-GB")}</div>
                     </div>
                     {row.status === "pending" && !row.slip_path ? (
                       <div className="flex shrink-0 items-center gap-1.5">

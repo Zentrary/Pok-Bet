@@ -20,7 +20,7 @@ import { supabase } from "@/lib/supabase";
 import { useAuth, useToast } from "@/components/providers";
 import { useI18n } from "@/lib/i18n";
 import { Button, Card, Input, Skeleton, Badge } from "@/components/ui";
-import { fmt } from "@/lib/utils";
+import { fmt , fmtDateTime } from "@/lib/utils";
 
 type Ledger = {
   id: number;
@@ -405,7 +405,7 @@ export default function WalletPage() {
                       <div className={`font-display text-sm font-bold ${positive ? "text-emerald-400" : "text-red-300"}`}>
                         {positive ? "+" : ""}{fmt(r.delta_points)}
                       </div>
-                      <div className="text-[10px] text-white/25">{new Date(r.created_at).toLocaleString(th ? "th-TH" : "en-GB")}</div>
+                      <div className="text-[10px] text-white/25">{fmtDateTime(r.created_at, th ? "th-TH" : "en-GB")}</div>
                     </div>
                   </Card>
                 );

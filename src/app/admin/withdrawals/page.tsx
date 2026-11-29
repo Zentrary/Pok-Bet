@@ -18,7 +18,7 @@ import { useToast } from "@/components/providers";
 import { useConfirm } from "@/components/confirm";
 import { useI18n } from "@/lib/i18n";
 import { Button, Card, Input, Modal, Select, Skeleton, Badge } from "@/components/ui";
-import { fmt } from "@/lib/utils";
+import { fmt, fmtDateTime } from "@/lib/utils";
 
 type Row = {
   id: string;
@@ -311,7 +311,7 @@ export default function AdminWithdrawals() {
                     @{row.username} · {row.bank_name} · <span className="font-mono">{row.account_no}</span> · {row.account_name}
                   </div>
                   <div className="mt-0.5 text-[10px] text-white/30">
-                    {fmt(row.points_spent)} {th ? "พอยต์ถูกพัก" : "pts held"} · {new Date(row.created_at).toLocaleString(th ? "th-TH" : "en-GB")}
+                    {fmt(row.points_spent)} {th ? "พอยต์ถูกพัก" : "pts held"} · {fmtDateTime(row.created_at, th ? "th-TH" : "en-GB")}
                     {row.history && row.history.paid > 0 && <> · {th ? "เคยถอนสำเร็จ" : "paid before"} {row.history.paid} (฿{fmt(row.history.paid_amount)})</>}
                   </div>
                   {row.reject_reason && <div className="mt-1 text-[11px] text-red-300/80">{th ? "เหตุผล" : "Reason"}: {row.reject_reason}</div>}
@@ -375,7 +375,7 @@ export default function AdminWithdrawals() {
                     </div>
                     <div className="flex items-center justify-between text-[11px] text-white/35">
                       <span>@{viewing.username} · {fmt(viewing.points_spent)} {th ? "พอยต์" : "pts"}</span>
-                      <span>{new Date(viewing.created_at).toLocaleString(th ? "th-TH" : "en-GB")}</span>
+                      <span>{fmtDateTime(viewing.created_at, th ? "th-TH" : "en-GB")}</span>
                     </div>
                   </div>
                 </div>
@@ -441,7 +441,7 @@ export default function AdminWithdrawals() {
                 )}
                 {viewing.status === "paid" && (
                   <div className="mt-3 rounded-xl border border-emerald-400/20 bg-emerald-500/[0.07] p-3 text-[11px] text-emerald-200/85">
-                    {th ? "โอนแล้วเมื่อ" : "Paid at"} {viewing.paid_at ? new Date(viewing.paid_at).toLocaleString(th ? "th-TH" : "en-GB") : "—"}
+                    {th ? "โอนแล้วเมื่อ" : "Paid at"} {viewing.paid_at ? fmtDateTime(viewing.paid_at, th ? "th-TH" : "en-GB") : "—"}
                     {viewing.admin_note && <div className="mt-1 text-white/50">{viewing.admin_note}</div>}
                   </div>
                 )}
