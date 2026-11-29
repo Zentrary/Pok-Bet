@@ -110,60 +110,79 @@ export async function GET(request: Request) {
       suspect.push({ row, u });
     }
 
-    // ---- repair sweep: ?fix=1&off=0&lim=200
-    if (params.get("fix")) {
-      const off = Math.max(0, parseInt(params.get("off") ?? "0", 10) || 0);
-      const lim = Math.min(400, Math.max(1, parseInt(params.get("lim") ?? "200", 10) || 200));
-      const slice = suspect.slice(off, off + lim);
-
-      type Res = { tag: string; s: string };
-      const results = await mapPool(slice, 16, async ({ row, u }): Promise<Res> => {
+    // ---- repair sweep: ?sweep=1&lim=600 → probes suspects, upserts verdicts into tcg_img_fix
+    if (params.get("sweep")) {
+      const lim = Math.min(900, Math.max(1, parseInt(params.get("lim") ?? "600", 10) || 600));
+      const keyOf = (row: Row, u: string) => {
         const q = parse(u);
-        const set = q.set || row.set_id;
-        const id = q.id || row.local_id;
-        const key = `${set}|${id}`;
-        // 1) original url still alive?
+        return { set: q.set || row.set_id, id: q.id || row.local_id };
+      };
+      const done = new Set<string>();
+      for (let off = 0; ; off += 1000) {
+        const { data } = await sb.from("tcg_img_fix").select("set_id,url_id").range(off, off + 999);
+        const arr = (data as { set_id: string; url_id: string }[]) ?? [];
+        for (const d of arr) done.add(`${d.set_id}|${d.url_id}`);
+        if (arr.length < 1000) break;
+      }
+      const todo = suspect.filter(({ row, u }) => !done.has((k => `${k.set}|${k.id}`)(keyOf(row, u)))).slice(0, lim);
+
+      type Rec = { set_id: string; url_id: string; status: string; new_small: string | null; new_large: string | null; source: string | null };
+      const recs = await mapPool(todo, 16, async ({ row, u }): Promise<Rec> => {
+        const k = keyOf(row, u);
+        const base: Rec = { set_id: k.set, url_id: k.id, status: "dead", new_small: null, new_large: null, source: null };
+        // 1) is the url we already have actually alive?
         const orig = row.image_small && row.image_small.startsWith("https://assets.tcgdex.net/") ? row.image_small : u;
-        if (await alive(orig)) return { tag: "alive", s: key };
-        // 2) same card under another language/serie of the manifest
-        for (const loc of locs.get(set) ?? []) {
+        if (await alive(orig)) return { ...base, status: "alive" };
+        // 2) same card under another language/serie in the tcgdex manifest
+        for (const loc of locs.get(k.set) ?? []) {
           const keySet = new Set(loc.keys);
-          let hit: string | null = keySet.has(id) ? id : null;
+          let hit: string | null = keySet.has(k.id) ? k.id : null;
           if (!hit) {
-            const num = /^\d+$/.test(id) ? parseInt(id, 10) : NaN;
+            const num = /^\d+$/.test(k.id) ? parseInt(k.id, 10) : NaN;
             if (!Number.isNaN(num)) {
               if (keySet.has(String(num))) hit = String(num);
               else if (keySet.has(String(num).padStart(3, "0"))) hit = String(num).padStart(3, "0");
               else if (keySet.has(String(num).padStart(2, "0"))) hit = String(num).padStart(2, "0");
             }
           }
-          if (!hit) hit = loc.keys.find((k) => k.toLowerCase() === id.toLowerCase()) ?? null;
+          if (!hit) hit = loc.keys.find((x) => x.toLowerCase() === k.id.toLowerCase()) ?? null;
           if (!hit) continue;
-          const cand = `https://assets.tcgdex.net/${loc.lang}/${loc.serie}/${set}/${hit}/low.webp`;
-          if (await alive(cand)) return { tag: "tcg", s: `${key}|${loc.lang}|${loc.serie}|${hit}` };
+          const pre = `https://assets.tcgdex.net/${loc.lang}/${loc.serie}/${k.set}/${hit}`;
+          if (await alive(`${pre}/low.webp`))
+            return { ...base, status: "tcg", new_small: `${pre}/low.webp`, new_large: (await alive(`${pre}/high.webp`)) ? `${pre}/high.webp` : `${pre}/low.webp`, source: `${loc.lang}/${loc.serie}/${k.set}/${hit}` };
         }
-        // 3) pokemontcg.io mirror (same set code, card number)
-        const nums = [...new Set([id, row.local_id].filter(Boolean))].filter((n) => /^[A-Za-z0-9.\-]+$/.test(n));
+        // 3) pokemontcg.io mirror (same set code + card number)
+        const nums = [...new Set([k.id, row.local_id].filter(Boolean))].filter((n) => /^[A-Za-z0-9.\-]+$/.test(n));
         for (const n of nums) {
-          const cand = `https://images.pokemontcg.io/${set}/${n}.png`;
-          if (await alive(cand)) return { tag: "ptcg", s: `${key}|${n}` };
+          const small = `https://images.pokemontcg.io/${k.set}/${n}.png`;
+          if (!(await alive(small))) continue;
+          const hires = `https://images.pokemontcg.io/${k.set}/${n}_hires.png`;
+          return { ...base, status: "ptcg", new_small: small, new_large: (await alive(hires)) ? hires : small, source: `pokemontcg.io/${k.set}/${n}` };
         }
-        return { tag: "dead", s: key };
+        return base;
       });
 
-      const group = (tag: string) => results.filter((r) => r.tag === tag).map((r) => r.s);
+      let written = 0;
+      for (let i = 0; i < recs.length; i += 200) {
+        const chunk = recs.slice(i, i + 200);
+        const { error } = await sb.from("tcg_img_fix").upsert(chunk, { onConflict: "set_id,url_id" });
+        if (error) return NextResponse.json({ error: error.message, written }, { status: 500 });
+        written += chunk.length;
+      }
+      const tally = (st: string) => recs.filter((r) => r.status === st).length;
       return NextResponse.json({
-        suspectTotal: suspect.length,
+        dbTotal: rows.length,
         manifestOk,
         nonTcgdex,
-        dbTotal: rows.length,
-        off,
-        lim,
-        scanned: slice.length,
-        alive: group("alive"),
-        tcg: group("tcg"),
-        ptcg: group("ptcg"),
-        dead: group("dead"),
+        suspectTotal: suspect.length,
+        alreadyProbed: done.size,
+        scanned: todo.length,
+        written,
+        alive: tally("alive"),
+        tcg: tally("tcg"),
+        ptcg: tally("ptcg"),
+        dead: tally("dead"),
+        deadSample: recs.filter((r) => r.status === "dead").slice(0, 12).map((r) => `${r.set_id}|${r.url_id}`),
       });
     }
 
