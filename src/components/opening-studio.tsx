@@ -100,6 +100,7 @@ export function OpeningStudio({
       { timeout: 6000, onProgress: (done, total) => setArt({ done, total }) },
     );
     setBusy(false);
+    setRipping(false);
     setPhase("reveal");
     sfx.open();
   }, [pack.id, quantity, push, t, lang, onClose, onFinished, cardBack]);
@@ -263,8 +264,15 @@ export function OpeningStudio({
             <div
               className="card-3d relative"
               style={{
-                transform: `rotateY(${tilt.x}deg) rotateX(${tilt.y}deg) rotate(${drag * -1.6}deg) scale(${1 + drag * 0.025})`,
-                transition: drag === 0 ? "transform 420ms cubic-bezier(.2,.8,.2,1)" : undefined,
+                transform: ripping
+                  ? "scale(1.22) rotate(-2deg)"
+                  : `rotateY(${tilt.x}deg) rotateX(${tilt.y}deg) rotate(${drag * -1.6}deg) scale(${1 + drag * 0.025})`,
+                opacity: ripping ? 0 : 1,
+                transition: ripping
+                  ? "transform 520ms cubic-bezier(.16,.9,.3,1), opacity 460ms ease-out"
+                  : drag === 0
+                    ? "transform 420ms cubic-bezier(.2,.8,.2,1)"
+                    : undefined,
               }}
               onPointerDown={beginSwipe}
               onPointerMove={onSwipe}
@@ -344,7 +352,7 @@ export function OpeningStudio({
       )}
 
       {ripping && (
-        <div className="pointer-events-none fixed inset-0 z-40 overflow-hidden">
+        <div className="pointer-events-none fixed inset-0 z-[95] overflow-hidden">
           <div className="rip-flash absolute inset-0 bg-white" />
           <div className="rip-burst absolute left-1/2 top-1/2 h-[120vmax] w-[120vmax] -translate-x-1/2 -translate-y-1/2 rounded-full" />
           <div className="rip-rays absolute left-1/2 top-1/2 h-[110vmax] w-[110vmax] -translate-x-1/2 -translate-y-1/2" />
