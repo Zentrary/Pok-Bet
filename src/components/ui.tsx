@@ -99,7 +99,7 @@ export function Modal({
     <div className="fixed inset-0 z-[90] flex items-end justify-center bg-black/80 p-0 backdrop-blur-sm sm:items-center sm:p-6">
       <div
         className={cn(
-          "glass relative max-h-[92dvh] w-full overflow-y-auto rounded-t-3xl sm:rounded-3xl",
+          "relative max-h-[92dvh] w-full overflow-y-auto rounded-t-3xl border border-white/12 bg-[#141720] shadow-[0_40px_120px_-40px_rgba(0,0,0,0.95)] sm:rounded-3xl",
           wide ? "sm:max-w-5xl" : "sm:max-w-lg",
         )}
       >

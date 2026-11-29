@@ -22,6 +22,7 @@ export default function ProfilePage() {
   const [nickname, setNickname] = useState("");
   const [age, setAge] = useState("");
   const [phone, setPhone] = useState("");
+  const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -64,7 +65,25 @@ export default function ProfilePage() {
       push(th ? "อายุต้องเป็นตัวเลข 1-130" : "Age must be 1-130", "error");
       return;
     }
+    if (!password) {
+      push(th ? "กรอกรหัสผ่านเพื่อยืนยันการแก้ไข" : "Enter your password to confirm changes", "error");
+      return;
+    }
     setBusy(true);
+    // Re-authenticate: profile edits require the current password.
+    const { data: session } = await supabase.auth.getUser();
+    const email = session.user?.email;
+    if (!email) {
+      setBusy(false);
+      push(th ? "ไม่พบอีเมลของบัญชี กรุณาเข้าสู่ระบบใหม่" : "Account email not found — please sign in again", "error");
+      return;
+    }
+    const { error: pwError } = await supabase.auth.signInWithPassword({ email, password });
+    if (pwError) {
+      setBusy(false);
+      push(th ? "รหัสผ่านไม่ถูกต้อง" : "Incorrect password", "error");
+      return;
+    }
     const { error } = await supabase
       .from("tcg_profiles")
       .update({
@@ -83,6 +102,7 @@ export default function ProfilePage() {
       push(th ? "บันทึกไม่สำเร็จ: " + error.message : "Save failed: " + error.message, "error");
       return;
     }
+    setPassword("");
     push(th ? "บันทึกโปรไฟล์แล้ว" : "Profile saved", "success");
     setTimeout(() => window.location.reload(), 600);
   };
@@ -140,8 +160,18 @@ export default function ProfilePage() {
             <label className="mb-1 block text-xs text-white/50">{label("เบอร์โทร (ไม่บังคับ)", "Phone (optional)")}</label>
             <Input value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" placeholder="08x-xxx-xxxx" />
           </div>
+          <div>
+            <label className="mb-1 block text-xs text-white/50">{label("รหัสผ่านปัจจุบัน (ยืนยันเพื่อบันทึก)", "Current password (confirm to save)")}</label>
+            <Input
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              autoComplete="current-password"
+              placeholder={th ? "••••••••" : "••••••••"}
+            />
+          </div>
           <Button onClick={save} loading={busy} className="w-full">
-            <Save className="h-4 w-4" /> {th ? "บันทึกโปรไฟล์" : "Save profile"}
+            <Save className="h-4 w-4" /> {th ? "ยืนยัน & บันทึกโปรไฟล์" : "Confirm & save profile"}
           </Button>
           <p className="text-[11px] text-white/35">
             {th ? "ชื่อผู้ใช้ (@username) แก้ไขไม่ได้ — ใช้ระบุตัวตนตอนแจ้งโอนเงิน" : "Username is permanent — used to match transfers."}

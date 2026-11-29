@@ -73,8 +73,12 @@ export default function AdminTopups() {
       title: lang === "th" ? "อนุมัติเติมพอยต์?" : "Approve this top-up?",
       body:
         lang === "th"
-          ? "พอยต์จะเข้าบัญชีผู้เล่นทันทีและไม่สามารถย้อนกลับได้"
-          : "Points are credited immediately and cannot be undone.",
+          ? row.slip_path
+            ? "พอยต์จะเข้าบัญชีผู้เล่นทันทีและไม่สามารถย้อนกลับได้"
+            : "รายการนี้ไม่มีสลิปแนบ — โปรดตรวจสอบการโอนในธนาคารก่อนอนุมัติ พอยต์จะเข้าบัญชีทันทีและย้อนกลับไม่ได้"
+          : row.slip_path
+            ? "Points are credited immediately and cannot be undone."
+            : "No slip attached — verify the bank transfer first. Points are credited immediately and cannot be undone.",
       details: [
         { label: row.username ?? row.user_id, from: row.ref_code, to: `+${fmt(row.points)} pts` },
         { label: lang === "th" ? "ยอดเงิน" : "Amount", to: `฿${fmt(row.amount_thb)}` },
@@ -168,7 +172,7 @@ export default function AdminTopups() {
                       <Button size="sm" variant="danger" onClick={() => setRejecting(row)}>
                         <X className="h-3.5 w-3.5" /> {lang === "th" ? "ปฏิเสธ" : "Reject"}
                       </Button>
-                      <Button size="sm" variant="gold" onClick={() => void approve(row)} loading={busy === row.id} disabled={!row.slip_path}>
+                      <Button size="sm" variant="gold" onClick={() => void approve(row)} loading={busy === row.id}>
                         <Check className="h-3.5 w-3.5" /> {lang === "th" ? "อนุมัติ" : "Approve"}
                       </Button>
                     </>
@@ -203,7 +207,7 @@ export default function AdminTopups() {
               <div className="break-all text-[10px] text-white/30">hash: {viewing?.slip_hash?.slice(0, 32)}…</div>
               {viewing?.status === "pending" && (
                 <div className="grid gap-2 pt-2">
-                  <Button variant="gold" onClick={() => viewing && void approve(viewing)} loading={busy === viewing?.id} disabled={!viewing?.slip_path}>
+                  <Button variant="gold" onClick={() => viewing && void approve(viewing)} loading={busy === viewing?.id}>
                     <Check className="h-4 w-4" /> {lang === "th" ? "อนุมัติและเพิ่มพอยต์" : "Approve & credit"}
                   </Button>
                   <Button variant="danger" onClick={() => viewing && setRejecting(viewing)}>

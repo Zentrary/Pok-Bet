@@ -2,7 +2,8 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { ChevronRight, Coins, LayoutDashboard, LogOut, Menu, Shield, Volume2, VolumeX, Wallet, X } from "lucide-react";
+import { ChevronRight, Coins, LayoutDashboard, LogOut, Mail, Menu, Shield, UserRound, Volume2, VolumeX, Wallet, X } from "lucide-react";
+import { FacebookIcon, InstagramIcon, TikTokIcon } from "@/components/social-icons";
 import { useAuth } from "@/components/providers";
 import { supabase } from "@/lib/supabase";
 import { useI18n, type Lang } from "@/lib/i18n";
@@ -19,14 +20,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [maintenance, setMaintenance] = useState<{ active: boolean; message: string | null }>({ active: false, message: null });
   const [logoUrl, setLogoUrl] = useState<string | null>(null);
   const [logoBroken, setLogoBroken] = useState(false);
+  const [contacts, setContacts] = useState<{ key: string; label: string; url: string }[]>([]);
+  const [menuOpen, setMenuOpen] = useState(false);
 
   useEffect(() => setSound(isSoundEnabled()), []);
-  useEffect(() => setOpen(false), [pathname]);
+  useEffect(() => {
+    setOpen(false);
+    setMenuOpen(false);
+  }, [pathname]);
   useEffect(() => {
     void supabase
       .from("tcg_settings")
       .select("key,value")
-      .in("key", ["store_status", "maintenance_message", "logo_url"])
+      .in("key", ["store_status", "maintenance_message", "logo_url", "contact_facebook", "contact_tiktok", "contact_instagram", "contact_email"])
       .then(({ data }) => {
         const map = new Map((data ?? []).map((r) => [r.key, r.value]));
         const status = String(map.get("store_status") ?? "open").replace(/"/g, "");
@@ -36,6 +42,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         });
         const logo = map.get("logo_url");
         setLogoUrl(logo ? String(logo).replace(/^"|"$/g, "").trim() || null : null);
+        const clean = (k: string) => (map.get(k) ? String(map.get(k)).replace(/^"|"$/g, "").trim() : "");
+        const list = [
+          { key: "facebook", label: "Facebook", url: clean("contact_facebook") },
+          { key: "tiktok", label: "TikTok", url: clean("contact_tiktok") },
+          { key: "instagram", label: "Instagram", url: clean("contact_instagram") },
+          { key: "email", label: "Email", url: clean("contact_email") },
+        ].filter((c) => c.url);
+        setContacts(list);
       });
   }, []);
 
@@ -77,9 +91,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <Link
                 key={l.href}
                 href={l.href}
-                className={`relative rounded-md px-3 py-2 text-[13px] font-medium tracking-tight transition ${
+                className={`relative rounded-md pl-5 pr-3 py-2 text-[13px] font-medium tracking-tight transition ${
                   pathname === l.href
-                    ? "text-white after:absolute after:inset-x-3 after:-bottom-[9px] after:h-[2px] after:rounded-full after:bg-gold"
+                    ? "text-white before:absolute before:left-1 before:top-1/2 before:h-4 before:w-[3px] before:-translate-y-1/2 before:rounded-full before:bg-gold"
                     : "text-white/55 hover:text-white"
                 }`}
               >
@@ -130,25 +144,56 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 >
                   <Coins className="h-4 w-4" /> {fmt(balance)}
                 </Link>
-                <div className="hidden items-center gap-2 sm:flex">
-                  {profile.avatar_url ? (
-                    <img
-                      src={profile.avatar_url}
-                      alt=""
-                      className="h-8 w-8 rounded-full border border-white/15 object-cover"
-                      onError={(e) => {
-                        e.currentTarget.style.display = "none";
-                      }}
-                    />
-                  ) : null}
-                  <span className="max-w-24 truncate text-sm text-white/70">{profile.display_name || profile.username}</span>
+                <div className="relative hidden items-center gap-2 sm:flex">
                   <button
-                    onClick={() => void signOut()}
-                    className="flex h-9 w-9 items-center justify-center rounded-lg text-white/50 hover:bg-white/5 hover:text-white"
-                    aria-label="signout"
+                    onClick={() => setMenuOpen((v) => !v)}
+                    className="flex items-center gap-2 rounded-lg px-1.5 py-1 transition hover:bg-white/5"
+                    aria-label="profile menu"
                   >
-                    <LogOut className="h-4 w-4" />
+                    {profile.avatar_url ? (
+                      <img
+                        src={profile.avatar_url}
+                        alt=""
+                        className="h-8 w-8 rounded-full border border-white/15 object-cover"
+                        onError={(e) => {
+                          e.currentTarget.style.display = "none";
+                        }}
+                      />
+                    ) : (
+                      <span className="flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-br from-violet to-cyan text-sm font-bold text-black">
+                        {(profile.display_name || profile.username).charAt(0).toUpperCase()}
+                      </span>
+                    )}
+                    <span className="max-w-24 truncate text-sm text-white/70">{profile.display_name || profile.username}</span>
                   </button>
+                  {menuOpen && (
+                    <>
+                      <button className="fixed inset-0 z-40 cursor-default" onClick={() => setMenuOpen(false)} aria-hidden />
+                      <div className="absolute right-0 top-12 z-50 w-56 overflow-hidden rounded-xl border border-white/12 bg-[#141720] py-1.5 shadow-[0_30px_80px_-30px_rgba(0,0,0,0.95)]">
+                        <div className="px-3.5 pb-1.5 pt-1 text-[11px] text-white/35">@{profile.username}</div>
+                        {[
+                          { href: "/account/profile", label: lang === "th" ? "โปรไฟล์ของฉัน" : "My profile", icon: UserRound },
+                          { href: "/account/topup", label: t("wallet.topup"), icon: Wallet },
+                          { href: "/account/vault", label: t("nav.vault"), icon: ChevronRight },
+                          { href: "/account", label: t("nav.wallet"), icon: Coins },
+                        ].map((m) => (
+                          <Link
+                            key={m.href}
+                            href={m.href}
+                            className="flex items-center gap-2.5 px-3.5 py-2 text-sm text-white/70 transition hover:bg-white/6 hover:text-white"
+                          >
+                            <m.icon className="h-4 w-4" /> {m.label}
+                          </Link>
+                        ))}
+                        <button
+                          onClick={() => void signOut()}
+                          className="flex w-full items-center gap-2.5 border-t border-white/8 px-3.5 py-2 text-sm text-red-300/80 transition hover:bg-white/6 hover:text-red-300"
+                        >
+                          <LogOut className="h-4 w-4" /> {lang === "th" ? "ออกจากระบบ" : "Sign out"}
+                        </button>
+                      </div>
+                    </>
+                  )}
                 </div>
               </>
             ) : (
@@ -242,6 +287,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <li><Link href="/help" className="hover:text-white">FAQ</Link></li>
               <li><Link href="/legal" className="hover:text-white">{lang === "th" ? "กติกา & เงื่อนไข" : "Terms & odds"}</Link></li>
               <li><Link href="/status" className="hover:text-white">{lang === "th" ? "สถานะระบบ" : "System status"}</Link></li>
+              {contacts.length > 0 && (
+                <li className="flex flex-wrap items-center gap-x-3 gap-y-1.5 pt-1.5">
+                  {contacts.map((c) => {
+                    const href = c.key === "email" ? `mailto:${c.url}` : c.url.startsWith("http") ? c.url : `https://${c.url}`;
+                    const Icon = c.key === "facebook" ? FacebookIcon : c.key === "instagram" ? InstagramIcon : c.key === "tiktok" ? TikTokIcon : Mail;
+                    return (
+                      <a key={c.key} href={href} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1 hover:text-white" aria-label={c.label}>
+                        <Icon className="h-3.5 w-3.5" /> <span className="text-xs">{c.label}</span>
+                      </a>
+                    );
+                  })}
+                </li>
+              )}
             </ul>
           </div>
           <div className="min-w-0 text-sm text-white/45">
