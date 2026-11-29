@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties }
 import { ChevronLeft, ChevronRight, Coins, Layers, Loader2, Maximize2, Volume2, VolumeX, X } from "lucide-react";
 import { supabase, type OpenResult, type PullCard } from "@/lib/supabase";
 import { useAuth, useToast } from "@/components/providers";
+import { useConfirm } from "@/components/confirm";
 import { useI18n } from "@/lib/i18n";
 import { cn, fmt, uid } from "@/lib/utils";
 import { sfx, isSoundEnabled, setSoundEnabled } from "@/lib/sound";
@@ -58,6 +59,7 @@ export function OpeningStudio({
   const { t, lang } = useI18n();
   const { session, refresh } = useAuth();
   const { push } = useToast();
+  const confirm = useConfirm();
   const [phase, setPhase] = useState<Phase>("pack");
   const [drag, setDrag] = useState(0);
   const [tilt, setTilt] = useState({ x: 0, y: 0 });
@@ -75,15 +77,13 @@ export function OpeningStudio({
   const [cursor, setCursor] = useState(0);
   const [auto, setAuto] = useState(false);
   const [speed, setSpeed] = useState(2);
-  const [qty, setQty] = useState(quantity);
   const [zoom, setZoom] = useState<PullCard | null>(null);
   const cardBack = useCardBackImage();
   const started = useRef(false);
   const dragRef = useRef(0);
 
-  /** per-transaction bulk limit (server accepts 1–50 packs per open) */
-  const cap = 50;
-  const qtyClamped = Math.max(1, Math.min(cap, qty));
+  /** quantity is chosen on the purchase screen — the studio always opens exactly that many (server accepts 1–50) */
+  const qtyClamped = Math.max(1, Math.min(50, quantity));
 
   useEffect(() => setSound(isSoundEnabled()), []);
 
@@ -366,9 +366,14 @@ export function OpeningStudio({
           >
             {sound ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
           </button>
-          <button onClick={onClose} className="flex h-9 w-9 items-center justify-center rounded-full bg-white/10 text-white/70 hover:text-white" aria-label="close">
-            <X className="h-4 w-4" />
-          </button>
+          {result ? (
+            <button onClick={onClose} className="flex h-9 w-9 items-center justify-center rounded-full bg-white/10 text-white/70 hover:text-white" aria-label="close">
+              <X className="h-4 w-4" />
+            </button>
+          ) : (
+            // purchase is confirmed before entering — no way back to the buy screen mid-open
+            <span className="h-9 w-9" aria-hidden />
+          )}
         </div>
       </div>
 
@@ -450,12 +455,6 @@ export function OpeningStudio({
                   />
                 </div>
 
-                <div className="pointer-events-none absolute inset-x-0 bottom-3 text-center">
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-black/55 px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.22em] text-white/70 backdrop-blur-sm">
-                    <ChevronRight className="h-3 w-3 animate-pulse" />
-                    {lang === "th" ? "ลากแถบด้านล่างเพื่อเปิด" : "Drag the bar below to open"}
-                  </span>
-                </div>
               </div>
             </div>
           </div>
@@ -504,34 +503,7 @@ export function OpeningStudio({
               </div>
             </div>
 
-            <div className="mb-3 mt-3 flex items-center justify-center gap-2">
-              <button
-                type="button"
-                aria-label={lang === "th" ? "ลดจำนวนซอง" : "Fewer packs"}
-                onClick={() => setQty(Math.max(1, qtyClamped - 1))}
-                disabled={ripping || qtyClamped <= 1}
-                className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/10 bg-black/30 text-lg font-bold text-white/70 transition hover:bg-white/10 hover:text-white disabled:opacity-40"
-              >
-                −
-              </button>
-              <div className="flex h-9 items-center justify-center gap-1.5 rounded-lg border border-white/10 bg-black/30 px-4">
-                <span className="font-display text-lg font-extrabold tabular-nums">{qtyClamped}</span>
-                <span className="text-[11px] text-white/45">{lang === "th" ? "ซอง" : "packs"}</span>
-              </div>
-              <button
-                type="button"
-                aria-label={lang === "th" ? "เพิ่มจำนวนซอง" : "More packs"}
-                onClick={() => setQty(Math.min(cap, qtyClamped + 1))}
-                disabled={ripping || qtyClamped >= cap}
-                className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/10 bg-black/30 text-lg font-bold text-white/70 transition hover:bg-white/10 hover:text-white disabled:opacity-40"
-              >
-                +
-              </button>
-              <span className="ml-2 text-xs font-semibold text-gold">
-                {fmt(pack.price_points * qtyClamped)} {t("common.points")}
-              </span>
-            </div>
-            <p className="mt-1 text-center text-[11px] text-white/35">
+            <p className="mt-3 text-center text-[11px] text-white/35">
               {lang === "th" ? "ลากแถบไปทางขวาเพื่อฉีกซอง — เปิดได้ไม่จำกัดตามพอยต์ของคุณ" : "Drag the slider right to tear — open as many as your points allow"}
             </p>
             {openError && (
@@ -789,7 +761,19 @@ export function OpeningStudio({
                 {sold ? t("open.sold") : `${t("open.sell")} (+${fmt(totalValue)})`}
               </Button>
               <Button
-                onClick={() => {
+                onClick={async () => {
+                  // every open is a purchase — re-confirm before spending again
+                  const ok = await confirm({
+                    title: lang === "th" ? "เปิดอีกครั้ง?" : "Open again?",
+                    body:
+                      lang === "th"
+                        ? `การเปิดครั้งใหม่จะหัก ${fmt(pack.price_points * qtyClamped)} พอยต์ทันที`
+                        : `A new open spends ${fmt(pack.price_points * qtyClamped)} points immediately.`,
+                    confirmText: lang === "th" ? "ยืนยันการซื้อ" : "Confirm purchase",
+                    cancelText: lang === "th" ? "ยกเลิก" : "Cancel",
+                    tone: "gold",
+                  });
+                  if (!ok) return;
                   started.current = false;
                   setOpenError(null);
                   setAuto(false);

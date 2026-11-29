@@ -6,23 +6,35 @@ import { supabase } from "@/lib/supabase";
 import { useI18n } from "@/lib/i18n";
 import { useToast } from "@/components/providers";
 import { Button, Card, Input } from "@/components/ui";
-import { ShieldCheck } from "lucide-react";
+import { SiteBrand } from "@/components/site-brand";
 
 export default function LoginPage() {
   const { t, lang } = useI18n();
   const { push } = useToast();
   const router = useRouter();
-  const [email, setEmail] = useState("");
+  const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true);
+    const raw = identifier.trim();
+    let email = raw;
+    if (!raw.includes("@")) {
+      // username login — resolve it to the account email first
+      const { data } = await supabase.rpc("tcg_resolve_email", { p_identifier: raw });
+      email = typeof data === "string" ? data : "";
+      if (!email) {
+        setBusy(false);
+        push(lang === "th" ? "ไม่พบบัญชีนี้ — ตรวจสอบชื่อผู้ใช้หรืออีเมล" : "No account found — check the username or email", "error");
+        return;
+      }
+    }
     const { error } = await supabase.auth.signInWithPassword({ email, password });
     setBusy(false);
     if (error) {
-      push(lang === "th" ? "อีเมลหรือรหัสผ่านไม่ถูกต้อง" : "Invalid email or password", "error");
+      push(lang === "th" ? "รหัสผ่านไม่ถูกต้องหรือบัญชีนี้ไม่ได้ใช้งาน" : "Incorrect password or account not active", "error");
       return;
     }
     push(lang === "th" ? "เข้าสู่ระบบสำเร็จ" : "Signed in", "success");
@@ -32,16 +44,23 @@ export default function LoginPage() {
   return (
     <div className="mx-auto flex max-w-md flex-col justify-center px-4 py-16">
       <div className="mb-6 text-center">
-        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-violet to-cyan text-black">
-          <ShieldCheck className="h-6 w-6" />
-        </div>
+        <SiteBrand />
         <h1 className="mt-3 font-display text-2xl font-extrabold">{t("nav.login")}</h1>
       </div>
       <Card className="p-6">
         <form onSubmit={submit} className="space-y-3">
           <div>
-            <label className="mb-1 block text-xs text-white/50">{t("auth.email")}</label>
-            <Input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@email.com" autoComplete="email" />
+            <label className="mb-1 block text-xs text-white/50">
+              {lang === "th" ? "อีเมลหรือชื่อผู้ใช้" : "Email or username"}
+            </label>
+            <Input
+              type="text"
+              required
+              value={identifier}
+              onChange={(e) => setIdentifier(e.target.value)}
+              placeholder={lang === "th" ? "you@email.com หรือ collector01" : "you@email.com or collector01"}
+              autoComplete="username"
+            />
           </div>
           <div>
             <label className="mb-1 block text-xs text-white/50">{t("auth.password")}</label>

@@ -1,9 +1,10 @@
 "use client";
 import { use, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Coins, Lock, PackageOpen, Percent, Search } from "lucide-react";
+import { ArrowLeft, Coins, Lock, Percent, Search, ShoppingCart } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { useAuth, useToast } from "@/components/providers";
+import { useConfirm } from "@/components/confirm";
 import { useI18n } from "@/lib/i18n";
 import { Button, Card, Input, Modal, Skeleton, Badge } from "@/components/ui";
 import { PackCover } from "@/components/pack-cover";
@@ -42,6 +43,7 @@ export default function PackPage({ params }: { params: Promise<{ slug: string }>
   const { t, lang } = useI18n();
   const { profile, balance, refresh } = useAuth();
   const { push } = useToast();
+  const confirm = useConfirm();
   const [pack, setPack] = useState<PackDetail | null>(null);
   const [tiers, setTiers] = useState<Tier[]>([]);
   const [chase, setChase] = useState<PoolCard[]>([]);
@@ -122,7 +124,7 @@ export default function PackPage({ params }: { params: Promise<{ slug: string }>
     [pool, poolQ],
   );
 
-  const start = (qty: number) => {
+  const start = async (qty: number) => {
     if (!profile) {
       push(lang === "th" ? "กรุณาเข้าสู่ระบบก่อนเปิดซอง" : "Please sign in first", "error");
       return;
@@ -132,10 +134,29 @@ export default function PackPage({ params }: { params: Promise<{ slug: string }>
       push(t("pack.paused"), "error");
       return;
     }
-    if (balance < pack.price_points * qty) {
+    const total = pack.price_points * qty;
+    if (balance < total) {
       push(t("pack.insufficient"), "error");
       return;
     }
+    // explicit purchase confirmation — a mis-tap must never spend points
+    const ok = await confirm({
+      title: lang === "th" ? "ยืนยันการซื้อซองนี้?" : "Confirm this purchase?",
+      body:
+        lang === "th"
+          ? `หลังยืนยันจะเข้าสู่หน้าเปิดซองทันที และไม่สามารถย้อนกลับมายกเลิกการซื้อได้`
+          : `After confirming you enter the opening screen — the purchase can no longer be cancelled.`,
+      details: [
+        { label: lang === "th" ? "ซอง" : "Pack", to: lang === "th" ? pack.name : pack.name_en || pack.name },
+        { label: lang === "th" ? "จำนวน" : "Quantity", to: `${qty} ${lang === "th" ? "ซอง" : qty > 1 ? "packs" : "pack"}` },
+        { label: lang === "th" ? "ราคารวม" : "Total", to: `${fmt(total)} ${lang === "th" ? "พอยต์" : "pts"}` },
+        { label: lang === "th" ? "คงเหลือหลังซื้อ" : "Balance after", from: `${fmt(balance)}`, to: `${fmt(balance - total)}` },
+      ],
+      confirmText: lang === "th" ? "ยืนยันการซื้อ" : "Confirm purchase",
+      cancelText: lang === "th" ? "ยกเลิก" : "Cancel",
+      tone: "gold",
+    });
+    if (!ok) return;
     setOpening(qty);
   };
 
@@ -294,15 +315,15 @@ export default function PackPage({ params }: { params: Promise<{ slug: string }>
             </div>
 
             <Button
-              onClick={() => start(qty)}
+              onClick={() => void start(qty)}
               disabled={pack.status !== "active"}
               size="lg"
               className="mt-3 w-full justify-between gap-3 whitespace-nowrap"
             >
               <span className="flex min-w-0 items-center gap-2">
-                <PackageOpen className="h-4 w-4 shrink-0" />
+                <ShoppingCart className="h-4 w-4 shrink-0" />
                 <span className="truncate">
-                  {lang === "th" ? "เปิด" : "Open"} {qty} {lang === "th" ? "ซอง" : qty > 1 ? "packs" : "pack"}
+                  {lang === "th" ? "ซื้อ" : "Buy"} {qty} {lang === "th" ? "ซอง" : qty > 1 ? "packs" : "pack"}
                 </span>
               </span>
               <span className="shrink-0 text-xs font-semibold tabular-nums opacity-80">
