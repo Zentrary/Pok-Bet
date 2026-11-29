@@ -21,7 +21,7 @@ import { useAuth, useToast } from "@/components/providers";
 import { useConfirm } from "@/components/confirm";
 import { useI18n } from "@/lib/i18n";
 import { Button, Card, Input, Select, Skeleton, Badge, Modal } from "@/components/ui";
-import { fmt, uid } from "@/lib/utils";
+import { fmt, uid, fmtDateTime } from "@/lib/utils";
 
 type Cfg = {
   enabled: boolean;
@@ -333,7 +333,7 @@ export default function WithdrawPage() {
                         <s.icon className={`h-4 w-4 ${done ? "text-emerald-300" : "text-white/25"}`} />
                         <div>
                           <div className="font-semibold">{th ? s.th : s.en}</div>
-                          <div className="text-[10px] text-white/35">{i === 0 ? new Date(pending.created_at).toLocaleString(th ? "th-TH" : "en-GB") : th ? "รอ" : "waiting"}</div>
+                          <div className="text-[10px] text-white/35">{i === 0 ? fmtDateTime(pending.created_at, th ? "th-TH" : "en-GB") : th ? "รอ" : "waiting"}</div>
                         </div>
                       </div>
                     );
@@ -519,8 +519,8 @@ export default function WithdrawPage() {
                         {r.bank_name} · xxx{String(r.account_no).slice(-4)} · {r.account_name}
                       </div>
                       <div className="mt-0.5 text-[10px] text-white/30">
-                        {th ? "ส่งคำขอ" : "Requested"} {new Date(r.created_at).toLocaleString(th ? "th-TH" : "en-GB")}
-                        {r.paid_at && <> · {th ? "โอนเมื่อ" : "paid"} {new Date(r.paid_at).toLocaleString(th ? "th-TH" : "en-GB")}</>}
+                        {th ? "ส่งคำขอ" : "Requested"} {fmtDateTime(r.created_at, th ? "th-TH" : "en-GB")}
+                        {r.paid_at && <> · {th ? "โอนเมื่อ" : "paid"} {fmtDateTime(r.paid_at, th ? "th-TH" : "en-GB")}</>}
                         {" · "}{fmt(r.points_spent)} {th ? "พอยต์" : "pts"}
                         {Number(r.fee_thb) > 0 && <> · {th ? "ค่าธรรมเนียม" : "fee"} ฿{fmt(r.fee_thb)}</>}
                       </div>

@@ -61,3 +61,9 @@ function crc16(input: string) {
   }
   return crc.toString(16).toUpperCase().padStart(4, "0");
 }
+
+/** Locale-aware timestamp without seconds — cleaner on narrow phone rows. */
+export function fmtDateTime(iso: string | Date, locale = "th-TH") {
+  const d = typeof iso === "string" ? new Date(iso) : iso;
+  return d.toLocaleString(locale, { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+}

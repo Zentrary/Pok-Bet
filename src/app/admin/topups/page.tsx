@@ -6,7 +6,7 @@ import { useToast } from "@/components/providers";
 import { useConfirm } from "@/components/confirm";
 import { useI18n } from "@/lib/i18n";
 import { Button, Card, Input, Modal, Select, Skeleton, Badge } from "@/components/ui";
-import { fmt } from "@/lib/utils";
+import { fmt , fmtDateTime } from "@/lib/utils";
 
 type Topup = {
   id: string;
@@ -155,7 +155,7 @@ export default function AdminTopups() {
                     {!row.slip_path && <Badge className="border-white/15">no slip</Badge>}
                   </div>
                   <div className="mt-1 text-xs text-white/45">
-                    @{row.username ?? "—"} · {row.ref_code} · {new Date(row.created_at).toLocaleString(lang === "th" ? "th-TH" : "en-GB")}
+                    @{row.username ?? "—"} · {row.ref_code} · {fmtDateTime(row.created_at, lang === "th" ? "th-TH" : "en-GB")}
                   </div>
                   {row.reject_reason && <div className="mt-1 text-[11px] text-red-300/80">{lang === "th" ? "เหตุผล" : "Reason"}: {row.reject_reason}</div>}
                 </div>

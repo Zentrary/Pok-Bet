@@ -17,7 +17,7 @@ import { supabase } from "@/lib/supabase";
 import { useAuth } from "@/components/providers";
 import { useI18n } from "@/lib/i18n";
 import { Button, Card, Input, Select, Skeleton, Badge } from "@/components/ui";
-import { fmt, cn } from "@/lib/utils";
+import { fmt, cn , fmtDateTime } from "@/lib/utils";
 
 type Ledger = {
   id: number;
@@ -174,24 +174,20 @@ export default function HistoryPage() {
             <option value="out">{th ? "ใช้อย่างเดียว" : "Money out"}</option>
           </Select>
         </div>
-        <div className="mt-2 flex flex-wrap items-center gap-2">
-          <label className="flex items-center gap-1.5 text-[11px] text-white/45">
+        <div className="mt-2 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
+          <label className="flex flex-col gap-1 text-[11px] text-white/45 sm:flex-row sm:items-center sm:gap-1.5">
             {th ? "จากวันที่" : "From"}
-            <Input type="date" className="h-9 w-40 text-xs" value={from} onChange={(e) => setFromF(e.target.value)} />
+            <Input type="date" className="h-9 w-full text-xs sm:w-40" value={from} onChange={(e) => setFromF(e.target.value)} />
           </label>
-          <label className="flex items-center gap-1.5 text-[11px] text-white/45">
+          <label className="flex flex-col gap-1 text-[11px] text-white/45 sm:flex-row sm:items-center sm:gap-1.5">
             {th ? "ถึงวันที่" : "To"}
-            <Input type="date" className="h-9 w-40 text-xs" value={to} onChange={(e) => setToF(e.target.value)} />
+            <Input type="date" className="h-9 w-full text-xs sm:w-40" value={to} onChange={(e) => setToF(e.target.value)} />
           </label>
-          <Button variant="ghost" size="sm" onClick={() => setAsc((v) => !v)}>
+          <Button variant="ghost" size="sm" className="col-span-2 min-h-10 sm:col-span-1" onClick={() => setAsc((v) => !v)}>
             <ArrowUpDown className="h-3.5 w-3.5" /> {asc ? (th ? "เก่าสุดก่อน" : "Oldest first") : (th ? "ล่าสุดก่อน" : "Newest first")}
           </Button>
           {filtered && (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={clearAll}
-            >
+            <Button variant="ghost" size="sm" className="col-span-2 min-h-10 sm:col-span-1" onClick={clearAll}>
               {th ? "ล้างตัวกรอง" : "Clear filters"}
             </Button>
           )}
@@ -224,7 +220,12 @@ export default function HistoryPage() {
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span className="text-sm font-medium">{k ? (th ? k.th : k.en) : r.kind}</span>
-                    {r.ref_id && <span className="rounded border border-white/10 px-1.5 py-px font-mono text-[9px] text-white/35">{String(r.ref_id).slice(0, 18)}</span>}
+                    {r.ref_id && (
+                      <span className="rounded border border-white/10 px-1.5 py-px font-mono text-[9px] text-white/35">
+                        <span className="sm:hidden">{String(r.ref_id).slice(0, 8)}</span>
+                        <span className="hidden sm:inline">{String(r.ref_id).slice(0, 18)}</span>
+                      </span>
+                    )}
                   </div>
                   <div className="truncate text-[11px] text-white/35">{r.note || "—"}</div>
                 </div>
@@ -233,7 +234,7 @@ export default function HistoryPage() {
                     {positive ? "+" : ""}{fmt(r.delta_points)}
                   </div>
                   <div className="text-[10px] text-white/30">{th ? "คงเหลือ" : "bal"} {fmt(r.balance_after)}</div>
-                  <div className="text-[10px] text-white/25">{new Date(r.created_at).toLocaleString(th ? "th-TH" : "en-GB")}</div>
+                  <div className="text-[10px] text-white/25">{fmtDateTime(r.created_at, th ? "th-TH" : "en-GB")}</div>
                 </div>
               </Card>
             );

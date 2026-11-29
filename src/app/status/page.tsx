@@ -1,3 +1,4 @@
+import { fmtDateTime } from "@/lib/utils";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 
@@ -65,7 +66,7 @@ export default async function StatusPage() {
         ["ซีรีส์", String(stats.series)],
         ["สมาชิก", String(stats.members)],
         ["การ์ดที่ถูกเปิดวันนี้", String(stats.pulls_today)],
-        ["เปิดซองล่าสุด", stats.last_open_at ? new Date(stats.last_open_at).toLocaleString("th-TH") : "—"],
+        ["เปิดซองล่าสุด", stats.last_open_at ? fmtDateTime(stats.last_open_at, "th-TH") : "—"],
       ]
     : [];
 
