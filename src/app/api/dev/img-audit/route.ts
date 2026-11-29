@@ -235,7 +235,10 @@ export async function GET(request: Request) {
         let arr: any[] | null = null;
         for (let attempt = 0; attempt < 3; attempt++) {
           try {
-            const r = await fetch(`${PTCG_API}?q=${encodeURIComponent(`name:"${name}"`)}&pageSize=100`, { cache: "no-store" });
+            const r = await fetch(
+              `${PTCG_API}?q=${encodeURIComponent(`name:"${name}"`)}&pageSize=25&orderBy=-set.releaseDate`,
+              { cache: "no-store" },
+            );
             if (r.ok) {
               arr = ((await r.json())?.data ?? []) as any[];
               break;
@@ -253,7 +256,7 @@ export async function GET(request: Request) {
         return arr;
       }
       const buf: Rec[] = [];
-      const recs = await mapPool(todo, 4, async (d): Promise<Rec> => {
+      const recs = await mapPool(todo, 8, async (d): Promise<Rec> => {
         const key = `${d.set_id}|${d.url_id}`;
         const nm = (nameOf.get(key) ?? "").trim();
         const want = meta.get(key);
@@ -268,12 +271,8 @@ export async function GET(request: Request) {
               return { c, score };
             })
             .sort((a, b) => b.score - a.score || String(b.c?.set?.releaseDate ?? "").localeCompare(String(a.c?.set?.releaseDate ?? "")));
-          for (const { c } of scored.slice(0, 3)) {
-            if (await alive(c.images.small)) {
-              pick = { small: c.images.small, large: c.images.large ?? c.images.small, via: `api:${c.set?.id}/${c.number}` };
-              break;
-            }
-          }
+          const best = scored[0]?.c;
+          if (best) pick = { small: best.images.small, large: best.images.large ?? best.images.small, via: `api:${best.set?.id}/${best.number}` };
         }
         const rec: Rec = pick
           ? { set_id: d.set_id, url_id: d.url_id, status: "name", new_small: pick.small, new_large: pick.large, source: pick.via }
