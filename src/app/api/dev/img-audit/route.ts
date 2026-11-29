@@ -11,9 +11,12 @@ export const dynamic = "force-dynamic";
 export async function GET(request: Request) {
   try {
     const manifest: any = await (await fetch("https://assets.tcgdex.net/datas.json", { cache: "no-store" })).json();
-    const en: Record<string, Record<string, Record<string, string>>> = manifest.en;
-    const index = new Map<string, string>();
-    for (const [serie, sets] of Object.entries(en)) for (const setId of Object.keys(sets)) index.set(setId, serie);
+    const langs = Object.keys(manifest).filter((k) => typeof manifest[k] === "object");
+    type SerieMap = Record<string, Record<string, Record<string, string>>>;
+    const sections = langs.map((l) => [l, manifest[l] as SerieMap] as const);
+    const index = new Map<string, { lang: string; serie: string }>();
+    for (const [lang, sec] of sections) for (const [serie, sets] of Object.entries(sec)) for (const setId of Object.keys(sets)) if (!index.has(setId)) index.set(setId, { lang, serie });
+    const en: SerieMap = sections[0]?.[1] ?? {};
 
     const sb = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!);
     type Row = { set_id: string; local_id: string; image_base: string | null };
@@ -27,18 +30,18 @@ export async function GET(request: Request) {
 
     const params = new URL(request.url).searchParams;
 
-    // ?plan=1 → per-set fix plan: manifest serie + id-transform rule histogram
+    // ?plan=1 → per-set fix plan: manifest lang+serie + id-transform rule histogram
     if (params.get("plan")) {
-      const plan = new Map<string, { serie: string | null; absent: boolean; n: number; ok: number; rules: Record<string, number>; noneIds: string[] }>();
+      const plan = new Map<string, { lang: string | null; serie: string | null; absent: boolean; n: number; ok: number; rules: Record<string, number>; noneIds: string[] }>();
       for (const r of rows) {
         const u = r.image_base ?? "";
         if (!u.startsWith("https://assets.tcgdex.net/")) continue;
         const p = u.split("/");
         const id = p[6] ?? "";
-        const e = plan.get(r.set_id) ?? { serie: index.get(r.set_id) ?? null, absent: !index.has(r.set_id), n: 0, ok: 0, rules: {}, noneIds: [] };
+        const loc = index.get(r.set_id);
+        const e = plan.get(r.set_id) ?? { lang: loc?.lang ?? null, serie: loc?.serie ?? null, absent: !loc, n: 0, ok: 0, rules: {}, noneIds: [] };
         e.n++;
-        const trueSerie = e.serie;
-        const keys = trueSerie ? (en[trueSerie]?.[r.set_id] ?? {}) : {};
+        const keys = loc ? (sections.find(([l]) => l === loc.lang)?.[1][loc.serie]?.[r.set_id] ?? {}) : {};
         const keySet = new Set(Object.keys(keys));
         if (keySet.has(id)) {
           e.ok++;
@@ -60,16 +63,19 @@ export async function GET(request: Request) {
         plan.set(r.set_id, e);
       }
       const out = Object.fromEntries(
-        [...plan.entries()].filter(([, v]) => v.n - v.ok > 0).map(([k, v]) => [k, { serie: v.serie, absent: v.absent, n: v.n, bad: v.n - v.ok, rules: v.rules, noneIds: v.noneIds }]),
+        [...plan.entries()]
+          .filter(([, v]) => v.n - v.ok > 0 || v.absent)
+          .map(([k, v]) => [k, { lang: v.lang, serie: v.serie, absent: v.absent, n: v.n, bad: v.n - v.ok, rules: v.rules, noneIds: v.noneIds }]),
       );
-      return NextResponse.json({ setsWithIssues: Object.keys(out).length, plan: out });
+      return NextResponse.json({ langs, setsWithIssues: Object.keys(out).length, plan: out });
     }
 
-    // per-set diff mode: ?set=swsh9tg → manifest keys vs db ids with suggested fixes
+    // per-set diff mode: ?set=swsh9tg -> manifest keys vs db ids with suggested fixes
     const onlySet = params.get("set");
     if (onlySet) {
-      const serie = index.get(onlySet) ?? null;
-      const keys = serie ? Object.keys(en[serie][onlySet] ?? {}) : [];
+      const loc = index.get(onlySet) ?? null;
+      const sec = loc ? sections.find(([l]) => l === loc.lang)?.[1] : undefined;
+      const keys = loc && sec ? Object.keys(sec[loc.serie]?.[onlySet] ?? {}) : [];
       const dbRows = rows.filter((r) => r.set_id === onlySet);
       const keySet = new Set(keys);
       const diff = dbRows.map((r) => {
@@ -92,18 +98,19 @@ export async function GET(request: Request) {
       });
       return NextResponse.json({
         set: onlySet,
-        manifestSerie: serie,
+        manifestLang: loc?.lang ?? null,
+        manifestSerie: loc?.serie ?? null,
         manifestKeyCount: keys.length,
         sampleKeys: keys.slice(0, 12),
         dbCount: dbRows.length,
-        unmatched: diff.filter((d) => d.fix !== null || !keySet.has(d.url)).slice(0, 400),
+        unmatched: diff.filter((d) => !keySet.has(d.url)).slice(0, 400),
         unmatchedCount: diff.filter((d) => !keySet.has(d.url)).length,
       });
     }
 
     let ok = 0;
     let nonTcgdex = 0;
-    const badSerie = new Map<string, { db: string; manifest: string; n: number }>();
+    const badLoc = new Map<string, { lang: string; serie: string; n: number }>();
     const badId = new Map<string, { rule: string; n: number; samples: string[] }>();
     const missing: { set: string; id: string }[] = [];
 
@@ -114,32 +121,32 @@ export async function GET(request: Request) {
         continue;
       }
       const p = u.split("/");
-      const [, , , , serie, set, id] = p;
-      if (en[serie]?.[set]?.[id]) {
+      const [, , , , langU, serieU, set, id] = p;
+      const secU = sections.find(([l]) => l === langU)?.[1];
+      if (secU?.[serieU]?.[set]?.[id]) {
         ok++;
         continue;
       }
-      const trueSerie = index.get(set);
-      if (trueSerie && en[trueSerie]?.[set]?.[id]) {
-        const e = badSerie.get(set) ?? { db: serie, manifest: trueSerie, n: 0 };
+      const loc = index.get(set);
+      const sec = loc ? sections.find(([l]) => l === loc.lang)?.[1] : undefined;
+      if (loc && sec?.[loc.serie]?.[set]?.[id]) {
+        const e = badLoc.get(set) ?? { lang: loc.lang, serie: loc.serie, n: 0 };
         e.n++;
-        badSerie.set(set, e);
+        badLoc.set(set, e);
         continue;
       }
-      const keys: Record<string, string> | undefined = trueSerie ? en[trueSerie]?.[set] : en[serie]?.[set];
+      const keys = loc && sec ? Object.keys(sec[loc.serie]?.[set] ?? {}) : [];
+      const keySet = new Set(keys);
       let rule: string | null = null;
-      if (keys) {
-        const num = /^\d+$/.test(id) ? parseInt(id, 10) : NaN;
-        if (!Number.isNaN(num)) {
-          if (keys[String(num)]) rule = "unpad";
-          else if (keys[String(num).padStart(3, "0")]) rule = "pad3";
-          else if (keys[String(num).padStart(2, "0")]) rule = "pad2";
-        }
-        if (!rule) {
-          const lower = id.toLowerCase();
-          const hit = Object.keys(keys).find((k) => k.toLowerCase() === lower);
-          if (hit) rule = "case:" + hit;
-        }
+      const num = /^\d+$/.test(id) ? parseInt(id, 10) : NaN;
+      if (!Number.isNaN(num)) {
+        if (keySet.has(String(num))) rule = "unpad";
+        else if (keySet.has(String(num).padStart(3, "0"))) rule = "pad3";
+        else if (keySet.has(String(num).padStart(2, "0"))) rule = "pad2";
+      }
+      if (!rule && keys.length) {
+        const hit = keys.find((k) => k.toLowerCase() === id.toLowerCase());
+        if (hit) rule = "case:" + hit;
       }
       if (rule) {
         const e = badId.get(set) ?? { rule, n: 0, samples: [] };
@@ -155,8 +162,8 @@ export async function GET(request: Request) {
       total: rows.length,
       ok,
       nonTcgdex,
-      badSerieCount: [...badSerie.values()].reduce((a, b) => a + b.n, 0),
-      badSerie: Object.fromEntries(badSerie),
+      badLocCount: [...badLoc.values()].reduce((a, b) => a + b.n, 0),
+      badLoc: Object.fromEntries(badLoc),
       badIdCount: [...badId.values()].reduce((a, b) => a + b.n, 0),
       badId: Object.fromEntries(badId),
       missingCount: missing.length,
