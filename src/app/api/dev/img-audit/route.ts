@@ -132,6 +132,12 @@ export async function GET(request: Request) {
       const p = (u ?? "").split("/");
       return { lang: p[3] ?? "", serie: p[4] ?? "", set: p[5] ?? "", id: p[6] ?? "" };
     };
+    async function flush(rec: Rec, buf: Rec[]) {
+      buf.push(rec);
+      if (buf.length >= 20) {
+        await writeRecs(buf.splice(0, buf.length));
+      }
+    }
     async function writeRecs(recs: Rec[]) {
       for (let i = 0; i < recs.length; i += 200) {
         const { error } = await sb.from("tcg_img_fix").upsert(recs.slice(i, i + 200), { onConflict: "set_id,url_id" });
@@ -297,6 +303,7 @@ export async function GET(request: Request) {
       const lim = Math.min(900, Math.max(1, parseInt(params.get("lim") ?? "400", 10) || 400));
       const dead = (params.get("retry") ? [...(await readFix("dead")), ...(await readFix("dead2"))] : await readFix("dead")).slice(0, lim);
       const recs: Rec[] = [];
+      const buf: Rec[] = [];
       const mirrorStats: Record<string, number> = {};
       for (const d of dead) {
         const nm = (nameOf.get(`${d.set_id}|${d.url_id}`) ?? "").toLowerCase();
@@ -330,13 +337,13 @@ export async function GET(request: Request) {
             }
           }
         }
-        recs.push(
-          pick
-            ? { set_id: d.set_id, url_id: d.url_id, status: "alias", new_small: pick.small, new_large: pick.large, source: pick.via }
-            : { set_id: d.set_id, url_id: d.url_id, status: "dead2", new_small: null, new_large: null, source: null },
-        );
+        const rec: Rec = pick
+          ? { set_id: d.set_id, url_id: d.url_id, status: "alias", new_small: pick.small, new_large: pick.large, source: pick.via }
+          : { set_id: d.set_id, url_id: d.url_id, status: "dead2", new_small: null, new_large: null, source: null };
+        recs.push(rec);
+        await flush(rec, buf);
       }
-      await writeRecs(recs);
+      await writeRecs(buf);
       return NextResponse.json({
         scanned: dead.length,
         alias: recs.filter((r) => r.status === "alias").length,
@@ -371,8 +378,11 @@ export async function GET(request: Request) {
 
     // ---- name pass: last resort, exact card-name lookup across the whole catalogue
     if (params.get("name")) {
-      const lim = Math.min(400, Math.max(1, parseInt(params.get("lim") ?? "150", 10) || 150));
-      const dead = (await readFix("dead2")).filter((d) => !NO_NAME_MATCH.has(d.set_id)).slice(0, lim);
+      const lim = Math.min(200, Math.max(1, parseInt(params.get("lim") ?? "40", 10) || 40));
+      const seen = new Set<string>();
+      const dead = [...(await readFix("dead2")), ...(await readFix("dead3"))]
+        .filter((d) => !NO_NAME_MATCH.has(d.set_id) && !seen.has(`${d.set_id}|${d.url_id}`) && seen.add(`${d.set_id}|${d.url_id}`))
+        .slice(0, lim);
       const cardCache = new Map<string, any[] | null>();
       async function byName(name: string) {
         const key = name.toLowerCase();
@@ -398,6 +408,7 @@ export async function GET(request: Request) {
         return arr;
       }
       const recs: Rec[] = [];
+      const buf: Rec[] = [];
       for (const d of dead) {
         const nm = (nameOf.get(`${d.set_id}|${d.url_id}`) ?? "").trim();
         let pick: { small: string; large: string; via: string } | null = null;
@@ -413,13 +424,13 @@ export async function GET(request: Request) {
             }
           }
         }
-        recs.push(
-          pick
-            ? { set_id: d.set_id, url_id: d.url_id, status: "name", new_small: pick.small, new_large: pick.large, source: pick.via }
-            : { set_id: d.set_id, url_id: d.url_id, status: "dead3", new_small: null, new_large: null, source: null },
-        );
+        const rec: Rec = pick
+          ? { set_id: d.set_id, url_id: d.url_id, status: "name", new_small: pick.small, new_large: pick.large, source: pick.via }
+          : { set_id: d.set_id, url_id: d.url_id, status: "dead3", new_small: null, new_large: null, source: null };
+        recs.push(rec);
+        await flush(rec, buf);
       }
-      await writeRecs(recs);
+      await writeRecs(buf);
       return NextResponse.json({
         scanned: dead.length,
         name: recs.filter((r) => r.status === "name").length,
