@@ -37,7 +37,6 @@ export function OpeningStudio({
   pack,
   tiers,
   quantity,
-  maxQty,
   onClose,
   onFinished,
 }: {
@@ -53,8 +52,6 @@ export function OpeningStudio({
   };
   tiers: TierRow[];
   quantity: number;
-  /** remaining packs the player may open today (from the pack page, 1–50) */
-  maxQty?: number;
   onClose: () => void;
   onFinished: (balance: number) => void;
 }) {
@@ -84,8 +81,8 @@ export function OpeningStudio({
   const started = useRef(false);
   const dragRef = useRef(0);
 
-  /** per-session cap: today's remaining limit from the pack page, clamped to the global 1–50 bulk limit */
-  const cap = Math.max(1, Math.min(50, maxQty ?? 50));
+  /** per-transaction bulk limit (server accepts 1–50 packs per open) */
+  const cap = 50;
   const qtyClamped = Math.max(1, Math.min(cap, qty));
 
   useEffect(() => setSound(isSoundEnabled()), []);
@@ -132,8 +129,10 @@ export function OpeningStudio({
       setCursor(0);
       setAuto(false);
       setFlipped({});
+      // warm only the small scans (low.webp) so the gate is short — every card in the
+      // DB now has a real image; the hi-res scan streams in while each card flips
       await preloadImages(
-        [cardBack || DEFAULT_CARD_BACK, ...res.pulls.map((c) => c.image_large || c.image_small || "")],
+        [cardBack || DEFAULT_CARD_BACK, ...res.pulls.map((c) => c.image_small || c.image_large || "")],
         { timeout: 6000, onProgress: (done, total) => setArt({ done, total }) },
       );
       ok = true;
@@ -192,35 +191,63 @@ export function OpeningStudio({
     setTilt({ x: px * 14, y: -py * 14 });
   };
 
-  const swipeStart = useRef<{ x: number; y: number } | null>(null);
+  // --- drag-to-open slider (under the pack): drag the thumb left → right to tear ---
+  const sliderRef = useRef<HTMLDivElement>(null);
+  const [sliderActive, setSliderActive] = useState(false);
 
-  const beginSwipe = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (phase !== "pack" || ripping) return;
+  const setSlider = (v: number) => {
+    dragRef.current = v;
+    setDrag(v);
+  };
+
+  const sliderProgress = (clientX: number) => {
+    const rect = sliderRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    const thumb = 56; // w-14
+    const span = Math.max(1, rect.width - thumb);
+    setSlider(Math.min(1, Math.max(0, (clientX - rect.left - thumb / 2) / span)));
+  };
+
+  const sliderDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (phase !== "pack" || busy || ripping) return;
     e.currentTarget.setPointerCapture?.(e.pointerId);
-    swipeStart.current = { x: e.clientX, y: e.clientY };
+    setSliderActive(true);
+    sliderProgress(e.clientX);
   };
 
-  const onSwipe = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (!swipeStart.current || phase !== "pack") return;
-    const rect = e.currentTarget.getBoundingClientRect();
-    const dx = Math.abs(e.clientX - swipeStart.current.x);
-    const dy = Math.abs(e.clientY - swipeStart.current.y) * 0.85;
-    const next = Math.min(1, Math.max(dx, dy) / (rect.width * 0.52));
-    dragRef.current = next;
-    setDrag(next);
+  const sliderMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!sliderActive) return;
+    sliderProgress(e.clientX);
   };
 
-  const endSwipe = () => {
-    const pulled = dragRef.current;
-    swipeStart.current = null;
-    if (pulled > 0.34) {
+  const sliderUp = () => {
+    if (!sliderActive) return;
+    setSliderActive(false);
+    if (dragRef.current >= 0.98) {
+      setSlider(1);
       tear();
       return;
     }
-    dragRef.current = 0;
-    setDrag(0);
-    // a tap (no real drag) on the pack also opens it
-    if (pulled < 0.12) tear();
+    setSlider(0);
+  };
+
+  const sliderKey = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (phase !== "pack" || busy || ripping) return;
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      tear();
+      return;
+    }
+    if (e.key === "ArrowRight") {
+      e.preventDefault();
+      const v = Math.min(1, dragRef.current + 0.15);
+      setSlider(v);
+      if (v >= 1) tear();
+    }
+    if (e.key === "ArrowLeft") {
+      e.preventDefault();
+      setSlider(Math.max(0, dragRef.current - 0.15));
+    }
   };
 
   const pulls = result?.pulls ?? [];
@@ -382,10 +409,6 @@ export function OpeningStudio({
                     ? "transform 420ms cubic-bezier(.2,.8,.2,1)"
                     : undefined,
               }}
-              onPointerDown={beginSwipe}
-              onPointerMove={onSwipe}
-              onPointerUp={endSwipe}
-              onPointerCancel={endSwipe}
             >
               <div className="relative w-full overflow-hidden rounded-xl">
                 <PackCover
@@ -429,23 +452,59 @@ export function OpeningStudio({
 
                 <div className="pointer-events-none absolute inset-x-0 bottom-3 text-center">
                   <span className="inline-flex items-center gap-1.5 rounded-full bg-black/55 px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.22em] text-white/70 backdrop-blur-sm">
-                    <ChevronLeft className="h-3 w-3 animate-pulse" />
-                    {lang === "th" ? "ปัดเพื่อฉีก" : "Swipe to tear"}
                     <ChevronRight className="h-3 w-3 animate-pulse" />
+                    {lang === "th" ? "ลากแถบด้านล่างเพื่อเปิด" : "Drag the bar below to open"}
                   </span>
                 </div>
               </div>
             </div>
           </div>
 
-          <div className="mt-6 w-full">
-            <div className="mb-3 h-1.5 w-full overflow-hidden rounded-full bg-white/10">
+          {/* drag-to-open slider */}
+          <div className="mt-6 w-full select-none">
+            <div
+              ref={sliderRef}
+              role="slider"
+              tabIndex={0}
+              aria-label={lang === "th" ? "ลากเพื่อเปิดซอง" : "Drag to open"}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={Math.round(drag * 100)}
+              onKeyDown={sliderKey}
+              onPointerDown={sliderDown}
+              onPointerMove={sliderMove}
+              onPointerUp={sliderUp}
+              onPointerCancel={sliderUp}
+              className={cn(
+                "relative flex h-14 w-full touch-none items-center overflow-hidden rounded-full border border-white/12 bg-black/40 outline-none transition-shadow",
+                sliderActive ? "cursor-grabbing ring-2 ring-violet-400/50" : "cursor-grab focus-visible:ring-2 focus-visible:ring-violet-400/40",
+              )}
+            >
               <div
-                className="h-full rounded-full bg-gradient-to-r from-violet via-[#a78bfa] to-cyan transition-[width] duration-150"
-                style={{ width: `${Math.round(drag * 100)}%` }}
+                className="pointer-events-none absolute inset-y-0 left-0 rounded-full bg-gradient-to-r from-violet/75 via-[#a78bfa]/75 to-cyan/75"
+                style={{
+                  width: `calc(${drag} * (100% - 3.5rem) + 3.5rem)`,
+                  transition: sliderActive ? undefined : "width 300ms cubic-bezier(.2,.8,.2,1)",
+                }}
               />
+              <div className="pointer-events-none absolute inset-0 flex items-center justify-center gap-1.5 text-[11px] font-bold uppercase tracking-[0.2em] text-white/60">
+                <ChevronLeft className={cn("h-3.5 w-3.5", drag > 0.05 && "opacity-0")} />
+                {lang === "th" ? "ลากเพื่อฉีกซอง" : "Drag to tear"}
+                <ChevronRight className="h-3.5 w-3.5 animate-pulse" />
+              </div>
+              <div
+                className="pointer-events-none absolute top-1/2 z-10 flex h-12 w-14 items-center justify-center rounded-full bg-gradient-to-b from-white/95 to-white/70 shadow-[0_10px_24px_-8px_rgba(0,0,0,0.95),inset_0_-2px_4px_rgba(0,0,0,0.15)]"
+                style={{
+                  left: `calc(${drag} * (100% - 3.5rem) + 1.75rem)`,
+                  transform: "translate(-50%, -50%)",
+                  transition: sliderActive ? undefined : "left 300ms cubic-bezier(.2,.8,.2,1)",
+                }}
+              >
+                <ChevronRight className="h-5 w-5 text-[#241a06]" />
+              </div>
             </div>
-            <div className="mb-3 flex items-center justify-center gap-2">
+
+            <div className="mb-3 mt-3 flex items-center justify-center gap-2">
               <button
                 type="button"
                 aria-label={lang === "th" ? "ลดจำนวนซอง" : "Fewer packs"}
@@ -468,12 +527,12 @@ export function OpeningStudio({
               >
                 +
               </button>
+              <span className="ml-2 text-xs font-semibold text-gold">
+                {fmt(pack.price_points * qtyClamped)} {t("common.points")}
+              </span>
             </div>
-            <Button className="w-full" size="lg" onClick={tear} loading={ripping} disabled={ripping}>
-              {lang === "th" ? "ฉีกซอง" : "Tear open"} · {fmt(pack.price_points * qtyClamped)} {t("common.points")}
-            </Button>
-            <p className="mt-2 text-center text-[11px] text-white/35">
-              {lang === "th" ? "ฉีกได้ต่อเนื่อง — ปรับจำนวนซองแล้วกดฉีกอีกครั้งได้เลย" : "Open as many as you like — adjust the count and tear again"}
+            <p className="mt-1 text-center text-[11px] text-white/35">
+              {lang === "th" ? "ลากแถบไปทางขวาเพื่อฉีกซอง — เปิดได้ไม่จำกัดตามพอยต์ของคุณ" : "Drag the slider right to tear — open as many as your points allow"}
             </p>
             {openError && (
               <div className="mt-3 rounded-xl border border-red-400/30 bg-red-500/10 px-3 py-2 text-center text-[12px] font-medium text-red-200">
@@ -502,7 +561,7 @@ export function OpeningStudio({
           <div className="animate-up w-[min(88vw,430px)]" onClick={(e) => e.stopPropagation()}>
             <div
               className={cn(
-                "relative",
+                "relative overflow-hidden rounded-2xl",
                 zoom.tier === "secret" && "fx-frame fx-secret",
                 zoom.tier === "illustration" && "fx-frame fx-illustration",
                 zoom.tier === "ultra" && "fx-frame fx-ultra",
@@ -592,7 +651,7 @@ export function OpeningStudio({
           </div>
           <div className="mt-6 flex items-center gap-2 text-sm text-white/70">
             <Loader2 className="h-4 w-4 animate-spin text-violet-300" />
-            {lang === "th" ? "กำลังสับไพ่และเตรียมภาพการ์ด..." : "Shuffling and preparing the art…"}
+            {lang === "th" ? "กำลังทำการโหลดภาพการ์ด" : "Loading card images"}
           </div>
           {art.total > 0 && (
             <>

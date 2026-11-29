@@ -33,9 +33,12 @@ export default function PacksView({ initialPacks = null }: { initialPacks?: Pack
   }, []);
 
   const seriesList = useMemo(() => {
-    const s = new Set<string>();
-    (all ?? []).forEach((p) => p.series_name && s.add(p.series_name));
-    return Array.from(s).sort();
+    const counts = new Map<string, number>();
+    (all ?? []).forEach((p) => {
+      if (!p.series_name) return;
+      counts.set(p.series_name, (counts.get(p.series_name) ?? 0) + 1);
+    });
+    return Array.from(counts.entries()).sort((a, b) => a[0].localeCompare(b[0]));
   }, [all]);
 
   const filtered = useMemo(() => {
@@ -89,16 +92,16 @@ export default function PacksView({ initialPacks = null }: { initialPacks?: Pack
 
   const chip = (active: boolean) =>
     cn(
-      "shrink-0 rounded-lg border px-3 py-1.5 text-xs font-semibold transition whitespace-nowrap",
+      "shrink-0 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition whitespace-nowrap",
       active
-        ? "border-violet-400/60 bg-violet-500/20 text-white"
-        : "border-white/10 bg-white/5 text-white/55 hover:border-white/20 hover:text-white",
+        ? "border-transparent bg-gradient-to-r from-violet-500/45 to-cyan-500/35 text-white shadow-[0_0_16px_-4px_rgba(124,92,255,0.75)] ring-1 ring-violet-400/40"
+        : "border-white/10 bg-white/[0.04] text-white/50 hover:border-white/25 hover:text-white",
     );
 
   const sortOptions: { key: SortKey; th: string; en: string }[] = [
-    { key: "new", th: "ใหม่→เก่า", en: "Newest" },
-    { key: "old", th: "เก่า→ใหม่", en: "Oldest" },
-    { key: "price", th: "ราคาน้อย→มาก", en: "Price low→high" },
+    { key: "new", th: "ใหม่สุด", en: "Newest" },
+    { key: "old", th: "เก่าสุด", en: "Oldest" },
+    { key: "price", th: "ราคา", en: "Price" },
     { key: "featured", th: "แนะนำ", en: "Featured" },
   ];
 
@@ -120,31 +123,58 @@ export default function PacksView({ initialPacks = null }: { initialPacks?: Pack
         </div>
       </div>
 
-      <div className="relative mt-5">
-        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-white/30" />
-        <Input
-          value={q}
-          onChange={(e) => {
-            setQ(e.target.value);
-            setPage(1);
-          }}
-          placeholder={t("packs.search.ph")}
-          className="pl-9"
-        />
+      <div className="mt-5 flex flex-col gap-2.5 sm:flex-row sm:items-center">
+        <div className="relative min-w-0 flex-1">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-white/30" />
+          <Input
+            value={q}
+            onChange={(e) => {
+              setQ(e.target.value);
+              setPage(1);
+            }}
+            placeholder={t("packs.search.ph")}
+            className="pl-9"
+          />
+        </div>
+        <div
+          className="flex shrink-0 items-center gap-0.5 self-start rounded-xl border border-white/10 bg-black/30 p-1 sm:self-auto"
+          role="group"
+          aria-label={lang === "th" ? "เรียงลำดับ" : "Sort"}
+        >
+          <ArrowDownWideNarrow className="ml-1.5 mr-0.5 h-3.5 w-3.5 shrink-0 text-white/40" aria-hidden />
+          {sortOptions.map((o) => (
+            <button
+              key={o.key}
+              type="button"
+              onClick={() => {
+                setSort(o.key);
+                setPage(1);
+              }}
+              className={cn(
+                "rounded-lg px-2.5 py-1.5 text-[11px] font-bold transition whitespace-nowrap",
+                sort === o.key
+                  ? "bg-gradient-to-r from-violet-500/45 to-cyan-500/30 text-white shadow-[0_0_14px_-4px_rgba(124,92,255,0.7)]"
+                  : "text-white/45 hover:text-white",
+              )}
+            >
+              {lang === "th" ? o.th : o.en}
+            </button>
+          ))}
+        </div>
       </div>
 
-      <div className="mt-3 flex items-center gap-1">
+      <div className="mt-2.5 flex items-center gap-1">
         <button
           type="button"
           onClick={() => nudgeChips(-1)}
           aria-label={lang === "th" ? "เลื่อนซ้าย" : "Scroll left"}
-          className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-white/5 text-white/55 transition hover:border-white/20 hover:text-white sm:flex"
+          className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-full border border-white/10 bg-white/5 text-white/55 transition hover:border-white/20 hover:text-white sm:flex"
         >
           <ChevronLeft className="h-4 w-4" />
         </button>
         <div
           ref={chipRowRef}
-          className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [mask-image:linear-gradient(90deg,transparent,#000_14px,#000_calc(100%-14px),transparent)] [&::-webkit-scrollbar]:hidden"
         >
           <button type="button" onClick={() => { setStatus("sellable"); setPage(1); }} className={chip(status === "sellable")}>
             {lang === "th" ? "เปิดขาย" : "On sale"}
@@ -152,55 +182,27 @@ export default function PacksView({ initialPacks = null }: { initialPacks?: Pack
           <button type="button" onClick={() => { setStatus("all"); setPage(1); }} className={chip(status === "all")}>
             {lang === "th" ? "ทั้งหมด" : "All"}
           </button>
-          <span className="mx-1 h-4 w-px shrink-0 bg-white/10" aria-hidden />
+          <span className="mx-1 h-4 w-px shrink-0 bg-white/15" aria-hidden />
           <button type="button" onClick={() => { setSeries("all"); setPage(1); }} className={chip(series === "all")}>
             {lang === "th" ? "ทุกซีรีส์" : "All series"}
           </button>
-          {seriesList.map((s) => (
+          {seriesList.map(([s, n]) => (
             <button key={s} type="button" onClick={() => { setSeries(s); setPage(1); }} className={chip(series === s)}>
               {s}
+              <span className={cn("ml-1.5 rounded-full px-1.5 py-[1px] text-[9px] font-bold tabular-nums", series === s ? "bg-black/30 text-white/80" : "bg-white/10 text-white/40")}>
+                {n}
+              </span>
             </button>
           ))}
-          <span className="mx-1 h-4 w-px shrink-0 bg-white/10" aria-hidden />
-          {sortOptions
-            .filter((o) => o.key !== "new" && o.key !== "old")
-            .map((o) => (
-              <button key={o.key} type="button" onClick={() => { setSort(o.key); setPage(1); }} className={chip(sort === o.key)}>
-                {lang === "th" ? o.th : o.en}
-              </button>
-            ))}
         </div>
         <button
           type="button"
           onClick={() => nudgeChips(1)}
           aria-label={lang === "th" ? "เลื่อนขวา" : "Scroll right"}
-          className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-white/5 text-white/55 transition hover:border-white/20 hover:text-white sm:flex"
+          className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-full border border-white/10 bg-white/5 text-white/55 transition hover:border-white/20 hover:text-white sm:flex"
         >
           <ChevronRight className="h-4 w-4" />
         </button>
-        <div className="flex shrink-0 items-center gap-1 rounded-lg border border-white/10 bg-black/30 p-1" role="group" aria-label={lang === "th" ? "เรียงลำดับ" : "Sort"}>
-          <ArrowDownWideNarrow className="ml-1.5 h-3.5 w-3.5 text-white/40" aria-hidden />
-          <button
-            type="button"
-            onClick={() => { setSort("new"); setPage(1); }}
-            className={cn(
-              "rounded-md px-2.5 py-1 text-[11px] font-semibold transition whitespace-nowrap",
-              sort === "new" ? "bg-violet-500/30 text-white" : "text-white/50 hover:text-white",
-            )}
-          >
-            {lang === "th" ? "ใหม่→เก่า" : "Newest"}
-          </button>
-          <button
-            type="button"
-            onClick={() => { setSort("old"); setPage(1); }}
-            className={cn(
-              "rounded-md px-2.5 py-1 text-[11px] font-semibold transition whitespace-nowrap",
-              sort === "old" ? "bg-violet-500/30 text-white" : "text-white/50 hover:text-white",
-            )}
-          >
-            {lang === "th" ? "เก่า→ใหม่" : "Oldest"}
-          </button>
-        </div>
       </div>
 
       <div ref={gridRef} className="mt-4 grid grid-cols-2 gap-3 scroll-mt-24 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">

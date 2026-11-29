@@ -1,7 +1,31 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { supabase } from "@/lib/supabase";
 import { cn } from "@/lib/utils";
 import { PACK_ART_SLUGS, packArtUrl } from "@/lib/pack-art";
+
+export type PackCoverStyle = "photo" | "generated";
+
+let cachedStyle: PackCoverStyle | undefined;
+
+/** admin-controlled pack art style (tcg_settings.pack_cover_style) — photo by default */
+export function usePackCoverStyle(): PackCoverStyle {
+  const [style, setStyle] = useState<PackCoverStyle>(cachedStyle ?? "photo");
+  useEffect(() => {
+    if (cachedStyle !== undefined) return;
+    void supabase
+      .from("tcg_settings")
+      .select("key,value")
+      .eq("key", "pack_cover_style")
+      .maybeSingle()
+      .then(({ data }) => {
+        const value = String(data?.value ?? "").replace(/^"|"$/g, "");
+        cachedStyle = value === "generated" ? "generated" : "photo";
+        setStyle(cachedStyle);
+      });
+  }, []);
+  return style;
+}
 
 export type CoverPack = {
   slug: string;
@@ -53,6 +77,7 @@ const crimpStyle: React.CSSProperties = {
  */
 export function PackCover({ pack, className }: { pack: CoverPack; className?: string }) {
   const h = hue(pack.slug);
+  const style = usePackCoverStyle();
   const logo = asset(pack.config?.logo);
   const symbol = asset(pack.config?.symbol);
   const cards = pack.config?.cards_per_pack ?? 10;
@@ -63,8 +88,9 @@ export function PackCover({ pack, className }: { pack: CoverPack; className?: st
   const accent = `hsl(${h} 85% 62%)`;
   const accent2 = `hsl(${(h + 50) % 360} 90% 66%)`;
 
-  // Real booster-pack photography first, generated design as fallback
-  const hasPhoto = PACK_ART_SLUGS.has(pack.slug) && photoOk;
+  // Real booster-pack photography first, generated design as fallback.
+  // Admin can force the generated design via tcg_settings.pack_cover_style = "generated".
+  const hasPhoto = style === "photo" && PACK_ART_SLUGS.has(pack.slug) && photoOk;
 
   return (
     <div
@@ -194,10 +220,6 @@ export function PackCover({ pack, className }: { pack: CoverPack; className?: st
             Sealed · TCGBet
           </span>
         </div>
-
-        {/* crimped bottom seal */}
-        <div className="h-px w-full shrink-0 bg-white/15" aria-hidden />
-        <div style={crimpStyle} aria-hidden />
       </div>
       </>
       )}

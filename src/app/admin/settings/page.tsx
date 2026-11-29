@@ -7,16 +7,28 @@ import { useConfirm } from "@/components/confirm";
 import { useI18n } from "@/lib/i18n";
 import { ImageUpload } from "@/components/image-upload";
 import { Button, Card, Input, Skeleton } from "@/components/ui";
+import { cn } from "@/lib/utils";
 
 type Field = {
   key: string;
   label: [string, string];
-  type: "text" | "number" | "image";
+  type: "text" | "number" | "image" | "toggle";
   folder?: string;
   hint?: [string, string];
+  options?: { value: string; label: [string, string] }[];
 };
 
 const editable: Field[] = [
+  {
+    key: "pack_cover_style",
+    label: ["สไตล์หน้าปกซอง", "Pack cover style"],
+    type: "toggle",
+    hint: ["ภาพถ่าย = ใช้รูปซองจริง / ดีไซน์ = ใช้งานดีไซน์ฟอยล์ที่วาดให้", "Photo = real booster-pack photos / Generated = the drawn foil design"],
+    options: [
+      { value: "photo", label: ["ภาพถ่ายจริง", "Real photos"] },
+      { value: "generated", label: ["ดีไซน์ฟอยล์", "Generated foil"] },
+    ],
+  },
   { key: "store_name", label: ["ชื่อร้าน", "Store name"], type: "text" },
   { key: "store_tagline", label: ["สโลแกน", "Tagline"], type: "text" },
   {
@@ -118,8 +130,9 @@ export default function AdminSettings() {
 
   if (loading) return <Skeleton className="h-96 w-full" />;
 
-  const textFields = editable.filter((f) => f.type !== "image");
+  const textFields = editable.filter((f) => f.type !== "image" && f.type !== "toggle");
   const imageFields = editable.filter((f) => f.type === "image");
+  const toggleFields = editable.filter((f) => f.type === "toggle");
 
   return (
     <div>
@@ -159,6 +172,33 @@ export default function AdminSettings() {
           {lang === "th" ? "ค่าทั่วไป" : "General"}
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
+          {toggleFields.map((f) => (
+            <div key={f.key} className="text-xs text-white/50">
+              {lang === "th" ? f.label[0] : f.label[1]}
+              <div className="mt-1 flex rounded-xl border border-white/10 bg-black/30 p-1">
+                {(f.options ?? []).map((o) => {
+                  const active = (values[f.key] ?? "photo") === o.value;
+                  return (
+                    <button
+                      key={o.value}
+                      type="button"
+                      onClick={() => setValues((v) => ({ ...v, [f.key]: o.value }))}
+                      className={cn(
+                        "flex-1 rounded-lg px-3 py-1.5 text-[12px] font-semibold transition",
+                        active
+                          ? "bg-gradient-to-r from-violet-500/40 to-cyan-500/30 text-white shadow-[0_0_16px_-4px_rgba(124,92,255,0.6)] ring-1 ring-violet-400/40"
+                          : "text-white/45 hover:text-white/80",
+                      )}
+                    >
+                      {lang === "th" ? o.label[0] : o.label[1]}
+                    </button>
+                  );
+                })}
+              </div>
+              {f.hint && <span className="mt-1 block px-1 text-[10px] leading-relaxed text-white/30">{lang === "th" ? f.hint[0] : f.hint[1]}</span>}
+              <span className="mt-0.5 block px-1 font-mono text-[10px] text-white/20">{f.key}</span>
+            </div>
+          ))}
           {textFields.map((f) => (
             <label key={f.key} className="text-xs text-white/50">
               {lang === "th" ? f.label[0] : f.label[1]}
