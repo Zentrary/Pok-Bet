@@ -1,5 +1,6 @@
 "use client";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import type { Session } from "@supabase/supabase-js";
 import { LogOut, ShieldAlert, UserX } from "lucide-react";
 import { supabase, type Profile } from "@/lib/supabase";
@@ -215,6 +216,8 @@ function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, [load]);
 
+  const router = useRouter();
+
   const value = useMemo<AuthCtx>(
     () => ({
       session,
@@ -237,9 +240,12 @@ function AuthProvider({ children }: { children: React.ReactNode }) {
         await supabase.auth.signOut();
         setProfile(null);
         setBalance(0);
+        // always land on the home page after signing out, from any page
+        router.push("/");
+        router.refresh();
       },
     }),
-    [session, profile, balance, loading, load],
+    [session, profile, balance, loading, load, router],
   );
 
   return (
