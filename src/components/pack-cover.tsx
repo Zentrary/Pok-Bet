@@ -85,7 +85,6 @@ export function PackCover({ pack, className, compact = false }: { pack: CoverPac
       <div className="relative flex h-full flex-col items-center px-3 pb-4 pt-6 text-center">
         {/* set logo */}
         <div className="flex w-full items-center justify-center">
-          <span className="sr-only">{title}</span>
           <span
             aria-hidden
             className="font-display text-[13px] font-extrabold uppercase leading-tight tracking-[0.12em] text-white/95 drop-shadow"
@@ -96,8 +95,7 @@ export function PackCover({ pack, className, compact = false }: { pack: CoverPac
           {logo && (
             <img
               src={logo}
-              alt=""
-              aria-hidden
+              alt={title}
               onError={(e) => {
                 const el = e.currentTarget;
                 el.style.display = "none";
