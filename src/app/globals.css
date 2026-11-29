@@ -259,10 +259,16 @@ h1, h2, h3, h4, .font-display {
   55%, 100% { transform: translateX(230%) skewX(-18deg); }
 }
 
+.fx-frame {
+  position: relative;
+  /* keep the shine sweep inside the card — it used to paint outside the frame */
+  overflow: hidden;
+}
+
 .fx-frame::before {
   content: "";
   position: absolute;
-  inset: -1.5px;
+  inset: 0; /* ring paints just inside the frame so overflow-hidden keeps it visible */
   border-radius: 10px;
   padding: 1.5px;
   background: var(--fx-grad, #fff);

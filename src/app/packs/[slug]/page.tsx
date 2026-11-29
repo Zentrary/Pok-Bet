@@ -48,34 +48,13 @@ export default function PackPage({ params }: { params: Promise<{ slug: string }>
   const [opening, setOpening] = useState<number | null>(null);
   const [qty, setQty] = useState(1);
   const [qtyText, setQtyText] = useState("1");
-  const [openedToday, setOpenedToday] = useState(0);
-  const [dailyLimit, setDailyLimit] = useState<number | null>(null);
   const [poolOpen, setPoolOpen] = useState(false);
   const [pool, setPool] = useState<PoolCard[]>([]);
   const [poolLoading, setPoolLoading] = useState(false);
   const [poolQ, setPoolQ] = useState("");
   const [notFound, setNotFound] = useState(false);
 
-  useEffect(() => {
-    if (!pack?.id || !profile) return;
-    const start = new Date();
-    start.setHours(0, 0, 0, 0);
-    void Promise.all([
-      supabase.from("tcg_packs").select("per_user_daily_limit").eq("id", pack.id).maybeSingle(),
-      supabase
-        .from("tcg_pack_opens")
-        .select("quantity")
-        .eq("pack_id", pack.id)
-        .eq("user_id", profile.id)
-        .gte("created_at", start.toISOString()),
-    ]).then(([{ data: meta }, { data: rows }]) => {
-      setDailyLimit((meta?.per_user_daily_limit as number | null) ?? null);
-      setOpenedToday(((rows as { quantity: number }[]) ?? []).reduce((sum, r) => sum + Number(r.quantity ?? 0), 0));
-    });
-  }, [pack?.id, profile, opening]);
-
-  const remainingToday = dailyLimit === null ? null : Math.max(0, dailyLimit - openedToday);
-  const maxQty = remainingToday === null ? 50 : Math.max(1, Math.min(50, remainingToday));
+  // packs are gated only by the player's balance — no daily cap
 
   useEffect(() => {
     const load = async () => {
@@ -151,15 +130,6 @@ export default function PackPage({ params }: { params: Promise<{ slug: string }>
     if (!pack) return;
     if (pack.status !== "active") {
       push(t("pack.paused"), "error");
-      return;
-    }
-    if (remainingToday !== null && qty > remainingToday) {
-      push(
-        lang === "th"
-          ? `วันนี้เปิดซองนี้ได้อีก ${remainingToday} ซอง (ลิมิต ${dailyLimit} ซอง/วัน)`
-          : `Only ${remainingToday} more of this pack today (limit ${dailyLimit}/day)`,
-        "error",
-      );
       return;
     }
     if (balance < pack.price_points * qty) {
@@ -282,16 +252,16 @@ export default function PackPage({ params }: { params: Promise<{ slug: string }>
                   type="number"
                   inputMode="numeric"
                   min={1}
-                  max={99}
+                  max={50}
                   value={qtyText}
                   onChange={(e) => {
                     const raw = e.target.value.replace(/[^0-9]/g, "").slice(0, 2);
                     setQtyText(raw);
                     const n = Number(raw);
-                    if (n >= 1) setQty(Math.min(maxQty, n));
+                    if (n >= 1) setQty(Math.min(50, n));
                   }}
                   onBlur={() => {
-                    const n = Math.min(maxQty, Math.max(1, Number(qtyText) || 1));
+                    const n = Math.min(50, Math.max(1, Number(qtyText) || 1));
                     setQty(n);
                     setQtyText(String(n));
                   }}
@@ -302,7 +272,7 @@ export default function PackPage({ params }: { params: Promise<{ slug: string }>
                   type="button"
                   aria-label={lang === "th" ? "เพิ่มจำนวน" : "Increase"}
                   onClick={() => {
-                    const v = Math.min(maxQty, qty + 1);
+                    const v = Math.min(50, qty + 1);
                     setQty(v);
                     setQtyText(String(v));
                   }}
@@ -325,7 +295,7 @@ export default function PackPage({ params }: { params: Promise<{ slug: string }>
 
             <Button
               onClick={() => start(qty)}
-              disabled={pack.status !== "active" || remainingToday === 0}
+              disabled={pack.status !== "active"}
               size="lg"
               className="mt-3 w-full justify-between gap-3 whitespace-nowrap"
             >
@@ -342,7 +312,7 @@ export default function PackPage({ params }: { params: Promise<{ slug: string }>
 
             <div className="mt-2 flex flex-wrap items-center gap-1.5">
               <span className="text-[10px] uppercase tracking-wide text-white/30">{lang === "th" ? "ลัด" : "Quick"}</span>
-              {[1, 5, 10, 20, 30].map((q) => (
+              {[1, 5, 10, 20, 30, 50].map((q) => (
                 <button
                   key={q}
                   type="button"
@@ -361,11 +331,7 @@ export default function PackPage({ params }: { params: Promise<{ slug: string }>
                 </button>
               ))}
               <span className="ml-auto text-[11px] text-white/35">
-                {remainingToday !== null && dailyLimit !== null
-                  ? lang === "th"
-                    ? `เหลือ ${remainingToday}/${dailyLimit} ซองวันนี้`
-                    : `${remainingToday}/${dailyLimit} left today`
-                  : ""}
+                {lang === "th" ? "เปิดได้ไม่จำกัด — ตามพอยต์ของคุณ" : "Unlimited — gated only by your points"}
               </span>
             </div>
           </div>
@@ -491,7 +457,6 @@ export default function PackPage({ params }: { params: Promise<{ slug: string }>
           }}
           tiers={tiers.map((x) => ({ tier: x.tier, weight: x.weight }))}
           quantity={opening}
-          maxQty={maxQty}
           onClose={() => {
             setOpening(null);
             void refresh();

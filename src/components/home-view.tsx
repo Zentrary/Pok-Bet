@@ -92,8 +92,17 @@ export default function HomeView({
 
           <div className="relative z-10 mx-auto w-full max-w-[280px] sm:max-w-xs">
             <div className="absolute -inset-8 rounded-full bg-violet/20 blur-3xl" />
+            {/* official Mega Charizard X art peeking from behind the spotlight pack */}
+            <img
+              src="/hero-mega-charizard.png"
+              alt=""
+              aria-hidden
+              className="pointer-events-none absolute -right-[26%] -top-[13%] z-0 w-[74%] select-none drop-shadow-[0_18px_45px_rgba(0,0,0,0.75)]"
+              style={{ transform: "rotate(6deg)" }}
+              loading="lazy"
+            />
             <div className="relative animate-up" style={{ perspective: "1200px" }}>
-              <div className="card-3d" style={{ transform: "rotateY(-14deg) rotateX(6deg)" }}>
+              <div className="card-3d relative z-10" style={{ transform: "rotateY(-14deg) rotateX(6deg)" }}>
                 {spotlight ? (
                   <PackCover pack={toCover(spotlight)} />
                 ) : (

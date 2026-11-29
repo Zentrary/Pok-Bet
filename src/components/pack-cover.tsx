@@ -1,6 +1,31 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { supabase } from "@/lib/supabase";
 import { cn } from "@/lib/utils";
+import { PACK_ART_SLUGS, packArtUrl } from "@/lib/pack-art";
+
+export type PackCoverStyle = "photo" | "generated";
+
+let cachedStyle: PackCoverStyle | undefined;
+
+/** admin-controlled pack art style (tcg_settings.pack_cover_style) — photo by default */
+export function usePackCoverStyle(): PackCoverStyle {
+  const [style, setStyle] = useState<PackCoverStyle>(cachedStyle ?? "photo");
+  useEffect(() => {
+    if (cachedStyle !== undefined) return;
+    void supabase
+      .from("tcg_settings")
+      .select("key,value")
+      .eq("key", "pack_cover_style")
+      .maybeSingle()
+      .then(({ data }) => {
+        const value = String(data?.value ?? "").replace(/^"|"$/g, "");
+        cachedStyle = value === "generated" ? "generated" : "photo";
+        setStyle(cachedStyle);
+      });
+  }, []);
+  return style;
+}
 
 export type CoverPack = {
   slug: string;
@@ -52,14 +77,20 @@ const crimpStyle: React.CSSProperties = {
  */
 export function PackCover({ pack, className }: { pack: CoverPack; className?: string }) {
   const h = hue(pack.slug);
+  const style = usePackCoverStyle();
   const logo = asset(pack.config?.logo);
   const symbol = asset(pack.config?.symbol);
   const cards = pack.config?.cards_per_pack ?? 10;
   const title = cleanTitle(pack.name_en || pack.name);
   const [logoOk, setLogoOk] = useState(Boolean(logo));
   const [foilOk, setFoilOk] = useState(true);
+  const [photoOk, setPhotoOk] = useState(true);
   const accent = `hsl(${h} 85% 62%)`;
   const accent2 = `hsl(${(h + 50) % 360} 90% 66%)`;
+
+  // Real booster-pack photography first, generated design as fallback.
+  // Admin can force the generated design via tcg_settings.pack_cover_style = "generated".
+  const hasPhoto = style === "photo" && PACK_ART_SLUGS.has(pack.slug) && photoOk;
 
   return (
     <div
@@ -73,6 +104,17 @@ export function PackCover({ pack, className }: { pack: CoverPack; className?: st
         background: `radial-gradient(120% 80% at 50% 12%, ${accent}40, transparent 60%), linear-gradient(165deg, #171b26 0%, #0a0d14 55%, #10141d 100%)`,
       }}
     >
+      {hasPhoto && (
+        <img
+          src={packArtUrl(pack.slug)}
+          alt={title}
+          onError={() => setPhotoOk(false)}
+          className="absolute inset-0 h-full w-full object-cover"
+          loading="lazy"
+        />
+      )}
+      {!hasPhoto && (
+      <>
       {/* recoloured foil wrapper */}
       {foilOk && (
         <img
@@ -178,11 +220,9 @@ export function PackCover({ pack, className }: { pack: CoverPack; className?: st
             Sealed · TCGBet
           </span>
         </div>
-
-        {/* crimped bottom seal */}
-        <div className="h-px w-full shrink-0 bg-white/15" aria-hidden />
-        <div style={crimpStyle} aria-hidden />
       </div>
+      </>
+      )}
     </div>
   );
 }
