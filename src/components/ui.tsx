@@ -1,7 +1,70 @@
 "use client";
 import { cn } from "@/lib/utils";
 import { Loader2, X } from "lucide-react";
+import { useEffect } from "react";
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, SelectHTMLAttributes } from "react";
+
+const BODY_SCROLL_LOCK_PROPERTIES = ["position", "top", "left", "right", "overflow"] as const;
+type BodyScrollLockProperty = (typeof BODY_SCROLL_LOCK_PROPERTIES)[number];
+type BodyScrollStyle = { value: string; priority: string };
+
+let bodyScrollLockCount = 0;
+let bodyScrollLockY = 0;
+let bodyScrollLockElement: HTMLElement | null = null;
+let savedBodyScrollStyles: Record<BodyScrollLockProperty, BodyScrollStyle> | null = null;
+
+function acquireBodyScrollLock() {
+  if (bodyScrollLockCount === 0) {
+    bodyScrollLockElement = document.body;
+    bodyScrollLockY = window.scrollY;
+    savedBodyScrollStyles = {} as Record<BodyScrollLockProperty, BodyScrollStyle>;
+
+    for (const property of BODY_SCROLL_LOCK_PROPERTIES) {
+      savedBodyScrollStyles[property] = {
+        value: bodyScrollLockElement.style.getPropertyValue(property),
+        priority: bodyScrollLockElement.style.getPropertyPriority(property),
+      };
+    }
+
+    bodyScrollLockElement.style.setProperty("position", "fixed");
+    bodyScrollLockElement.style.setProperty("top", `-${bodyScrollLockY}px`);
+    bodyScrollLockElement.style.setProperty("left", "0");
+    bodyScrollLockElement.style.setProperty("right", "0");
+    bodyScrollLockElement.style.setProperty("overflow", "hidden");
+  }
+
+  bodyScrollLockCount += 1;
+  let released = false;
+
+  return () => {
+    if (released) return;
+    released = true;
+    bodyScrollLockCount -= 1;
+    if (bodyScrollLockCount > 0) return;
+
+    const body = bodyScrollLockElement;
+    const originalStyles = savedBodyScrollStyles;
+    if (body && originalStyles) {
+      for (const property of BODY_SCROLL_LOCK_PROPERTIES) {
+        const original = originalStyles[property];
+        if (original.value) body.style.setProperty(property, original.value, original.priority);
+        else body.style.removeProperty(property);
+      }
+    }
+
+    bodyScrollLockElement = null;
+    savedBodyScrollStyles = null;
+    window.scrollTo(0, bodyScrollLockY);
+  };
+}
+
+/** Freeze the document at its current scroll position while an overlay is open. */
+export function useBodyScrollLock(open: boolean) {
+  useEffect(() => {
+    if (!open) return;
+    return acquireBodyScrollLock();
+  }, [open]);
+}
 
 export function Button({
   className,
@@ -94,12 +157,13 @@ export function Modal({
   children: ReactNode;
   wide?: boolean;
 }) {
+  useBodyScrollLock(open);
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-[90] flex items-end justify-center bg-black/80 p-0 backdrop-blur-sm sm:items-center sm:p-6">
       <div
         className={cn(
-          "relative max-h-[92dvh] w-full overflow-y-auto rounded-t-3xl border border-white/12 bg-[#141720] shadow-[0_40px_120px_-40px_rgba(0,0,0,0.95)] sm:rounded-3xl",
+          "relative max-h-[92dvh] w-full overflow-y-auto overscroll-contain touch-pan-y rounded-t-3xl border border-white/12 bg-[#141720] shadow-[0_40px_120px_-40px_rgba(0,0,0,0.95)] sm:rounded-3xl",
           wide ? "sm:max-w-5xl" : "sm:max-w-lg",
         )}
       >
