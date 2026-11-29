@@ -73,12 +73,8 @@ export default function AdminTopups() {
       title: lang === "th" ? "อนุมัติเติมพอยต์?" : "Approve this top-up?",
       body:
         lang === "th"
-          ? row.slip_path
-            ? "พอยต์จะเข้าบัญชีผู้เล่นทันทีและไม่สามารถย้อนกลับได้"
-            : "รายการนี้ไม่มีสลิปแนบ — โปรดตรวจสอบการโอนในธนาคารก่อนอนุมัติ พอยต์จะเข้าบัญชีทันทีและย้อนกลับไม่ได้"
-          : row.slip_path
-            ? "Points are credited immediately and cannot be undone."
-            : "No slip attached — verify the bank transfer first. Points are credited immediately and cannot be undone.",
+          ? "พอยต์จะเข้าบัญชีผู้เล่นทันทีและไม่สามารถย้อนกลับได้"
+          : "Points are credited immediately and cannot be undone.",
       details: [
         { label: row.username ?? row.user_id, from: row.ref_code, to: `+${fmt(row.points)} pts` },
         { label: lang === "th" ? "ยอดเงิน" : "Amount", to: `฿${fmt(row.amount_thb)}` },
@@ -172,7 +168,7 @@ export default function AdminTopups() {
                       <Button size="sm" variant="danger" onClick={() => setRejecting(row)}>
                         <X className="h-3.5 w-3.5" /> {lang === "th" ? "ปฏิเสธ" : "Reject"}
                       </Button>
-                      <Button size="sm" variant="gold" onClick={() => void approve(row)} loading={busy === row.id}>
+                      <Button size="sm" variant="gold" onClick={() => void approve(row)} loading={busy === row.id} disabled={!row.slip_path} title={row.slip_path ? undefined : lang === "th" ? "ต้องมีรูปสลิปจึงจะอนุมัติได้" : "A slip is required before approving"}>
                         <Check className="h-3.5 w-3.5" /> {lang === "th" ? "อนุมัติ" : "Approve"}
                       </Button>
                     </>
@@ -207,9 +203,14 @@ export default function AdminTopups() {
               <div className="break-all text-[10px] text-white/30">hash: {viewing?.slip_hash?.slice(0, 32)}…</div>
               {viewing?.status === "pending" && (
                 <div className="grid gap-2 pt-2">
-                  <Button variant="gold" onClick={() => viewing && void approve(viewing)} loading={busy === viewing?.id}>
+                  <Button variant="gold" onClick={() => viewing && void approve(viewing)} loading={busy === viewing?.id} disabled={!viewing?.slip_path}>
                     <Check className="h-4 w-4" /> {lang === "th" ? "อนุมัติและเพิ่มพอยต์" : "Approve & credit"}
                   </Button>
+                  {!viewing?.slip_path && (
+                    <p className="text-center text-[11px] text-amber-300/80">
+                      {lang === "th" ? "รายการนี้ยังไม่มีรูปสลิป — ผู้เล่นต้องแนบสลิปก่อนจึงจะอนุมัติได้ (ปฏิเสธได้ตลอด)" : "No slip attached — the player must upload one before approval (reject is always available)."}
+                    </p>
+                  )}
                   <Button variant="danger" onClick={() => viewing && setRejecting(viewing)}>
                     <X className="h-4 w-4" /> {lang === "th" ? "ปฏิเสธ" : "Reject"}
                   </Button>

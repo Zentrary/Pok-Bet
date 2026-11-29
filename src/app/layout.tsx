@@ -8,8 +8,8 @@ const SITE_URL = "https://tcg-bet.vercel.app";
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: {
-    default: "TCGBet — แพลตฟอร์มเปิดซองการ์ดออนไลน์",
-    template: "%s",
+    default: "TCGBet | แพลตฟอร์มเปิดซองการ์ดออนไลน์",
+    template: "%s | TCGBet",
   },
   description:
     "เปิดซองการ์ดสะสมออนไลน์ทุกยุค ตั้งแต่ Base Set 1999 ถึงชุดล่าสุด พร้อมแอนิเมชัน 3D ระบบคลังการ์ด ขายคืนเป็นพอยต์ และจัดส่งการ์ดจริงถึงบ้าน",
@@ -20,12 +20,12 @@ export const metadata: Metadata = {
     siteName: "TCGBet",
     locale: "th_TH",
     url: SITE_URL,
-    title: "TCGBet — แพลตฟอร์มเปิดซองการ์ดออนไลน์",
+    title: "TCGBet | แพลตฟอร์มเปิดซองการ์ดออนไลน์",
     description: "เปิดซองการ์ดสะสมออนไลน์ เก็บเข้าคลัง ขายคืนเป็นพอยต์ หรือขอรับการ์ดจริง",
   },
   twitter: {
     card: "summary_large_image",
-    title: "TCGBet — แพลตฟอร์มเปิดซองการ์ดออนไลน์",
+    title: "TCGBet | แพลตฟอร์มเปิดซองการ์ดออนไลน์",
     description: "เปิดซองการ์ดสะสมออนไลน์ เก็บเข้าคลัง ขายคืนเป็นพอยต์ หรือขอรับการ์ดจริง",
   },
   robots: { index: true, follow: true },

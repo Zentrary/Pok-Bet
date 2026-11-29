@@ -58,8 +58,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     { href: "/packs", label: t("nav.packs") },
     { href: "/live", label: t("nav.live") },
     { href: "/leaderboard", label: t("nav.leaderboard") },
-    { href: "/account/vault", label: t("nav.vault") },
-    { href: "/account", label: t("nav.wallet") },
   ];
 
   return (

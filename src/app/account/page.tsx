@@ -124,7 +124,7 @@ export default function WalletPage() {
             {loading ? <Skeleton className="h-10 w-32" /> : fmt(balance)}
           </div>
           <div className="mt-1 text-xs text-white/40">
-            {lang === "th" ? "1 บาท = 1 พอยต์" : "1 THB = 1 point"} · {lang === "th" ? "ใช้ได้ทุกซอง" : "usable on every pack"}
+            {lang === "th" ? "ใช้เปิดซองได้ทุกซอง" : "usable on every pack"} · {lang === "th" ? "ไม่มีวันหมดอายุ" : "never expires"}
           </div>
           <Link href="/account/topup" className="mt-5 inline-block">
             <Button variant="gold">

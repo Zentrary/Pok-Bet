@@ -153,6 +153,17 @@ export default function TopupPage() {
     push(lang === "th" ? "คัดลอกแล้ว" : "Copied", "success");
   };
 
+  const resumeTopup = async (row: Topup) => {
+    setActive(row);
+    if (payId) {
+      const payload = promptPayPayload(payId, row.amount_thb);
+      const url = await QRCode.toDataURL(payload, { margin: 1, width: 480, color: { dark: "#0b0d13", light: "#ffffff" } });
+      setQr(url);
+    } else {
+      setQr(null);
+    }
+  };
+
   if (!profile)
     return (
       <div className="mx-auto max-w-md px-4 py-24 text-center">
@@ -195,9 +206,8 @@ export default function TopupPage() {
               placeholder={lang === "th" ? "หรือกรอกจำนวนเอง (บาท)" : "Or enter a custom amount"}
             />
           </div>
-          <div className="mt-2 flex items-center justify-between text-xs text-white/40">
-            <span>{lang === "th" ? "จะได้รับ" : "You receive"} <span className="font-semibold text-gold">{fmt(custom ? Number(custom) || 0 : amount)}</span> {t("common.points")}</span>
-            <span>{lang === "th" ? "1 บาท = 1 พอยต์" : "1 THB = 1 pt"}</span>
+          <div className="mt-2 text-xs text-white/40">
+            {lang === "th" ? "จะได้รับ" : "You receive"} <span className="font-semibold text-gold">{fmt(custom ? Number(custom) || 0 : amount)}</span> {t("common.points")}
           </div>
           <Button className="mt-4 w-full" onClick={createTopup} loading={busy}>
             <QrCode className="h-4 w-4" /> {t("topup.create")}
@@ -212,22 +222,32 @@ export default function TopupPage() {
                 <div className="py-4 text-center text-xs text-white/35">{lang === "th" ? "ยังไม่มีรายการ" : "No top-ups yet"}</div>
               ) : (
                 list.map((row) => (
-                  <div key={row.id} className="flex items-center justify-between rounded-xl border border-white/8 bg-black/20 px-3 py-2.5 text-xs">
+                  <div key={row.id} className="flex items-center justify-between gap-2 rounded-xl border border-white/8 bg-black/20 px-3 py-2.5 text-xs">
                     <div>
                       <div className="font-semibold text-white/80">฿{fmt(row.amount_thb)}</div>
                       <div className="text-[10px] text-white/35">{row.ref_code} · {new Date(row.created_at).toLocaleString(lang === "th" ? "th-TH" : "en-GB")}</div>
                     </div>
-                    <Badge
-                      className={
-                        row.status === "approved"
-                          ? "border-emerald-400/30 bg-emerald-500/10 text-emerald-300"
-                          : row.status === "pending"
-                            ? "border-amber-400/30 bg-amber-500/10 text-amber-300"
-                            : "border-red-400/30 bg-red-500/10 text-red-300"
-                      }
-                    >
-                      {row.status === "approved" ? (lang === "th" ? "อนุมัติแล้ว" : "Approved") : row.status === "pending" ? (lang === "th" ? "รอตรวจสอบ" : "Pending") : row.status === "rejected" ? (lang === "th" ? "ถูกปฏิเสธ" : "Rejected") : (lang === "th" ? "หมดอายุ" : "Expired")}
-                    </Badge>
+                    {row.status === "pending" && !row.slip_path ? (
+                      <button
+                        onClick={() => void resumeTopup(row)}
+                        className="shrink-0 rounded-lg border border-amber-400/40 bg-amber-500/15 px-2.5 py-1.5 text-[11px] font-semibold text-amber-200 transition hover:bg-amber-500/25"
+                      >
+                        <ImagePlus className="mr-1 inline h-3 w-3" />
+                        {lang === "th" ? "แนบสลิป" : "Attach slip"}
+                      </button>
+                    ) : (
+                      <Badge
+                        className={
+                          row.status === "approved"
+                            ? "border-emerald-400/30 bg-emerald-500/10 text-emerald-300"
+                            : row.status === "pending"
+                              ? "border-amber-400/30 bg-amber-500/10 text-amber-300"
+                              : "border-red-400/30 bg-red-500/10 text-red-300"
+                        }
+                      >
+                        {row.status === "approved" ? (lang === "th" ? "อนุมัติแล้ว" : "Approved") : row.status === "pending" ? (lang === "th" ? "รอตรวจสอบ" : "Pending") : row.status === "rejected" ? (lang === "th" ? "ถูกปฏิเสธ" : "Rejected") : (lang === "th" ? "หมดอายุ" : "Expired")}
+                      </Badge>
+                    )}
                   </div>
                 ))
               )}
@@ -286,6 +306,10 @@ export default function TopupPage() {
                 </div>
               ) : (
                 <div className="mt-4">
+                  <div className="mb-3 flex items-start gap-2 rounded-xl border border-amber-400/30 bg-amber-500/10 px-3 py-2.5 text-left text-[11px] leading-relaxed text-amber-200">
+                    <ImagePlus className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                    <span>{lang === "th" ? "ต้องอัปโหลดรูปสลิปหลังโอนเงินทุกครั้ง — แอดมินจะอนุมัติพอยต์ได้ก็ต่อเมื่อมีสลิปแนบเท่านั้น" : "Upload your transfer slip after paying — staff can only approve top-ups that have a slip attached."}</span>
+                  </div>
                   <input
                     ref={fileRef}
                     type="file"
@@ -297,7 +321,7 @@ export default function TopupPage() {
                     }}
                   />
                   <Button className="w-full" variant="gold" onClick={() => fileRef.current?.click()} loading={busy}>
-                    <Upload className="h-4 w-4" /> {t("topup.upload")}
+                    <Upload className="h-4 w-4" /> {lang === "th" ? "อัปโหลดรูปสลิป" : "Upload slip"}
                   </Button>
                   <p className="mt-2 flex items-center justify-center gap-1 text-[11px] text-white/35">
                     <ImagePlus className="h-3 w-3" /> JPG / PNG / WEBP ≤ 5MB

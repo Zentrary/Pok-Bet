@@ -47,12 +47,10 @@ export default function HomeView({
 
   const featured = useMemo(() => {
     if (!packs) return [];
-    const bySeries = new Map<string, PackRow>();
-    for (const p of packs) {
-      const key = p.series_name || p.slug;
-      if (!bySeries.has(key)) bySeries.set(key, p);
-    }
-    return Array.from(bySeries.values()).slice(0, 8);
+    // Locked at exactly 8 slots: admin-pinned (is_featured) packs first, then the newest releases.
+    const pinned = packs.filter((p) => p.is_featured);
+    const rest = packs.filter((p) => !p.is_featured);
+    return [...pinned, ...rest].slice(0, 8);
   }, [packs]);
 
   const spotlight = featured[0] ?? packs?.[0] ?? null;
@@ -113,12 +111,11 @@ export default function HomeView({
 
       
       <section className="mx-auto max-w-7xl px-4 sm:px-6">
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
           {[
             { icon: Package, label: t("home.stats.packs"), value: fmt(stats.packs) },
             { icon: Layers, label: t("home.stats.sets"), value: fmt(stats.sets) },
             { icon: Sparkles, label: t("home.stats.cards"), value: fmt(stats.cards) },
-            { icon: Coins, label: lang === "th" ? "1 บาท = 1 พอยต์" : "1 THB = 1 point", value: "1:1" },
           ].map((s) => (
             <Card key={s.label} className="flex items-center gap-3 p-4">
               <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/5 text-violet">

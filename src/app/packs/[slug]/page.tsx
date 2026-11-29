@@ -75,7 +75,7 @@ export default function PackPage({ params }: { params: Promise<{ slug: string }>
   }, [pack?.id, profile, opening]);
 
   const remainingToday = dailyLimit === null ? null : Math.max(0, dailyLimit - openedToday);
-  const maxQty = remainingToday === null ? 99 : Math.max(1, Math.min(99, remainingToday));
+  const maxQty = remainingToday === null ? 50 : Math.max(1, Math.min(50, remainingToday));
 
   useEffect(() => {
     const load = async () => {
@@ -342,7 +342,7 @@ export default function PackPage({ params }: { params: Promise<{ slug: string }>
 
             <div className="mt-2 flex flex-wrap items-center gap-1.5">
               <span className="text-[10px] uppercase tracking-wide text-white/30">{lang === "th" ? "ลัด" : "Quick"}</span>
-              {[1, 3, 5, 10].map((q) => (
+              {[1, 5, 10, 20, 30].map((q) => (
                 <button
                   key={q}
                   type="button"

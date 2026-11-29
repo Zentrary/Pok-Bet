@@ -5,8 +5,8 @@ import { Card } from "@/components/ui";
 const sections = [
   {
     h: ["1. ลักษณะของบริการ", "1. Nature of the service"],
-    th: "TCGBet เป็นแพลตฟอร์มเปิดซองการ์ด Pokémon TCG ออนไลน์ ด้วยระบบพอยต์ที่แลกได้ 1 บาท = 1 พอยต์ การ์ดที่แสดงในระบบคือการ์ดจริงจากแค็ตตาล็อกสาธารณะ และผู้ใช้สามารถเลือกเก็บเป็นพอยต์ ขายคืน หรือขอรับการ์ดจริงได้ตามเงื่อนไขที่ระบุ",
-    en: "TCGBet is an online Pokémon TCG pack-opening platform using a points system (1 THB = 1 point). Cards shown come from the public card catalog. Users may keep cards as points, sell them back, or request physical shipping under the conditions stated.",
+    th: "TCGBet เป็นแพลตฟอร์มเปิดซองการ์ด Pokémon TCG ออนไลน์ที่ใช้ระบบพอยต์ การ์ดที่แสดงในระบบคือการ์ดจริงจากแค็ตตาล็อกสาธารณะ และผู้ใช้สามารถเลือกเก็บเป็นพอยต์ ขายคืน หรือขอรับการ์ดจริงได้ตามเงื่อนไขที่ระบุ",
+    en: "TCGBet is an online Pokémon TCG pack-opening platform using a points system. Cards shown come from the public card catalog. Users may keep cards as points, sell them back, or request physical shipping under the conditions stated.",
   },
   {
     h: ["2. บัญชีและอายุผู้ใช้", "2. Accounts and eligibility"],
