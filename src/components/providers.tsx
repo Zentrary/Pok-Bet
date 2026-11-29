@@ -3,6 +3,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import type { Session } from "@supabase/supabase-js";
 import { supabase, type Profile } from "@/lib/supabase";
 import { I18nProvider } from "@/lib/i18n";
+import { ConfirmProvider } from "@/components/confirm";
 
 type Toast = { id: string; message: string; kind: "success" | "error" | "info" };
 
@@ -141,7 +142,9 @@ export function Providers({ children }: { children: React.ReactNode }) {
   return (
     <I18nProvider>
       <ToastProvider>
-        <AuthProvider>{children}</AuthProvider>
+        <ConfirmProvider>
+          <AuthProvider>{children}</AuthProvider>
+        </ConfirmProvider>
       </ToastProvider>
     </I18nProvider>
   );

@@ -60,8 +60,9 @@ export function OpeningStudio({
   const [art, setArt] = useState({ done: 0, total: 0 });
   const [openError, setOpenError] = useState<string | null>(null);
   const [soldOut, setSoldOut] = useState(false);
-  const [autoRevealing, setAutoRevealing] = useState(false);
-  const revealTimers = useRef<number[]>([]);
+  const [cursor, setCursor] = useState(0);
+  const [auto, setAuto] = useState(false);
+  const [speed, setSpeed] = useState(2);
   const cardBack = useCardBackImage();
   const started = useRef(false);
   const dragRef = useRef(0);
@@ -110,6 +111,9 @@ export function OpeningStudio({
     setResult(res);
     onFinished(res.balance);
     setArt({ done: 0, total: res.pulls.length });
+    setCursor(0);
+    setAuto(false);
+    setFlipped({});
     await preloadImages(
       [cardBack || DEFAULT_CARD_BACK, ...res.pulls.map((c) => c.image_large || c.image_small || "")],
       { timeout: 6000, onProgress: (done, total) => setArt({ done, total }) },
@@ -181,55 +185,67 @@ export function OpeningStudio({
 
   useEffect(() => {
     if (phase === "reveal" && pulls.length > 0 && revealedCount === pulls.length) {
-      const timer = setTimeout(() => setPhase("summary"), 900);
+      const timer = setTimeout(() => setPhase("summary"), 1500);
       return () => clearTimeout(timer);
     }
   }, [phase, revealedCount, pulls.length]);
 
-  const flip = (card: PullCard) => {
-    if (flipped[card.vault_item_id]) return;
-    setFlipped((f) => ({ ...f, [card.vault_item_id]: true }));
-    sfx.flip();
-    setTimeout(() => sfx.reveal(card.tier), 120);
-    if (card.tier === "secret" || card.tier === "illustration") {
-      setJackpot(card);
-      setTimeout(() => setJackpot(null), 2600);
-    }
-  };
+  const flip = useCallback(
+    (card: PullCard) => {
+      if (flipped[card.vault_item_id]) return;
+      setFlipped((f) => ({ ...f, [card.vault_item_id]: true }));
+      sfx.flip();
+      window.setTimeout(() => sfx.reveal(card.tier), 140);
+      if (card.tier === "secret" || card.tier === "illustration") {
+        setJackpot(card);
+        window.setTimeout(() => setJackpot(null), 2600);
+        try {
+          navigator.vibrate?.(24);
+        } catch {
+          /* ignore */
+        }
+      }
+    },
+    [flipped],
+  );
 
-  const revealAll = useCallback(() => {
-    if (autoRevealing) {
-      revealTimers.current.forEach((id) => window.clearTimeout(id));
-      revealTimers.current = [];
-      setFlipped(Object.fromEntries(pulls.map((c) => [c.vault_item_id, true])));
-      setAutoRevealing(false);
+  const nextCard = useCallback(() => {
+    if (cursor >= pulls.length - 1) {
+      setPhase("summary");
       return;
     }
-    const pending = pulls.filter((c) => !flipped[c.vault_item_id]);
-    if (!pending.length) return;
+    const upcoming = pulls[cursor + 1];
+    if (upcoming) void preloadImages([upcoming.image_large || upcoming.image_small || ""], { timeout: 5000 });
+    setCursor(cursor + 1);
+  }, [cursor, pulls]);
 
-    const n = pending.length;
-    const base = Math.max(110, Math.min(380, 16000 / n));
-    const extra = (tier: string) =>
-      tier === "secret" ? 850 : tier === "illustration" ? 560 : tier === "ultra" ? 340 : tier === "rare" ? 150 : 0;
+  /** how long the face stays on screen before the next card slides in */
+  const dwellFor = (tier: string, sp: number) => {
+    const bonus = tier === "secret" ? 1200 : tier === "illustration" ? 900 : tier === "ultra" ? 600 : tier === "rare" ? 260 : 0;
+    return Math.max(300, Math.round((1500 + bonus) / sp));
+  };
 
-    setAutoRevealing(true);
-    let at = 0;
-    pending.forEach((c, i) => {
-      at += base + extra(c.tier);
-      const id = window.setTimeout(() => {
-        setFlipped((f) => (f[c.vault_item_id] ? f : { ...f, [c.vault_item_id]: true }));
-        sfx.flip();
-        if (c.tier === "secret" || c.tier === "illustration") window.setTimeout(() => sfx.reveal(c.tier), 90);
-        if (i === pending.length - 1) setAutoRevealing(false);
-      }, at);
-      revealTimers.current.push(id);
-    });
-  }, [autoRevealing, pulls, flipped]);
-
+  // sequential auto-reveal: flip → hold so the art is readable → next card
   useEffect(() => {
-    return () => revealTimers.current.forEach((id) => window.clearTimeout(id));
-  }, []);
+    if (phase !== "reveal" || !auto) return;
+    const card = pulls[cursor];
+    if (!card) return;
+    if (!flipped[card.vault_item_id]) {
+      const id = window.setTimeout(() => flip(card), 260);
+      return () => window.clearTimeout(id);
+    }
+    const id = window.setTimeout(() => {
+      if (cursor < pulls.length - 1) setCursor((c) => c + 1);
+      else setAuto(false);
+    }, dwellFor(card.tier, speed));
+    return () => window.clearTimeout(id);
+  }, [phase, auto, cursor, flipped, pulls, speed, flip]);
+
+  const skipAll = useCallback(() => {
+    setAuto(false);
+    setFlipped(Object.fromEntries(pulls.map((c) => [c.vault_item_id, true])));
+    setPhase("summary");
+  }, [pulls]);
 
   const totalValue = pulls.reduce((s, p) => s + (p.buyback_points ?? 0), 0);
 
@@ -466,33 +482,60 @@ export function OpeningStudio({
       )}
 
       {phase === "reveal" && (
-        <div className="relative z-10 flex h-dvh w-full flex-col px-5 pt-16 pb-5">
-          <div className="mb-1 flex items-center justify-between">
-            <div className="flex items-center gap-2 text-xs text-white/55">
-              <span className="font-display text-sm font-bold text-white/85">
-                {revealedCount}/{pulls.length}
+        <div className="relative z-10 flex h-dvh w-full flex-col px-4 pb-3 pt-16">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-baseline gap-1.5 text-white/55">
+              <span className="font-display text-lg font-extrabold text-white">
+                {Math.min(cursor + 1, pulls.length)}
               </span>
-              {lang === "th" ? "ใบ" : "cards"}
+              <span className="text-xs">/ {pulls.length}</span>
+              <span className="ml-1 text-[11px] text-white/35">{lang === "th" ? "ใบ" : "cards"}</span>
             </div>
-            <Button size="sm" variant={autoRevealing ? "gold" : "ghost"} onClick={revealAll}>
-              {autoRevealing
-                ? lang === "th" ? "เร็วขึ้น" : "Speed up"
-                : lang === "th" ? "เปิดทั้งหมด" : t("open.skip")}
-            </Button>
+            <div className="flex items-center gap-1.5">
+              <div className="flex items-center rounded-full border border-white/10 bg-black/40 p-0.5">
+                {[1, 2, 3].map((sp) => (
+                  <button
+                    key={sp}
+                    type="button"
+                    onClick={() => setSpeed(sp)}
+                    className={cn(
+                      "h-7 rounded-full px-2 text-[11px] font-bold tabular-nums transition",
+                      speed === sp ? "bg-gold text-[#1a1405]" : "text-white/50",
+                    )}
+                  >
+                    {sp}x
+                  </button>
+                ))}
+              </div>
+              <Button size="sm" variant={auto ? "gold" : "ghost"} onClick={() => setAuto((v) => !v)}>
+                {auto ? (lang === "th" ? "หยุด" : "Pause") : lang === "th" ? "อัตโนมัติ" : "Auto"}
+              </Button>
+              <Button size="sm" variant="ghost" onClick={skipAll}>
+                {lang === "th" ? "ข้าม" : "Skip"}
+              </Button>
+            </div>
           </div>
-          <div className="mx-auto mb-3 h-px w-full max-w-sm overflow-hidden rounded-full bg-white/10">
+
+          <div className="mx-auto mb-2 mt-2 h-1 w-full max-w-sm overflow-hidden rounded-full bg-white/10">
             <div
               className="h-full rounded-full bg-gradient-to-r from-violet to-cyan transition-all duration-300"
               style={{ width: `${pulls.length ? (revealedCount / pulls.length) * 100 : 0}%` }}
             />
           </div>
+
           <div className="min-h-0 flex-1">
-            <RevealDeck pulls={pulls} lang={lang} isRevealed={(id) => Boolean(flipped[id])} onFlip={flip} />
+            <RevealDeck
+              pulls={pulls}
+              lang={lang}
+              cursor={cursor}
+              isRevealed={(id) => Boolean(flipped[id])}
+              onFlip={flip}
+              onNext={nextCard}
+            />
           </div>
         </div>
       )}
 
-      
       {phase === "summary" && result && (
         <div className="relative z-10 w-full max-w-3xl px-4">
           <div className="glass max-h-[86dvh] overflow-y-auto rounded-3xl p-5 sm:p-7">
@@ -550,7 +593,8 @@ export function OpeningStudio({
                 onClick={() => {
                   started.current = false;
                   setOpenError(null);
-                  setAutoRevealing(false);
+                  setAuto(false);
+                  setCursor(0);
                   setResult(null);
                   setFlipped({});
                   setSold(false);

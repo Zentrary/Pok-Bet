@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Package, RefreshCw, Truck } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { useToast } from "@/components/providers";
+import { useConfirm } from "@/components/confirm";
 import { useI18n } from "@/lib/i18n";
 import { Badge, Button, Card, Input, Modal, Select, Skeleton } from "@/components/ui";
 import { fmt } from "@/lib/utils";
@@ -23,6 +24,7 @@ type Ship = {
 export default function AdminShipping() {
   const { t, lang } = useI18n();
   const { push } = useToast();
+  const confirm = useConfirm();
   const [rows, setRows] = useState<Ship[] | null>(null);
   const [status, setStatus] = useState("in_progress");
   const [editing, setEditing] = useState<Ship | null>(null);
@@ -77,6 +79,16 @@ export default function AdminShipping() {
 
   const save = async () => {
     if (!editing) return;
+    const ok = await confirm({
+      title: lang === "th" ? "ยืนยันอัปเดตการจัดส่ง?" : "Update this shipment?",
+      body:
+        lang === "th"
+          ? "สถานะพัสดุที่ผู้เล่นเห็นจะเปลี่ยนทันที"
+          : "The status the player sees changes immediately.",
+      details: [{ label: editing.id.slice(0, 8), to: `${form.status}${form.tracking ? " · " + form.tracking : ""}` }],
+      confirmText: lang === "th" ? "ยืนยัน" : "Confirm",
+    });
+    if (!ok) return;
     setBusy(true);
     const { error } = await supabase.rpc("tcg_admin_fulfill_shipping", {
       p_id: editing.id,

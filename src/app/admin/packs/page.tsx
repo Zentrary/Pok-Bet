@@ -4,6 +4,8 @@ import Link from "next/link";
 import { Gauge, Pause, Play, Power, Search, Star } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { useToast } from "@/components/providers";
+import { useConfirm } from "@/components/confirm";
+import { ImageUpload } from "@/components/image-upload";
 import { useI18n } from "@/lib/i18n";
 import { Badge, Button, Card, Input, Modal, Select, Skeleton } from "@/components/ui";
 import { fmt } from "@/lib/utils";
@@ -33,11 +35,12 @@ type Pack = {
 export default function AdminPacks() {
   const { t, lang } = useI18n();
   const { push } = useToast();
+  const confirm = useConfirm();
   const [rows, setRows] = useState<Pack[] | null>(null);
   const [q, setQ] = useState("");
   const [status, setStatus] = useState("all");
   const [editing, setEditing] = useState<Pack | null>(null);
-  const [form, setForm] = useState({ price: "", stock: "", daily: "", featured: false });
+  const [form, setForm] = useState({ price: "", stock: "", daily: "", featured: false, cover: "", coverMode: "auto" });
   const [busy, setBusy] = useState(false);
   const [store, setStore] = useState("open");
 
@@ -67,6 +70,19 @@ export default function AdminPacks() {
   );
 
   const setPackStatus = async (p: Pack, next: string) => {
+    if (next === "archived" || next === "paused") {
+      const ok = await confirm({
+        title: lang === "th" ? `เปลี่ยนสถานะเป็น ${next}?` : `Set status to ${next}?`,
+        body:
+          lang === "th"
+            ? "ซองที่ปิดอยู่จะเปิดให้เล่นไม่ได้ทันที จนกว่าจะเปลี่ยนกลับเป็น active"
+            : "Players can no longer open this pack until it is active again.",
+        details: [{ label: lang === "th" ? p.name : p.name_en || p.name, from: p.status, to: next }],
+        confirmText: lang === "th" ? "ยืนยัน" : "Confirm",
+        tone: "danger",
+      });
+      if (!ok) return;
+    }
     const { error } = await supabase.rpc("tcg_admin_set_pack_status", { p_pack: p.id, p_status: next });
     if (error) {
       push(error.message, "error");
@@ -85,17 +101,46 @@ export default function AdminPacks() {
       p_daily_limit: form.daily ? Number(form.daily) : null,
       p_featured: form.featured,
     });
-    setBusy(false);
     if (error) {
+      setBusy(false);
       push(error.message, "error");
       return;
     }
+    const coverChanged =
+      editing.cover_url !== (form.coverMode === "auto" ? null : form.cover || null) ||
+      editing.cover_mode !== form.coverMode;
+    if (coverChanged) {
+      const { error: coverError } = await supabase.rpc("tcg_admin_update_pack_cover", {
+        p_pack: editing.id,
+        p_mode: form.coverMode,
+        p_url: form.cover,
+      });
+      if (coverError) {
+        setBusy(false);
+        push(coverError.message, "error");
+        return;
+      }
+    }
+    setBusy(false);
     push(t("common.save"), "success");
     setEditing(null);
     void load();
   };
 
   const bulk = async (next: string) => {
+    const ok = await confirm({
+      title:
+        next === "active"
+          ? lang === "th" ? "เปิดขายทุกซอง?" : "Activate every pack?"
+          : lang === "th" ? "หยุดขายทุกซอง?" : "Pause every pack?",
+      body:
+        lang === "th"
+          ? "มีผลกับทุกซองในระบบพร้อมกัน — ตรวจสอบให้แน่ใจก่อนยืนยัน"
+          : "This changes every pack in the catalogue at once.",
+      confirmText: lang === "th" ? "ยืนยัน" : "Confirm",
+      tone: next === "active" ? "default" : "danger",
+    });
+    if (!ok) return;
     const { data, error } = await supabase.rpc("tcg_admin_bulk_status", { p_status: next, p_from_status: null, p_series: null });
     if (error) {
       push(error.message, "error");
@@ -107,6 +152,23 @@ export default function AdminPacks() {
 
   const killSwitch = async () => {
     const next = store === "open" ? "maintenance" : "open";
+    const ok = await confirm({
+      title:
+        next === "maintenance"
+          ? lang === "th" ? "ปิดร้านชั่วคราว?" : "Put the store into maintenance?"
+          : lang === "th" ? "เปิดร้านกลับมา?" : "Reopen the store?",
+      body:
+        next === "maintenance"
+          ? lang === "th"
+            ? "ผู้เล่นจะเปิดซองไม่ได้จนกว่าจะเปิดร้านอีกครั้ง"
+            : "Players cannot open packs until the store is reopened."
+          : lang === "th"
+            ? "ร้านจะกลับมาเปิดขายตามปกติทันที"
+            : "The storefront starts selling again immediately.",
+      confirmText: next === "maintenance" ? (lang === "th" ? "ปิดร้าน" : "Maintenance") : lang === "th" ? "เปิดร้าน" : "Reopen",
+      tone: next === "maintenance" ? "danger" : "gold",
+    });
+    if (!ok) return;
     const { error } = await supabase.rpc("tcg_admin_kill_switch", {
       p_enabled: next === "maintenance",
       p_message: lang === "th" ? "ปิดปรับปรุงชั่วคราว อีกไม่นานกลับมา" : "Temporarily under maintenance.",
@@ -212,7 +274,14 @@ export default function AdminPacks() {
                           variant="ghost"
                           onClick={() => {
                             setEditing(p);
-                            setForm({ price: String(p.price_points), stock: String(p.stock_total ?? ""), daily: String(p.per_user_daily_limit ?? ""), featured: p.is_featured });
+                            setForm({
+                              price: String(p.price_points),
+                              stock: String(p.stock_total ?? ""),
+                              daily: String(p.per_user_daily_limit ?? ""),
+                              featured: p.is_featured,
+                              cover: p.cover_url ?? "",
+                              coverMode: p.cover_mode ?? "auto",
+                            });
                           }}
                         >
                           {lang === "th" ? "แก้ไข" : "Edit"}
@@ -236,6 +305,45 @@ export default function AdminPacks() {
             <Badge>{editing?.cards_per_pack} cards</Badge>
             <Badge>{fmt(editing?.pool_size ?? 0)} pool</Badge>
           </div>
+          <div className="mt-4">
+            <div className="mb-1 text-xs text-white/50">{lang === "th" ? "หน้าซอง" : "Pack cover"}</div>
+            <div className="mb-2 flex flex-wrap gap-1.5">
+              {["auto", "template", "image", "manual"].map((mode) => (
+                <button
+                  key={mode}
+                  type="button"
+                  onClick={() => setForm({ ...form, coverMode: mode })}
+                  className={`rounded-full border px-2.5 py-1 text-[11px] font-medium ${
+                    form.coverMode === mode
+                      ? "border-violet/60 bg-violet/20 text-white"
+                      : "border-white/10 bg-white/5 text-white/55"
+                  }`}
+                >
+                  {mode}
+                </button>
+              ))}
+            </div>
+            {form.coverMode === "auto" ? (
+              <p className="text-[11px] text-white/35">
+                {lang === "th"
+                  ? "ใช้ซองฟอยล์อัตโนมัติจากชุดการ์ด (ไม่ต้องอัปโหลด)"
+                  : "Automatic foil cover generated from the set art."}
+              </p>
+            ) : (
+              <ImageUpload
+                folder={`packs/${editing?.slug ?? "misc"}`}
+                value={form.cover}
+                onChange={(url) => setForm({ ...form, cover: url })}
+                previewClass="h-28 w-20"
+                hint={
+                  lang === "th"
+                    ? "อัปโหลดรูปจากมือถือได้เลย แนะนำแนวตั้ง 5:7"
+                    : "Upload straight from your phone — portrait 5:7 works best"
+                }
+              />
+            )}
+          </div>
+
           <div className="mt-4 grid gap-3 sm:grid-cols-3">
             <label className="text-xs text-white/50">
               {lang === "th" ? "ราคา (พอยต์)" : "Price (pts)"}

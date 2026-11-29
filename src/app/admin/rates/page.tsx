@@ -4,6 +4,7 @@ import { useSearchParams } from "next/navigation";
 import { FlaskConical, RotateCcw, Save, Sparkles, Wand2 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { useToast } from "@/components/providers";
+import { useConfirm } from "@/components/confirm";
 import { useI18n } from "@/lib/i18n";
 import { Badge, Button, Card, Select, Skeleton, Stat } from "@/components/ui";
 import { fmt } from "@/lib/utils";
@@ -26,6 +27,7 @@ function RatesInner() {
   const params = useSearchParams();
   const { t, lang } = useI18n();
   const { push } = useToast();
+  const confirm = useConfirm();
   const [packs, setPacks] = useState<Pack[]>([]);
   const [packId, setPackId] = useState(params.get("pack") ?? "");
   const [tiers, setTiers] = useState<Tier[]>([]);
@@ -80,6 +82,27 @@ function RatesInner() {
     const payload = Object.entries(weights)
       .filter(([, w]) => w > 0)
       .map(([tier, w]) => ({ tier, weight: w, min: 0 }));
+
+    const diff = tiers
+      .filter((tr) => Number(original[tr.code] ?? 0) !== Number(weights[tr.code] ?? 0))
+      .map((tr) => ({
+        label: lang === "th" ? tr.name_th : tr.name_en,
+        from: `${Number(original[tr.code] ?? 0).toFixed(2)}%`,
+        to: `${Number(weights[tr.code] ?? 0).toFixed(2)}%`,
+      }));
+
+    const ok = await confirm({
+      title: lang === "th" ? "ยืนยันการเปลี่ยนเรตดรอป?" : "Apply these drop rates?",
+      body:
+        lang === "th"
+          ? `มีผลกับการเปิดซองจริงทันทีหลังยืนยัน (${payload.length} ระดับ · รวม ${total.toFixed(2)}%)`
+          : `Takes effect on real opens immediately (${payload.length} tiers · ${total.toFixed(2)}% total).`,
+      details: diff.length ? diff : undefined,
+      confirmText: lang === "th" ? "ยืนยันบันทึก" : "Apply",
+      tone: "gold",
+    });
+    if (!ok) return;
+
     setBusy(true);
     const { error } = await supabase.rpc("tcg_admin_set_pack_rates", { p_pack: packId, p_tiers: payload });
     setBusy(false);
@@ -105,11 +128,15 @@ function RatesInner() {
   };
 
   const resetDefaults = async () => {
-    const ok = window.confirm(
-      lang === "th"
-        ? "คืนค่าโอกาสดรอปของซองนี้กลับเป็นค่าเริ่มต้นจากระบบ?"
-        : "Reset this pack's drop rates back to the system defaults?",
-    );
+    const ok = await confirm({
+      title: lang === "th" ? "คืนค่าเรตซองนี้?" : "Reset this pack's rates?",
+      body:
+        lang === "th"
+          ? "น้ำหนักดรอปทั้งหมดของซองนี้จะกลับไปเป็นค่าเริ่มต้นจากระบบ"
+          : "All tier weights for this pack go back to the system defaults.",
+      confirmText: lang === "th" ? "คืนค่า" : "Reset",
+      tone: "danger",
+    });
     if (!ok) return;
     setBusy(true);
     const { data, error } = await supabase.rpc("tcg_admin_reset_pack_rates", { p_pack: packId });
@@ -124,11 +151,15 @@ function RatesInner() {
   };
 
   const resetAll = async () => {
-    const ok = window.confirm(
-      lang === "th"
-        ? "คืนค่าโอกาสดรอปของทุกซองกลับเป็นค่าเริ่มต้น? การกระทำนี้มีผลกับทุกซองที่เปิดขาย"
-        : "Reset drop rates for ALL packs back to defaults? This affects every live pack.",
-    );
+    const ok = await confirm({
+      title: lang === "th" ? "คืนค่าเรตทุกซอง?" : "Reset every pack's rates?",
+      body:
+        lang === "th"
+          ? "การกระทำนี้มีผลกับทุกซองที่เปิดขายอยู่ ไม่สามารถย้อนกลับได้"
+          : "This affects every live pack and cannot be undone.",
+      confirmText: lang === "th" ? "คืนค่าทุกซอง" : "Reset all packs",
+      tone: "danger",
+    });
     if (!ok) return;
     setBusy(true);
     const { data, error } = await supabase.rpc("tcg_admin_reset_pack_rates");
