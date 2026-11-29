@@ -246,14 +246,24 @@ export async function GET(request: Request) {
       const byNum = new Map<string, { small: string; large: string }>();
       const byName = new Map<string, { small: string; large: string }>();
       let got = 0;
+      const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
       for (let page = 1; page <= 4; page++) {
         let j: any = null;
-        try {
-          const r = await fetch(`${PTCG_API}?q=set.id:${encodeURIComponent(code)}&pageSize=250&page=${page}`, { cache: "no-store" });
-          if (!r.ok) break;
-          j = await r.json();
-        } catch {
-          j = null;
+        for (let attempt = 0; attempt < 3; attempt++) {
+          try {
+            const r = await fetch(`${PTCG_API}?q=set.id:${encodeURIComponent(code)}&pageSize=250&page=${page}`, { cache: "no-store" });
+            if (r.ok) {
+              j = await r.json();
+              break;
+            }
+            if (r.status === 429 || r.status >= 500) {
+              await sleep(1500 * (attempt + 1));
+              continue;
+            }
+            break;
+          } catch {
+            await sleep(1200 * (attempt + 1));
+          }
         }
         const arr = (j?.data ?? []) as any[];
         if (!arr.length) break;
@@ -368,11 +378,21 @@ export async function GET(request: Request) {
         const key = name.toLowerCase();
         if (cardCache.has(key)) return cardCache.get(key) ?? null;
         let arr: any[] | null = null;
-        try {
-          const r = await fetch(`${PTCG_API}?q=${encodeURIComponent(`name:"${name}"`)}&pageSize=100`, { cache: "no-store" });
-          if (r.ok) arr = ((await r.json())?.data ?? []) as any[];
-        } catch {
-          arr = null;
+        for (let attempt = 0; attempt < 3; attempt++) {
+          try {
+            const r = await fetch(`${PTCG_API}?q=${encodeURIComponent(`name:"${name}"`)}&pageSize=100`, { cache: "no-store" });
+            if (r.ok) {
+              arr = ((await r.json())?.data ?? []) as any[];
+              break;
+            }
+            if (r.status === 429 || r.status >= 500) {
+              await new Promise((res) => setTimeout(res, 1500 * (attempt + 1)));
+              continue;
+            }
+            break;
+          } catch {
+            await new Promise((res) => setTimeout(res, 1200 * (attempt + 1)));
+          }
         }
         cardCache.set(key, arr);
         return arr;
