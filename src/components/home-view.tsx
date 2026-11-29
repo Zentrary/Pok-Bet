@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
-import { ArrowRight, Coins, Layers, Package, Sparkles, ShieldCheck, Zap } from "lucide-react";
+import { ArrowRight, Coins, Images, Layers, Package, ShieldCheck, Zap } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { useI18n } from "@/lib/i18n";
 import { Button, Card, Skeleton } from "@/components/ui";
@@ -63,7 +63,7 @@ export default function HomeView({
         <div className="mx-auto grid max-w-7xl items-center gap-10 px-4 pt-12 pb-14 sm:px-6 lg:grid-cols-[1.15fr_0.85fr] lg:pt-20">
           <div className="relative z-10">
             <div className="inline-flex items-center gap-2 rounded-lg border border-white/12 bg-white/5 px-3 py-1.5 text-[11px] font-medium text-white/70">
-              <Sparkles className="h-3.5 w-3.5 text-gold" /> {t("home.badge")}
+              <Zap className="h-3.5 w-3.5 text-gold" /> {t("home.badge")}
             </div>
             <h1 className="mt-5 font-display text-[2.6rem] leading-[1.02] font-extrabold tracking-tight sm:text-6xl">
               {t("home.title1")}
@@ -115,7 +115,7 @@ export default function HomeView({
           {[
             { icon: Package, label: t("home.stats.packs"), value: fmt(stats.packs) },
             { icon: Layers, label: t("home.stats.sets"), value: fmt(stats.sets) },
-            { icon: Sparkles, label: t("home.stats.cards"), value: fmt(stats.cards) },
+            { icon: Images, label: t("home.stats.cards"), value: fmt(stats.cards) },
           ].map((s) => (
             <Card key={s.label} className="flex items-center gap-3 p-4">
               <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white/5 text-violet">

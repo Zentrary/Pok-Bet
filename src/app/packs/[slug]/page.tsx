@@ -1,7 +1,7 @@
 "use client";
 import { use, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, Coins, Lock, PackageOpen, Search, Sparkles } from "lucide-react";
+import { ArrowLeft, Coins, Lock, PackageOpen, Percent, Search } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { useAuth, useToast } from "@/components/providers";
 import { useI18n } from "@/lib/i18n";
@@ -383,7 +383,7 @@ export default function PackPage({ params }: { params: Promise<{ slug: string }>
           <Card className="mt-7 p-5">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2 font-display text-sm font-semibold">
-                <Sparkles className="h-4 w-4 text-gold" /> {t("pack.odds")}
+                <Percent className="h-4 w-4 text-gold" /> {t("pack.odds")}
               </div>
               <span className="text-[11px] text-white/35">
                 {lang === "th" ? `การันตี Rare+ ${pack.guarantees?.min_rare_plus ?? 0} ใบ · Pity ${pack.guarantees?.pity_opens ?? 15} ซอง` : `Guaranteed Rare+ ${pack.guarantees?.min_rare_plus ?? 0} · Pity ${pack.guarantees?.pity_opens ?? 15}`}
@@ -491,6 +491,7 @@ export default function PackPage({ params }: { params: Promise<{ slug: string }>
           }}
           tiers={tiers.map((x) => ({ tier: x.tier, weight: x.weight }))}
           quantity={opening}
+          maxQty={maxQty}
           onClose={() => {
             setOpening(null);
             void refresh();

@@ -1,6 +1,6 @@
 "use client";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, Coins, Loader2, Sparkles, Volume2, VolumeX, X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { ChevronLeft, ChevronRight, Coins, Layers, Loader2, Maximize2, Volume2, VolumeX, X } from "lucide-react";
 import { supabase, type OpenResult, type PullCard } from "@/lib/supabase";
 import { useAuth, useToast } from "@/components/providers";
 import { useI18n } from "@/lib/i18n";
@@ -17,10 +17,27 @@ type TierRow = { tier: string; weight: number };
 
 type Phase = "pack" | "opening" | "reveal" | "summary";
 
+/** foil shards that fly off when the pack tears (dx/dy/rot consumed by the .rip-shard keyframes) */
+const RIP_SHARDS: { left: string; top: string; w: string; h: string; dx: string; dy: string; rot: string; bg: string; delay: string }[] = [
+  { left: "50%", top: "44%", w: "26px", h: "13px", dx: "-24vmax", dy: "-26vmax", rot: "-220deg", bg: "linear-gradient(120deg,#a78bfa,#f5c24b)", delay: "0ms" },
+  { left: "52%", top: "48%", w: "18px", h: "10px", dx: "22vmax", dy: "-28vmax", rot: "190deg", bg: "linear-gradient(160deg,#f5c24b,#fff3c4)", delay: "40ms" },
+  { left: "48%", top: "52%", w: "22px", h: "12px", dx: "-30vmax", dy: "18vmax", rot: "-150deg", bg: "linear-gradient(140deg,#22d3ee,#7c5cff)", delay: "70ms" },
+  { left: "54%", top: "46%", w: "14px", h: "9px", dx: "28vmax", dy: "20vmax", rot: "240deg", bg: "linear-gradient(120deg,#f472b6,#a78bfa)", delay: "90ms" },
+  { left: "50%", top: "50%", w: "30px", h: "15px", dx: "-8vmax", dy: "-34vmax", rot: "-90deg", bg: "linear-gradient(90deg,#ffffff,#a78bfa)", delay: "110ms" },
+  { left: "47%", top: "47%", w: "16px", h: "8px", dx: "34vmax", dy: "-6vmax", rot: "300deg", bg: "linear-gradient(180deg,#f5c24b,#f472b6)", delay: "130ms" },
+  { left: "53%", top: "54%", w: "20px", h: "11px", dx: "-20vmax", dy: "30vmax", rot: "-260deg", bg: "linear-gradient(150deg,#7c5cff,#22d3ee)", delay: "150ms" },
+  { left: "46%", top: "42%", w: "12px", h: "7px", dx: "-34vmax", dy: "-12vmax", rot: "120deg", bg: "linear-gradient(90deg,#fff3c4,#f5c24b)", delay: "170ms" },
+  { left: "56%", top: "50%", w: "17px", h: "9px", dx: "10vmax", dy: "34vmax", rot: "200deg", bg: "linear-gradient(135deg,#22d3ee,#ffffff)", delay: "190ms" },
+  { left: "50%", top: "56%", w: "24px", h: "12px", dx: "-16vmax", dy: "-30vmax", rot: "-300deg", bg: "linear-gradient(110deg,#a78bfa,#22d3ee)", delay: "210ms" },
+  { left: "44%", top: "50%", w: "13px", h: "8px", dx: "-30vmax", dy: "4vmax", rot: "-60deg", bg: "linear-gradient(90deg,#f472b6,#fff3c4)", delay: "225ms" },
+  { left: "58%", top: "44%", w: "15px", h: "8px", dx: "26vmax", dy: "-16vmax", rot: "140deg", bg: "linear-gradient(120deg,#f5c24b,#7c5cff)", delay: "240ms" },
+];
+
 export function OpeningStudio({
   pack,
   tiers,
   quantity,
+  maxQty,
   onClose,
   onFinished,
 }: {
@@ -36,6 +53,8 @@ export function OpeningStudio({
   };
   tiers: TierRow[];
   quantity: number;
+  /** remaining packs the player may open today (from the pack page, 1–50) */
+  maxQty?: number;
   onClose: () => void;
   onFinished: (balance: number) => void;
 }) {
@@ -59,9 +78,15 @@ export function OpeningStudio({
   const [cursor, setCursor] = useState(0);
   const [auto, setAuto] = useState(false);
   const [speed, setSpeed] = useState(2);
+  const [qty, setQty] = useState(quantity);
+  const [zoom, setZoom] = useState<PullCard | null>(null);
   const cardBack = useCardBackImage();
   const started = useRef(false);
   const dragRef = useRef(0);
+
+  /** per-session cap: today's remaining limit from the pack page, clamped to the global 1–50 bulk limit */
+  const cap = Math.max(1, Math.min(50, maxQty ?? 50));
+  const qtyClamped = Math.max(1, Math.min(cap, qty));
 
   useEffect(() => setSound(isSoundEnabled()), []);
 
@@ -71,55 +96,76 @@ export function OpeningStudio({
     setOpenError(null);
     setPhase("opening");
     setBusy(true);
-    let data: unknown = null;
-    let error: { message: string } | null = null;
+    let ok = false;
     try {
-      const res = await supabase.rpc("tcg_open_pack", {
-        p_pack_id: pack.id,
-        p_quantity: quantity,
-        p_idem: uid(),
-      });
-      data = res.data;
-      error = res.error;
-    } catch (e) {
-      error = { message: e instanceof Error ? e.message : "NETWORK_ERROR" };
-    }
-    if (error) {
-      const msg = error.message.includes("INSUFFICIENT_POINTS")
-        ? t("pack.insufficient")
-        : error.message.includes("DAILY_LIMIT")
-          ? lang === "th" ? "ถึงลิมิตการเปิดต่อวันแล้ว" : "Daily limit reached"
-          : error.message.includes("INVALID_QUANTITY")
-            ? lang === "th" ? "จำนวนซองไม่ถูกต้อง — เปิดได้ 1–50 ซองต่อครั้ง" : "Invalid quantity — open 1–50 packs at a time"
-            : error.message.includes("PACK_NOT_AVAILABLE")
-              ? t("pack.paused")
-              : error.message.replace(/_/g, " ").toLowerCase();
-      setOpenError(msg);
-      sfx.error();
-      started.current = false;
+      let data: unknown = null;
+      let error: { message: string } | null = null;
+      try {
+        const res = await supabase.rpc("tcg_open_pack", {
+          p_pack_id: pack.id,
+          p_quantity: qtyClamped,
+          p_idem: uid(),
+        });
+        data = res.data;
+        error = res.error;
+      } catch (e) {
+        error = { message: e instanceof Error ? e.message : "NETWORK_ERROR" };
+      }
+      if (error) {
+        const msg = error.message.includes("INSUFFICIENT_POINTS")
+          ? t("pack.insufficient")
+          : error.message.includes("DAILY_LIMIT")
+            ? lang === "th" ? "ถึงลิมิตการเปิดต่อวันแล้ว" : "Daily limit reached"
+            : error.message.includes("INVALID_QUANTITY")
+              ? lang === "th" ? "จำนวนซองไม่ถูกต้อง — เปิดได้ 1–50 ซองต่อครั้ง" : "Invalid quantity — open 1–50 packs at a time"
+              : error.message.includes("PACK_NOT_AVAILABLE")
+                ? t("pack.paused")
+                : error.message.replace(/_/g, " ").toLowerCase();
+        setOpenError(msg);
+        sfx.error();
+        return;
+      }
+      const res = data as OpenResult;
+      setResult(res);
+      onFinished(res.balance);
+      setArt({ done: 0, total: res.pulls.length });
+      setCursor(0);
+      setAuto(false);
+      setFlipped({});
+      await preloadImages(
+        [cardBack || DEFAULT_CARD_BACK, ...res.pulls.map((c) => c.image_large || c.image_small || "")],
+        { timeout: 6000, onProgress: (done, total) => setArt({ done, total }) },
+      );
+      ok = true;
       setBusy(false);
       setRipping(false);
-      setDrag(0);
-      dragRef.current = 0;
-      setPhase("pack");
-      return;
+      setPhase("reveal");
+      sfx.open();
+    } catch {
+      // anything unexpected during open/preload must NEVER leave the tear button stuck
+      setOpenError(lang === "th" ? "เกิดข้อผิดพลาด — กดฉีกซองอีกครั้งได้เลย" : "Something went wrong — tear again");
+      sfx.error();
+    } finally {
+      if (!ok) {
+        started.current = false;
+        setBusy(false);
+        setRipping(false);
+        setDrag(0);
+        dragRef.current = 0;
+        setPhase("pack");
+      }
     }
-    const res = data as OpenResult;
-    setResult(res);
-    onFinished(res.balance);
-    setArt({ done: 0, total: res.pulls.length });
-    setCursor(0);
-    setAuto(false);
-    setFlipped({});
-    await preloadImages(
-      [cardBack || DEFAULT_CARD_BACK, ...res.pulls.map((c) => c.image_large || c.image_small || "")],
-      { timeout: 6000, onProgress: (done, total) => setArt({ done, total }) },
-    );
-    setBusy(false);
-    setRipping(false);
-    setPhase("reveal");
-    sfx.open();
-  }, [pack.id, quantity, t, lang, onClose, onFinished, cardBack]);
+  }, [pack.id, qtyClamped, t, lang, onFinished, cardBack]);
+
+  // the tear button must ALWAYS be pressable when we're back on the pack screen —
+  // self-heal any state that somehow got stuck mid-flight
+  useEffect(() => {
+    if (phase === "pack" && (busy || ripping)) {
+      setBusy(false);
+      setRipping(false);
+      started.current = false;
+    }
+  }, [phase, busy, ripping]);
 
   const tear = useCallback(() => {
     if (busy || ripping) return;
@@ -278,8 +324,8 @@ export function OpeningStudio({
       
       <div className="absolute inset-x-0 top-0 z-20 flex items-center justify-between px-4 py-3">
         <div className="flex items-center gap-2 text-xs text-white/50">
-          <Sparkles className="h-3.5 w-3.5 text-gold" />
-          {lang === "th" ? pack.name : pack.name_en || pack.name} · {quantity} {lang === "th" ? "ซอง" : "packs"}
+          <Layers className="h-3.5 w-3.5 text-gold" />
+          {lang === "th" ? pack.name : pack.name_en || pack.name} · {qtyClamped} {lang === "th" ? "ซอง" : "packs"}
         </div>
         <div className="flex items-center gap-2">
           <button
@@ -399,17 +445,86 @@ export function OpeningStudio({
                 style={{ width: `${Math.round(drag * 100)}%` }}
               />
             </div>
+            <div className="mb-3 flex items-center justify-center gap-2">
+              <button
+                type="button"
+                aria-label={lang === "th" ? "ลดจำนวนซอง" : "Fewer packs"}
+                onClick={() => setQty(Math.max(1, qtyClamped - 1))}
+                disabled={ripping || qtyClamped <= 1}
+                className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/10 bg-black/30 text-lg font-bold text-white/70 transition hover:bg-white/10 hover:text-white disabled:opacity-40"
+              >
+                −
+              </button>
+              <div className="flex h-9 items-center justify-center gap-1.5 rounded-lg border border-white/10 bg-black/30 px-4">
+                <span className="font-display text-lg font-extrabold tabular-nums">{qtyClamped}</span>
+                <span className="text-[11px] text-white/45">{lang === "th" ? "ซอง" : "packs"}</span>
+              </div>
+              <button
+                type="button"
+                aria-label={lang === "th" ? "เพิ่มจำนวนซอง" : "More packs"}
+                onClick={() => setQty(Math.min(cap, qtyClamped + 1))}
+                disabled={ripping || qtyClamped >= cap}
+                className="flex h-9 w-9 items-center justify-center rounded-lg border border-white/10 bg-black/30 text-lg font-bold text-white/70 transition hover:bg-white/10 hover:text-white disabled:opacity-40"
+              >
+                +
+              </button>
+            </div>
             <Button className="w-full" size="lg" onClick={tear} loading={ripping} disabled={ripping}>
-              {lang === "th" ? "ฉีกซอง" : "Tear open"} · {fmt(pack.price_points * quantity)} {t("common.points")}
+              {lang === "th" ? "ฉีกซอง" : "Tear open"} · {fmt(pack.price_points * qtyClamped)} {t("common.points")}
             </Button>
             <p className="mt-2 text-center text-[11px] text-white/35">
-              {lang === "th" ? "กดที่ซองหรือปุ่มเพื่อฉีกได้เลย" : "Tap the pack or the button to rip it open"}
+              {lang === "th" ? "ฉีกได้ต่อเนื่อง — ปรับจำนวนซองแล้วกดฉีกอีกครั้งได้เลย" : "Open as many as you like — adjust the count and tear again"}
             </p>
             {openError && (
               <div className="mt-3 rounded-xl border border-red-400/30 bg-red-500/10 px-3 py-2 text-center text-[12px] font-medium text-red-200">
                 {openError}
               </div>
             )}
+          </div>
+        </div>
+      )}
+
+      {zoom && (
+        <div
+          className="absolute inset-0 z-[60] flex items-center justify-center bg-black/90 p-5 backdrop-blur-md"
+          onClick={() => setZoom(null)}
+          role="dialog"
+          aria-modal="true"
+        >
+          <button
+            type="button"
+            onClick={() => setZoom(null)}
+            aria-label={lang === "th" ? "ปิด" : "Close"}
+            className="absolute right-4 top-4 flex h-9 w-9 items-center justify-center rounded-full bg-white/10 text-white/80 hover:bg-white/20"
+          >
+            <X className="h-4 w-4" />
+          </button>
+          <div className="animate-up w-[min(88vw,430px)]" onClick={(e) => e.stopPropagation()}>
+            <div
+              className={cn(
+                "relative",
+                zoom.tier === "secret" && "fx-frame fx-secret",
+                zoom.tier === "illustration" && "fx-frame fx-illustration",
+                zoom.tier === "ultra" && "fx-frame fx-ultra",
+                zoom.tier === "rare" && "fx-frame fx-rare",
+              )}
+            >
+              <CardImage
+                src={zoom.image_large || zoom.image_small}
+                fallbackSrc={zoom.image_small}
+                alt={zoom.name}
+                className="rounded-2xl"
+              />
+            </div>
+            <div className="mt-4 text-center">
+              <div className="font-display text-lg font-bold text-white">{zoom.name}</div>
+              <div className="mt-1 text-xs font-semibold" style={{ color: zoom.tier_color }}>
+                {lang === "th" ? zoom.tier_name_th : zoom.tier_name_en} · {fmt(zoom.buyback_points)} {t("common.points")}
+              </div>
+              <div className="mt-3 inline-flex items-center rounded-full bg-white/10 px-3 py-1 text-[10px] text-white/60">
+                {lang === "th" ? "แตะพื้นที่ว่างเพื่อปิด" : "Tap anywhere to close"}
+              </div>
+            </div>
           </div>
         </div>
       )}
@@ -435,18 +550,41 @@ export function OpeningStudio({
           <div className="rip-flash absolute inset-0 bg-white" />
           <div className="rip-burst absolute left-1/2 top-1/2 h-[120vmax] w-[120vmax] -translate-x-1/2 -translate-y-1/2 rounded-full" />
           <div className="rip-rays absolute left-1/2 top-1/2 h-[110vmax] w-[110vmax] -translate-x-1/2 -translate-y-1/2" />
+          {RIP_SHARDS.map((s, i) => (
+            <span
+              key={i}
+              className="rip-shard"
+              style={{
+                left: s.left,
+                top: s.top,
+                width: s.w,
+                height: s.h,
+                background: s.bg,
+                animationDelay: s.delay,
+                "--dx": s.dx,
+                "--dy": s.dy,
+                "--rot": s.rot,
+              } as CSSProperties}
+            />
+          ))}
         </div>
       )}
 
       {phase === "opening" && (
         <div className="flex flex-col items-center">
-          <div className="relative h-48 w-36" style={{ perspective: "900px" }}>
-            <div className="absolute -inset-12 animate-pulse rounded-full bg-violet/25 blur-3xl" />
+          <div className="relative h-48 w-36" style={{ perspective: "1000px" }}>
+            <div
+              className="spin-slow absolute -inset-14 rounded-full blur-2xl"
+              style={{
+                background:
+                  "conic-gradient(from 0deg, rgba(124,92,255,0.35), rgba(245,194,75,0.25), rgba(34,211,238,0.3), rgba(124,92,255,0.35))",
+              }}
+            />
             {[2, 1, 0].map((i) => (
               <div
                 key={i}
                 className="opening-card absolute inset-0"
-                style={{ animationDelay: `${i * 170}ms`, zIndex: 10 - i }}
+                style={{ animationDelay: `${i * 170}ms`, zIndex: 10 - i, transformOrigin: "50% 130%" }}
               >
                 <CardBack glow={i === 0 ? "#7c5cff" : undefined} />
               </div>
@@ -548,12 +686,18 @@ export function OpeningStudio({
               </div>
             </div>
 
-            <div className="mt-4 grid grid-cols-4 gap-2 sm:grid-cols-6">
+            <p className="mt-4 text-center text-[11px] text-white/35">
+              {lang === "th" ? "แตะการ์ดเพื่อดูแบบเต็มขนาด" : "Tap a card to view it full-size"}
+            </p>
+            <div className="mt-3 grid grid-cols-4 gap-2 sm:grid-cols-6">
               {pulls.map((c, i) => (
-                <div
+                <button
                   key={c.vault_item_id}
+                  type="button"
+                  onClick={() => setZoom(c)}
+                  aria-label={lang === "th" ? `ดูการ์ด ${c.name}` : `View ${c.name}`}
                   className={cn(
-                    "group relative overflow-hidden rounded-lg border transition-transform",
+                    "group relative cursor-zoom-in overflow-hidden rounded-lg border transition-transform duration-200 hover:z-10 hover:scale-[1.06] focus-visible:z-10 focus-visible:scale-[1.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold/60",
                     c.tier === "secret" && "fx-frame fx-secret",
                     c.tier === "illustration" && "fx-frame fx-illustration",
                     c.tier === "ultra" && "fx-frame fx-ultra",
@@ -570,7 +714,10 @@ export function OpeningStudio({
                       {c.tier === "secret" ? "SECRET" : "ILLUS"}
                     </span>
                   )}
-                </div>
+                  <span className="pointer-events-none absolute inset-x-0 bottom-0 flex justify-center bg-gradient-to-t from-black/85 to-transparent pb-1.5 pt-4 opacity-0 transition-opacity group-hover:opacity-100">
+                    <Maximize2 className="h-3 w-3 text-white/85" />
+                  </span>
+                </button>
               ))}
             </div>
 
