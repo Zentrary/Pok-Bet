@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { cn } from "@/lib/utils";
+import { PACK_ART_SLUGS, packArtUrl } from "@/lib/pack-art";
 
 export type CoverPack = {
   slug: string;
@@ -58,8 +59,12 @@ export function PackCover({ pack, className }: { pack: CoverPack; className?: st
   const title = cleanTitle(pack.name_en || pack.name);
   const [logoOk, setLogoOk] = useState(Boolean(logo));
   const [foilOk, setFoilOk] = useState(true);
+  const [photoOk, setPhotoOk] = useState(true);
   const accent = `hsl(${h} 85% 62%)`;
   const accent2 = `hsl(${(h + 50) % 360} 90% 66%)`;
+
+  // Real booster-pack photography first, generated design as fallback
+  const hasPhoto = PACK_ART_SLUGS.has(pack.slug) && photoOk;
 
   return (
     <div
@@ -73,6 +78,17 @@ export function PackCover({ pack, className }: { pack: CoverPack; className?: st
         background: `radial-gradient(120% 80% at 50% 12%, ${accent}40, transparent 60%), linear-gradient(165deg, #171b26 0%, #0a0d14 55%, #10141d 100%)`,
       }}
     >
+      {hasPhoto && (
+        <img
+          src={packArtUrl(pack.slug)}
+          alt={title}
+          onError={() => setPhotoOk(false)}
+          className="absolute inset-0 h-full w-full object-cover"
+          loading="lazy"
+        />
+      )}
+      {!hasPhoto && (
+      <>
       {/* recoloured foil wrapper */}
       {foilOk && (
         <img
@@ -183,6 +199,8 @@ export function PackCover({ pack, className }: { pack: CoverPack; className?: st
         <div className="h-px w-full shrink-0 bg-white/15" aria-hidden />
         <div style={crimpStyle} aria-hidden />
       </div>
+      </>
+      )}
     </div>
   );
 }
