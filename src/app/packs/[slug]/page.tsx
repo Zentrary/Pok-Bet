@@ -443,7 +443,7 @@ export default function PackPage({ params }: { params: Promise<{ slug: string }>
               ))}
             </div>
           ) : (
-            <div className="mt-4 grid max-h-[55dvh] grid-cols-4 gap-2 overflow-y-auto pr-1 sm:grid-cols-6">
+            <div className="mt-4 grid max-h-[55dvh] grid-cols-4 gap-2 overflow-y-auto overscroll-contain touch-pan-y pr-1 sm:grid-cols-6">
               {filteredPool.map((c) => (
                 <div key={c.id} className="rounded-lg border border-white/8 bg-black/20 p-1">
                   <CardImage src={c.image_small} alt={c.name} className="rounded" />

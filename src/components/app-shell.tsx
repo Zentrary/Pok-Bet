@@ -9,7 +9,7 @@ import { supabase } from "@/lib/supabase";
 import { useI18n, type Lang } from "@/lib/i18n";
 import { isSoundEnabled, setSoundEnabled } from "@/lib/sound";
 import { fmt } from "@/lib/utils";
-import { Button } from "@/components/ui";
+import { Button, useBodyScrollLock } from "@/components/ui";
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const { t, lang, setLang } = useI18n();
@@ -17,6 +17,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const [sound, setSound] = useState(true);
+  useBodyScrollLock(open);
   const [maintenance, setMaintenance] = useState<{ active: boolean; message: string | null }>({ active: false, message: null });
   const [logoUrl, setLogoUrl] = useState<string | null>(null);
   const [logoBroken, setLogoBroken] = useState(false);
@@ -220,7 +221,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
 
         {open && (
-          <div className="max-h-[calc(100dvh-4rem)] overflow-y-auto border-t border-white/8 bg-[#07080b] px-4 pb-4 lg:hidden">
+          <div className="max-h-[calc(100dvh-4rem)] overflow-y-auto overscroll-contain touch-pan-y border-t border-white/8 bg-[#07080b] px-4 pb-4 lg:hidden">
             <nav className="grid gap-1 py-2">
               {links.map((l) => (
                 <Link key={l.href} href={l.href} className="flex items-center justify-between rounded-md px-3 py-2.5 text-sm text-white/75 hover:bg-white/5">

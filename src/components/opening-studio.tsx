@@ -7,7 +7,7 @@ import { useConfirm } from "@/components/confirm";
 import { useI18n } from "@/lib/i18n";
 import { cn, fmt, uid } from "@/lib/utils";
 import { sfx, isSoundEnabled, setSoundEnabled } from "@/lib/sound";
-import { Button } from "@/components/ui";
+import { Button, useBodyScrollLock } from "@/components/ui";
 import { CardImage } from "@/components/card-image";
 import { RevealDeck } from "@/components/reveal-deck";
 import { PackCover } from "@/components/pack-cover";
@@ -78,6 +78,7 @@ export function OpeningStudio({
   const [auto, setAuto] = useState(false);
   const [speed, setSpeed] = useState(2);
   const [zoom, setZoom] = useState<PullCard | null>(null);
+  useBodyScrollLock(Boolean(zoom));
   const cardBack = useCardBackImage();
   const started = useRef(false);
   const dragRef = useRef(0);
