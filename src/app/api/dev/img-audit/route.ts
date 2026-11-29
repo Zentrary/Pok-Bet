@@ -186,6 +186,148 @@ export async function GET(request: Request) {
       });
     }
 
+    // ---- alias pass: ?alias=1&lim=400 → resolves still-dead rows through mirror set codes
+    // (pokemontcg.io / scrydex card lists fetched from the edge, TCG Pocket via PocketDecks)
+    if (params.get("alias")) {
+      const lim = Math.min(900, Math.max(1, parseInt(params.get("lim") ?? "400", 10) || 400));
+      const ALIAS: Record<string, string[]> = {
+        "30th": ["me55"], "30th-c": ["me55c"], bog: ["bp"], cel25cc: ["cel25c"],
+        ecard2: ["ecard2"], ecard3: ["ecard3"], "ex5.5": ["fut20"], exu: ["ex10"],
+        hgssp: ["hsp"], "sm7.5": ["sm75"], "sm3.5": ["sm35"], "swsh12.5gg": ["swsh12pt5gg"],
+        "swsh4.5sv": ["swsh45sv"], "tk-ex-latia": ["tk1a"], "tk-ex-latio": ["tk1b"],
+        "tk-ex-p": ["tk2a"], "tk-ex-m": ["tk2b"], "tk-hs-g": ["tk3a", "tk-hs-g"], "tk-hs-r": ["tk3b", "tk-hs-r"],
+        "tk-dp-m": ["tk-dp-m"], "tk-dp-l": ["tk-dp-l"], "tk-sm-r": ["tk-sm-r"],
+        "2011bw": ["mcd11"], "2012bw": ["mcd12"], "2014xy": ["mcd14"], "2015xy": ["mcd15"],
+        "2016xy": ["mcd16"], "2017sm": ["mcd17"], "2018sm": ["mcd18"], "2019sm": ["mcd19"],
+        "2021swsh": ["mcd21"], "2022swsh": ["mcd22"], "2023sv": ["mcd23"], "2024sv": ["mcd24"],
+        sve: ["sve"], svp: ["svp"], swshp: ["swshp"], xya: ["xyp", "xya"], miscp: ["miscp"],
+        mep: ["mep"], mee: ["mee"], mfb: ["mfb"],
+      };
+      const POCKET: Record<string, string> = { B1a: "b1a", B2a: "b2a", "P-A": "pa" };
+      const API = "https://api.pokemontcg.io/v2/cards";
+
+      // dead rows still needing a source, joined with card names
+      let deadRows: { set_id: string; url_id: string }[] = [];
+      for (let off = 0; ; off += 1000) {
+        const { data, error: deadErr } = await sb
+          .from("tcg_img_fix")
+          .select("set_id,url_id")
+          .eq("status", "dead")
+          .order("set_id")
+          .order("url_id")
+          .range(off, off + 999);
+        if (deadErr) return NextResponse.json({ error: deadErr.message }, { status: 500 });
+        const arr = (data as { set_id: string; url_id: string }[]) ?? [];
+        deadRows = deadRows.concat(arr);
+        if (arr.length < 1000) break;
+      }
+      const deadList = deadRows.filter((d) => ALIAS[d.set_id] || POCKET[d.set_id]);
+      const todo = deadList.slice(0, lim);
+      // card names for the dead rows
+      const needSets = [...new Set(todo.map((t) => t.set_id))];
+      const nameQ = await sb.from("tcg_cards").select("set_id,local_id,name,image_base").in("set_id", needSets);
+      const nameOf = new Map<string, string>();
+      for (const r of (nameQ.data as { set_id: string; local_id: string; name: string; image_base: string | null }[]) ?? []) {
+        nameOf.set(`${r.set_id}|${r.local_id}`, r.name ?? "");
+        const uid = parse(r.image_base ?? "").id;
+        if (uid) nameOf.set(`${r.set_id}|${uid}`, r.name ?? "");
+      }
+
+      // fetch mirror card lists once per candidate set
+      type Mirror = { byNum: Map<string, { small: string; large: string }>; byName: Map<string, { small: string; large: string }> };
+      const mirrorCache = new Map<string, Mirror | null>();
+      async function mirror(code: string): Promise<Mirror | null> {
+        if (mirrorCache.has(code)) return mirrorCache.get(code) ?? null;
+        const byNum = new Map<string, { small: string; large: string }>();
+        const byNm = new Map<string, { small: string; large: string }>();
+        let got = false;
+        for (let page = 1; page <= 4; page++) {
+          const url = `${API}?q=set.id:${encodeURIComponent(code)}&pageSize=250&page=${page}&select=number,name,images`;
+          let j: any = null;
+          try {
+            j = await (await fetch(url, { cache: "no-store" })).json();
+          } catch {
+            j = null;
+          }
+          const arr = (j?.data ?? []) as { number?: string; name?: string; images?: { small?: string; large?: string } }[];
+          if (!arr.length) break;
+          got = true;
+          for (const c of arr) {
+            const small = c.images?.small;
+            if (!small || !c.number) continue;
+            const rec = { small, large: c.images?.large ?? small };
+            if (!byNum.has(c.number)) byNum.set(c.number, rec);
+            const nm = (c.name ?? "").trim().toLowerCase();
+            if (nm && !byNm.has(nm)) byNm.set(nm, rec);
+          }
+          if (arr.length < 250) break;
+        }
+        const m = got ? { byNum, byName: byNm } : null;
+        mirrorCache.set(code, m);
+        return m;
+      }
+      const numVariants = (id: string) => {
+        const out = new Set<string>([id]);
+        const m = id.match(/^(.*?)(0*)(\d+)(.*)$/);
+        if (m) {
+          const [, pre, , digits, post] = m;
+          const n = String(parseInt(digits, 10));
+          out.add(`${pre}${n}${post}`);
+          out.add(`${pre}${n.padStart(2, "0")}${post}`);
+          out.add(`${pre}${n.padStart(3, "0")}${post}`);
+        }
+        return [...out];
+      };
+
+      type Rec = { set_id: string; url_id: string; status: string; new_small: string | null; new_large: string | null; source: string | null };
+      const recs: Rec[] = [];
+      let api429 = 0;
+      for (const d of todo) {
+        const nm = (nameOf.get(`${d.set_id}|${d.url_id}`) ?? "").trim().toLowerCase();
+        let pick: { small: string; large: string; via: string } | null = null;
+        const pocket = POCKET[d.set_id];
+        if (pocket && /^[A-Za-z0-9]+$/.test(d.url_id)) {
+          const u = `https://raw.githubusercontent.com/PocketDecks/pokemon-tcg-pocket-cards/refs/heads/main/images/webp/cards/${pocket}/${d.url_id}.webp`;
+          if (await alive(u)) pick = { small: u, large: u, via: `pocket/${pocket}/${d.url_id}` };
+        }
+        if (!pick) {
+          for (const code of ALIAS[d.set_id] ?? []) {
+            const mi = await mirror(code);
+            if (!mi) continue;
+            for (const v of numVariants(d.url_id)) {
+              const hit = mi.byNum.get(v);
+              if (hit) {
+                pick = { ...hit, via: `${code}/${v}` };
+                break;
+              }
+            }
+            if (!pick && nm) {
+              const hit = mi.byName.get(nm);
+              if (hit) pick = { ...hit, via: `${code}/name:${nm.slice(0, 24)}` };
+            }
+            if (pick) break;
+          }
+        }
+        if (pick && (await alive(pick.small))) {
+          recs.push({ set_id: d.set_id, url_id: d.url_id, status: "alias", new_small: pick.small, new_large: pick.large, source: pick.via });
+        } else {
+          recs.push({ set_id: d.set_id, url_id: d.url_id, status: "dead2", new_small: null, new_large: null, source: null });
+        }
+      }
+      for (let i = 0; i < recs.length; i += 200) {
+        const { error } = await sb.from("tcg_img_fix").upsert(recs.slice(i, i + 200), { onConflict: "set_id,url_id" });
+        if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+      }
+      return NextResponse.json({
+        deadTotal: deadList.length,
+        scanned: todo.length,
+        alias: recs.filter((r) => r.status === "alias").length,
+        stillDead: recs.filter((r) => r.status !== "alias").length,
+        stillDeadSets: [...new Set(recs.filter((r) => r.status !== "alias").map((r) => r.set_id))],
+        api429,
+      });
+    }
+
     // ---- per-set manifest plan: ?plan=1
     if (params.get("plan")) {
       const plan = new Map<string, { locs: string; n: number; bad: number; ids: string[] }>();
