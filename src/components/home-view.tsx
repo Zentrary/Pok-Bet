@@ -138,9 +138,6 @@ export default function HomeView({
         <div className="mb-4 flex items-end justify-between">
           <div>
             <h2 className="font-display text-xl font-bold sm:text-2xl">{t("home.ticker")}</h2>
-            <p className="mt-1 text-xs text-white/45">
-              {lang === "th" ? "การ์ดระดับ Rare ขึ้นไปที่เพิ่งถูกเปิดได้จริง อัปเดตทันที" : "Real pulls, Rare+ and above, streaming live."}
-            </p>
           </div>
           <Link href="/packs" className="hidden items-center gap-1 text-xs text-white/50 hover:text-white sm:flex">
             {t("home.allpacks")}
@@ -155,9 +152,6 @@ export default function HomeView({
         <div className="mb-5 flex items-end justify-between">
           <div>
             <h2 className="font-display text-xl font-bold sm:text-2xl">{t("home.featured")}</h2>
-            <p className="mt-1 text-xs text-white/45">
-              {lang === "th" ? "คัดจากทุกยุค — Base Set 1999 ถึงชุดล่าสุด" : "One pack per era, from Base Set 1999 to the newest release."}
-            </p>
           </div>
           <Link href="/packs" className="flex items-center gap-1 text-xs text-white/50 hover:text-white">
             {t("home.allpacks")}

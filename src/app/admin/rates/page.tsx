@@ -191,9 +191,6 @@ function RatesInner() {
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
           <h1 className="font-display text-2xl font-extrabold">{t("admin.rates")}</h1>
-          <p className="mt-1 text-xs text-white/45">
-            {lang === "th" ? "ปรับสัดส่วนดรอป แล้วดู EV / RTP ก่อนบันทึก" : "Tune tier weights, preview EV/RTP, then save."}
-          </p>
         </div>
         <Select className="h-10 w-full sm:w-72" value={packId} onChange={(e) => setPackId(e.target.value)}>
           {packs.map((p) => (

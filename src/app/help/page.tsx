@@ -58,9 +58,6 @@ export default function HelpPage() {
       <div className="text-center">
         <HelpCircle className="mx-auto h-10 w-10 text-violet-300" />
         <h1 className="mt-3 font-display text-3xl font-extrabold">{lang === "th" ? "ศูนย์ช่วยเหลือ" : "Help center"}</h1>
-        <p className="mt-1 text-sm text-white/45">
-          {lang === "th" ? "คำถามที่พบบ่อยและวิธีใช้งานระบบ" : "Frequently asked questions and how it all works."}
-        </p>
       </div>
 
       <div className="mt-6 grid gap-3 sm:grid-cols-3">

@@ -36,7 +36,6 @@ export default function LoginPage() {
           <Sparkles className="h-6 w-6" />
         </div>
         <h1 className="mt-3 font-display text-2xl font-extrabold">{t("nav.login")}</h1>
-        <p className="mt-1 text-sm text-white/45">{t("auth.welcome")}</p>
       </div>
       <Card className="p-6">
         <form onSubmit={submit} className="space-y-3">

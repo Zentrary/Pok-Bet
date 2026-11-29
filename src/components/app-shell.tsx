@@ -212,15 +212,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       <footer className="mt-16 border-t border-white/8 bg-black/40">
         <div className="mx-auto grid max-w-7xl gap-8 px-4 py-10 sm:px-6 md:grid-cols-4">
-          <div>
+          <div className="min-w-0">
             <div className="font-display text-lg font-extrabold">
               TCG<span className="gold-text">Bet</span>
             </div>
-            <p className="mt-2 max-w-xs text-sm leading-relaxed text-white/45">
-              {lang === "th"
-                ? "แพลตฟอร์มเปิดซองการ์ด Pokémon ครบทุกยุค พร้อมคลังการ์ดและระบบขายคืนเป็นพอยต์"
-                : "A premium Pokémon pack opening platform with vault and instant point buyback."}
-            </p>
           </div>
           <div className="text-sm">
             <div className="mb-2 font-semibold text-white/80">{lang === "th" ? "แพลตฟอร์ม" : "Platform"}</div>
@@ -239,9 +234,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <li><Link href="/status" className="hover:text-white">{lang === "th" ? "สถานะระบบ" : "System status"}</Link></li>
             </ul>
           </div>
-          <div className="text-sm text-white/45">
+          <div className="min-w-0 text-sm text-white/45">
             <div className="mb-2 font-semibold text-white/80">{lang === "th" ? "ความโปร่งใส" : "Transparency"}</div>
-            <p className="leading-relaxed">
+            <p className="break-words leading-relaxed">
               {lang === "th"
                 ? "ทุกการสุ่มทำงานบนเซิร์ฟเวอร์ ตรวจสอบย้อนหลังได้ และแสดงอัตราดรอปทุกซอง"
                 : "Every roll runs server-side with auditable seeds and published drop rates."}
