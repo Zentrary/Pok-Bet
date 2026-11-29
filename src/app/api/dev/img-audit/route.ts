@@ -285,7 +285,7 @@ export async function GET(request: Request) {
     // ---- alias pass: dead rows → mirror set code, matched by card name first
     if (params.get("alias")) {
       const lim = Math.min(900, Math.max(1, parseInt(params.get("lim") ?? "400", 10) || 400));
-      const dead = (await readFix("dead")).slice(0, lim);
+      const dead = (params.get("retry") ? [...(await readFix("dead")), ...(await readFix("dead2"))] : await readFix("dead")).slice(0, lim);
       const recs: Rec[] = [];
       const mirrorStats: Record<string, number> = {};
       for (const d of dead) {
@@ -334,6 +334,29 @@ export async function GET(request: Request) {
         stillDeadSets: [...new Set(recs.filter((r) => r.status === "dead2").map((r) => r.set_id))],
         mirrors: mirrorStats,
       });
+    }
+
+    // ---- diagnostics: ?diag=1&codes=mcd11,me55c&q=Charizard
+    if (params.get("diag")) {
+      const codes = (params.get("codes") ?? "").split(",").filter(Boolean).slice(0, 8);
+      const out: Record<string, unknown> = {};
+      for (const c of codes) {
+        const mi = await mirror(c);
+        out[c] = mi ? { n: mi.n, nums: [...mi.byNum.keys()].slice(0, 10), names: [...mi.byName.keys()].slice(0, 10) } : null;
+      }
+      const q = params.get("q");
+      if (q) {
+        let arr: any[] = [];
+        try {
+          const r = await fetch(`${PTCG_API}?q=${encodeURIComponent(`name:"${q}"`)}&pageSize=20`, { cache: "no-store" });
+          out._qStatus = r.status;
+          if (r.ok) arr = ((await r.json())?.data ?? []) as any[];
+        } catch (e) {
+          out._qErr = String(e);
+        }
+        out._q = arr.slice(0, 8).map((c) => `${c?.set?.id}/${c?.number}|${c?.name}|${c?.images?.small ?? "NOIMG"}`);
+      }
+      return NextResponse.json(out);
     }
 
     // ---- name pass: last resort, exact card-name lookup across the whole catalogue
