@@ -679,9 +679,9 @@ export function CardUpgradeGame() {
             />
           </div>
 
-          <div className="max-h-[430px] min-h-[240px] overflow-y-auto overscroll-contain p-3">
+          <div className="h-[460px] overflow-y-auto overscroll-contain p-3">
             {!profile && !authLoading ? (
-              <div className="flex min-h-[220px] flex-col items-center justify-center px-4 text-center">
+              <div className="flex h-full flex-col items-center justify-center px-4 text-center">
                 <Layers className="h-7 w-7 text-white/15" />
                 <p className="mt-3 text-xs leading-5 text-white/45">{t("games.upgrade.signinHint")}</p>
                 <Link href="/login" className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-violet px-3 py-2 text-xs font-semibold text-white transition hover:brightness-110">
@@ -721,7 +721,7 @@ export function CardUpgradeGame() {
                 })}
               </div>
             ) : (
-              <div className="flex min-h-[220px] flex-col items-center justify-center px-4 text-center">
+              <div className="flex h-full flex-col items-center justify-center px-4 text-center">
                 <Layers className="h-7 w-7 text-white/15" />
                 <p className="mt-3 text-xs text-white/45">
                   {profile && !inventoryQuery && !inventoryTier && !inventorySet ? t("games.upgrade.noVault") : t("games.upgrade.noCards")}
@@ -912,7 +912,7 @@ export function CardUpgradeGame() {
             />
           </div>
 
-          <div className="max-h-[430px] min-h-[240px] overflow-y-auto overscroll-contain p-3">
+          <div className="h-[460px] overflow-y-auto overscroll-contain p-3">
             {targetLoading && targets.length === 0 ? (
               <div className="grid grid-cols-3 gap-2">{Array.from({ length: 9 }).map((_, i) => <Skeleton key={i} className="h-28" />)}</div>
             ) : targets.length ? (
@@ -952,7 +952,7 @@ export function CardUpgradeGame() {
                 })}
               </div>
             ) : (
-              <div className="flex min-h-[220px] flex-col items-center justify-center px-4 text-center">
+              <div className="flex h-full flex-col items-center justify-center px-4 text-center">
                 <Target className="h-7 w-7 text-white/15" />
                 <p className="mt-3 text-xs leading-5 text-white/45">{t("games.upgrade.noTargets")}</p>
               </div>
