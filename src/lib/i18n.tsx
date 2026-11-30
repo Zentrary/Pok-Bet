@@ -56,8 +56,6 @@ const dict = {
   "games.hub.title": ["การ์ดของคุณ เกมของคุณ", "Your cards. Your next move."],
   "games.hub.sub": ["มินิเกมที่สร้างจากคลังการ์ดของคุณ", "Mini-games built from your collection."],
   "games.hub.play": ["เข้าเล่น", "Play"],
-  "games.hub.soon": ["เร็ว ๆ นี้", "COMING SOON"],
-  "games.hub.notify": ["กำลังพัฒนา", "IN DEVELOPMENT"],
   "games.hub.allGames": ["เกมทั้งหมด", "ALL GAMES"],
   "games.upgrade.tag": ["เกมแรก · การ์ดอัปเกรด", "GAME 01 · CARD UPGRADE"],
   "games.upgrade.title": ["ตีบวกการ์ด", "Card upgrade"],
