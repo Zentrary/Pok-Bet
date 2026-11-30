@@ -60,17 +60,17 @@ the needle slows down and a chime/thud marks the landing.
 The needle parks itself ~2.6s after landing (and immediately on "play again"), returning the hub to
 the live odds preview so no leftover ✓/✕ sticks to the wheel between rounds.
 
-## Fairness / history
+## Upgrade history
 
 - `tcg_upgrade_history(limit)` (self-scoped, `authenticated` only) returns the player's totals
   (`attempts`, `wins`, `chance_sum`, `submitted_sum`, `won_sum`, `best_multiplier`) and the most
   recent attempts with `roll`, `chance`, values and the reward card.
-- The game page shows a compact "your upgrade history" card (attempts / win rate / average chance /
-  best multiple + last five rolls).
-- `/games/upgrade/fairness` is the public verification page: it prints the exact odds formula, the
-  live `max_chance` and `difficulty_percent`, the player's observed win rate vs. the average chance
-  they played, and a roll-by-roll table (`roll / chance`, submitted, target, win/miss) that can be
-  checked against `tcg_upgrade_attempts`.
+- `/games/upgrade` shows a single "your upgrade history" card: four totals plus the last five
+  rolls (`roll / chance`). There is no separate verification page — the game and its history card
+  are the whole screen.
+- Dial safety rules: only a **new** outcome id may start a spin (`handled` ref is never cleared by
+  the auto-park), overlapping spins are ignored, and card/target clicks are blocked while an
+  attempt is resolving so a result can not be swallowed by a mis-click.
 
 ## Age gate
 
