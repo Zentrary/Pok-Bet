@@ -57,8 +57,18 @@ A lost attempt always lands in the red remainder, so the needle can never sit in
 a loss and the visual result always matches the recorded `tcg_upgrade_attempts` row. Ticks play while
 the needle slows down and a chime/thud marks the landing.
 
-The needle parks itself ~2.6s after landing (and immediately on "play again"), returning the hub to
-the live odds preview so no leftover ✓/✕ sticks to the wheel between rounds.
+### Round lifecycle (fully automatic)
+
+1. Press **เริ่มอัปเกรด** → confirm → the RPC settles → needle spins.
+2. The needle lands; `onSettled` marks the round settled (no result text, no "try again" button).
+3. ~2.2 s later the board zeroes itself: needle parked at 12 o'clock, readout back to the live
+   chance (0% with no cards picked), selected cards and target cleared — the player can pick the
+   next cards immediately with no extra press.
+4. A watchdog (`SPIN_MS + 2.5 s`) resets the same state if the animation frame loop never reports a
+   landing (backgrounded tab, throttled browser), so the board can never lock up.
+
+The cleanup timer is scheduled **from the landing**, never from the spin start, so a slow spin can
+not be cancelled by the reset.
 
 ## Upgrade history
 

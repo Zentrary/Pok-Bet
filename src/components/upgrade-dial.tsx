@@ -55,17 +55,14 @@ export function UpgradeDial({
   value,
   onSettled,
   resetSignal = 0,
-  dimmed = false,
 }: {
   chance: number;
   spinning: boolean;
   outcome: DialOutcome;
   value: React.ReactNode;
-  onSettled?: (success: boolean) => void;
+  onSettled?: () => void;
   /** Bump this to park the needle without touching the parent's result state. */
   resetSignal?: number;
-  /** No cards picked yet: the ring is still drawn at 0% but reads as "waiting". */
-  dimmed?: boolean;
 }) {
   const [angle, setAngle] = useState(0);
   const [phase, setPhase] = useState<"idle" | "spinning" | "settled">("idle");
@@ -147,7 +144,7 @@ export function UpgradeDial({
           setPhase("settled");
           setLanded(success);
           sfx.land(success);
-          onSettled?.(success);
+          onSettled?.();
           // The wheel is a round-by-round readout: park it shortly after the landing so the
           // next attempt starts clean instead of a permanent ✓ / ✕ sitting on the dial.
           clearPark();
@@ -293,14 +290,10 @@ export function UpgradeDial({
             ) : (
               <>
                 <Zap className={`h-3.5 w-3.5 ${spinning ? "animate-pulse text-gold" : "text-gold/70"}`} />
-                {dimmed && pct <= 0 ? (
-                  <span className="mt-1 font-display text-[1.7rem] font-extrabold leading-none text-white/30">—</span>
-                ) : (
-                  <span className="mt-1 font-display text-[1.7rem] font-extrabold leading-none tabular-nums text-white">
-                    {pct}
-                    <span className="ml-0.5 text-sm font-bold text-white/40">%</span>
-                  </span>
-                )}
+                <span className="mt-1 font-display text-[1.7rem] font-extrabold leading-none tabular-nums text-white">
+                  {pct}
+                  <span className="ml-0.5 text-sm font-bold text-white/40">%</span>
+                </span>
                 <span className="mt-1 max-w-[92px] text-[8.5px] font-medium uppercase leading-3 tracking-[0.08em] text-white/35">
                   {value}
                 </span>
