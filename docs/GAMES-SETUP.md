@@ -289,3 +289,66 @@ Catalog category values are currently null, so the UI does not rely on `tcg_card
 ## Compliance and responsible-play gate
 
 The feature ships enabled so players can use it; it can be switched off instantly from **Admin → Settings**. Before promoting it broadly, have qualified counsel review the rules for every intended jurisdiction and determine whether the service needs stronger location, age, identity, or other restrictions. The current 18+ check uses the age stored on the user's profile plus an explicit in-game confirmation; that profile age is self-reported, not identity-verified. It is not a substitute for required KYC or legal review. The interface warns that every submitted card is consumed regardless of the result.
+
+---
+
+# Dual stake (cards + points) and the card ↔ point exchange
+
+Migration: `supabase/migrations/20261130000400_game_system_stake.sql` (applied to
+`mzspbgebttteegyvztmf`). Regression suite: `supabase/tests/game_system.sql`.
+
+## One stake, two currencies
+
+Every game in this set takes a single **combined stake**: any number of `in_vault` cards *plus*
+any number of points, valued by `tcg_stake_quote(cards, points)`:
+
+```text
+card_value   = round(sum(card buyback snapshots) × (1 + card_bonus_percent/100))   -- +5%
+stake_value  = card_value + points
+```
+
+The quote is a read-only RPC, so the number on screen and the number the round charges come from
+the same function. `tcg_stake_take(uid, cards, points, game, idem)` consumes it: points are debited
+immediately and cards are flipped out of `in_vault`, both inside the round's transaction. The UI
+never prices a stake itself — it only previews `stake_value` and blocks the button while
+`ok = false` (issues: `EMPTY_STAKE`, `POINTS_BELOW_MIN`, `INSUFFICIENT_POINTS`, `STAKE_ABOVE_MAX`,
+`TOO_MANY_CARDS`).
+
+## The three games
+
+| Game | Route | Stake | Outcome |
+| --- | --- | --- | --- |
+| Trade-Up | `/games/tradeup` | cards of **one** tier, + points | 90% (from `tradeup_fee_percent`) to receive one card of the next tier |
+| Case Break | `/games/casebreak` | cards and/or points | always a card, drawn near `stake × 88%` (±35% window) |
+| Crash | `/games/crash` | points | multiplier climbs ×1.0309 per step; cash out before the bust |
+
+Trade-up refuses a selection that spans tiers (`MIXED_TIERS`) and a selection whose cards are no
+longer `in_vault` (`CARDS_UNAVAILABLE`). The top tier cannot be climbed (`TOP_TIER`).
+
+Crash is server-authoritative one step at a time: each press of the ladder is a `tcg_crash_step`
+call, the death step is drawn up-front from the geometric distribution (`tcg_crash_death_step`), and
+a bust is recorded at the multiplier that killed it. Payouts are capped at
+`crash_max_multiplier` (25×).
+
+## Exchange (utility, not a lobby game)
+
+`/games/exchange` converts in both directions, and the spread is deliberately a loss either way so
+it cannot be used to launder value:
+
+- cards → points: `round(sum(buybacks) × 1.05)` (+5%)
+- points → one card: fee 8%, the card lands within ±25% of the net value
+
+## Settings
+
+All tuning lives in the settings table and is published to the browser through
+`tcg_games_public_config()` (the only anon-executable function in this set besides
+`tcg_stake_config()`): `*_enabled`, `min_points`, `max_value`, `daily_rounds`, `card_bonus_percent`,
+`tradeup_fee_percent`, `casebreak_edge_percent`, `casebreak_max_cards`, `crash_max_stake`,
+`crash_edge_percent`, `crash_max_multiplier`, `exchange_to_card_fee`, `exchange_to_points_bonus`.
+
+## Privileges
+
+Every money-moving or internal function is `revoke all … from public` **and** from `anon` /
+`authenticated`; only `tcg_stake_config` and `tcg_games_public_config` are executable by `anon`, and
+the four game RPCs plus `tcg_stake_quote`, `tcg_crash_*` and the exchange RPCs are authenticated
+only. Table reads are RLS-scoped to the owning player.

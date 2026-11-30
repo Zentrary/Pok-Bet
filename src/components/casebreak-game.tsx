@@ -1,0 +1,401 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useRef, useState } from "react";
+import { ArrowLeft, ArrowRight, Box, Check, Percent, ShieldQuestion } from "lucide-react";
+import { CardImage } from "@/components/card-image";
+import {
+  DEFAULT_STAKE_CONFIG,
+  EMPTY_STAKE,
+  StakeBuilder,
+  type StakeConfig,
+  type StakeValue,
+  ConfigWarning,
+} from "@/components/stake-builder";
+import { useConfirm } from "@/components/confirm";
+import { useAuth, useToast } from "@/components/providers";
+import { Badge, Button, Card, Skeleton } from "@/components/ui";
+import { useI18n } from "@/lib/i18n";
+import { supabase } from "@/lib/supabase";
+import { fmt, uid } from "@/lib/utils";
+import { sfx } from "@/lib/sound";
+
+/**
+ * Case Break.
+ *
+ * The fastest way to turn a pile of bulk cards into one card. Everything selected goes into a
+ * crate; the crate shakes, bursts, and one card comes out worth `stake × (100 − edge)%`. Unlike a
+ * pack, the player chooses the stake, so this is the natural home for the thousands of 1–2 point
+ * cards the vault accumulates.
+ */
+
+const SHAKE_MS = 900;
+const OPEN_MS = 620;
+
+type GrantedCard = {
+  vault_item_id: string;
+  card_id: string;
+  name: string;
+  image_small: string | null;
+  image_large: string | null;
+  tier: string | null;
+  buyback_points: number;
+};
+
+type CaseResult = {
+  ok: boolean;
+  stake_value: number;
+  cards_in: number;
+  points_in: number;
+  rtp_percent: number;
+  target_value: number;
+  payout_value: number;
+  card: GrantedCard;
+};
+
+type Phase = "idle" | "shaking" | "bursting" | "revealed";
+
+export function CaseBreakGame() {
+  const { lang } = useI18n();
+  const th = lang === "th";
+  const { profile, loading: authLoading, refresh } = useAuth();
+  const { push } = useToast();
+  const confirm = useConfirm();
+
+  const [config, setConfig] = useState<StakeConfig>(DEFAULT_STAKE_CONFIG);
+  const [configLoading, setConfigLoading] = useState(true);
+  const [warnedDefaults, setWarnedDefaults] = useState(false);
+  const [stake, setStake] = useState<StakeValue>(EMPTY_STAKE);
+  const [tierNames, setTierNames] = useState<Record<string, { name_th: string; name_en: string; color: string | null }>>({});
+  const [phase, setPhase] = useState<Phase>("idle");
+  const [result, setResult] = useState<CaseResult | null>(null);
+  const [busy, setBusy] = useState(false);
+  const timers = useRef<number[]>([]);
+  const operationKey = useRef<string | null>(null);
+
+  useEffect(() => () => timers.current.forEach((id) => window.clearTimeout(id)), []);
+
+  useEffect(() => {
+    let mounted = true;
+    void Promise.all([
+      supabase.rpc("tcg_games_public_config"),
+      supabase.from("tcg_rarity_tiers").select("code,name_th,name_en,color"),
+    ]).then(([cfg, tierRows]) => {
+      if (!mounted) return;
+      if (cfg.data) setConfig({ ...DEFAULT_STAKE_CONFIG, ...(cfg.data as Partial<StakeConfig>) });
+      const map: typeof tierNames = {};
+      ((tierRows.data as { code: string; name_th: string; name_en: string; color: string | null }[] | null) ?? []).forEach((row) => {
+        map[row.code] = { name_th: row.name_th, name_en: row.name_en, color: row.color };
+      });
+      setTierNames(map);
+    })
+      .catch(() => {
+        // A failed read must not leave the board on skeletons forever: fall back to the
+        // baked-in defaults and let the individual round calls report real problems.
+        if (mounted) setWarnedDefaults(true);
+      })
+      .finally(() => {
+        if (mounted) setConfigLoading(false);
+      });
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  const tierName = (code: string | null | undefined) => {
+    if (!code) return "—";
+    const row = tierNames[code];
+    return row ? (th ? row.name_th : row.name_en) : code;
+  };
+  const tierColor = (code: string | null | undefined) => (code && tierNames[code]?.color) || "#8b93a7";
+
+  const edge = Number(config.casebreak_edge_percent || 12);
+  const expected = Math.max(1, Math.floor((stake.stakeValue * (100 - edge)) / 100));
+  const canPlay =
+    Boolean(profile) &&
+    config.casebreak_enabled &&
+    !configLoading &&
+    !busy &&
+    phase === "idle" &&
+    stake.ready &&
+    stake.cards + stake.points > 0;
+
+  const resetBoard = () => {
+    timers.current.forEach((id) => window.clearTimeout(id));
+    timers.current = [];
+    setPhase("idle");
+    setResult(null);
+    operationKey.current = null;
+  };
+
+  const play = async () => {
+    if (!canPlay) return;
+    const confirmed = await confirm({
+      title: th ? "ยืนยันทุบกอง" : "Confirm case break",
+      body: th
+        ? `การ์ด ${stake.cards} ใบ + ${fmt(stake.points)} พอยต์ (รวม ${fmt(stake.stakeValue)}) จะกลายเป็นการ์ด 1 ใบ`
+        : `${stake.cards} cards + ${fmt(stake.points)} points (${fmt(stake.stakeValue)} total) become one card`,
+      details: [
+        { label: th ? "มูลค่าที่คาดหวัง" : "Expected value", from: `${fmt(expected)}`, to: "" },
+        { label: th ? "RTP" : "RTP", from: `${(100 - edge).toFixed(0)}%`, to: "" },
+      ],
+      confirmText: th ? "ทุบกอง" : "Break the case",
+      tone: "danger",
+    });
+    if (!confirmed) return;
+
+    setBusy(true);
+    const idem = operationKey.current ?? uid();
+    operationKey.current = idem;
+    const { data, error } = await supabase.rpc("tcg_casebreak", {
+      p_vault_ids: stake.vaultIds,
+      p_points: stake.points,
+      p_idem: idem,
+      p_legal_confirmed: true,
+    });
+    setBusy(false);
+    if (error) {
+      operationKey.current = null;
+      const m = error.message;
+      if (m.includes("AGE_RESTRICTED")) push(th ? "ต้องยืนยันอายุ 18+ ก่อนเล่น" : "Confirm you are 18+ first", "error");
+      else if (m.includes("DAILY_LIMIT_REACHED")) push(th ? "ถึงเพดานรอบต่อวันแล้ว" : "Daily round limit reached", "error");
+      else if (m.includes("TOO_MANY_CARDS")) push(th ? `เลือกได้สูงสุด ${config.casebreak_max_cards} ใบ` : `Up to ${config.casebreak_max_cards} cards`, "error");
+      else if (m.includes("GAME_DISABLED")) push(th ? "เกมปิดชั่วคราว" : "Game is disabled", "error");
+      else push(th ? "เริ่มรอบไม่สำเร็จ กรุณาลองใหม่" : "The round could not start", "error");
+      return;
+    }
+
+    const payload = data as CaseResult;
+    setResult(payload);
+    setPhase("shaking");
+    sfx.open();
+    timers.current.push(
+      window.setTimeout(() => {
+        setPhase("bursting");
+        sfx.tear();
+      }, SHAKE_MS),
+    );
+    timers.current.push(
+      window.setTimeout(() => {
+        setPhase("revealed");
+        sfx.reveal(payload.card?.tier ?? "rare");
+        void refresh();
+      }, SHAKE_MS + OPEN_MS),
+    );
+    setStake(EMPTY_STAKE);
+  };
+
+  // Both reads always settle (the config promise has a `.finally`), so this cannot hang;
+  // it only prevents rendering the board against a half-known user or config.
+  if (authLoading || configLoading) {
+    return (
+      <div className="mx-auto w-full px-3 py-4 sm:px-4">
+        <Skeleton className="h-9 w-48" />
+        <div className="mt-6 grid gap-4 lg:grid-cols-[minmax(0,360px)_minmax(0,1fr)]">
+          <Skeleton className="h-[30rem]" />
+          <Skeleton className="h-[30rem]" />
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="relative mx-auto w-full px-3 py-4 sm:px-4">
+      <ConfigWarning show={warnedDefaults} th={th} />
+      <div className="pointer-events-none absolute inset-0 table-grid opacity-40" aria-hidden />
+
+      <div className="relative flex flex-wrap items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-3">
+          <Link
+            href="/games"
+            aria-label={th ? "กลับหน้าศูนย์รวมเกม" : "Back to games"}
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-white/[0.04] text-white/55 transition hover:border-white/20 hover:text-white"
+          >
+            <ArrowLeft className="h-4 w-4" />
+          </Link>
+          <div className="min-w-0">
+            <h1 className="truncate font-display text-xl font-extrabold sm:text-2xl">
+              {th ? "ทุบกองการ์ด" : "Case break"}
+            </h1>
+            <p className="hidden truncate text-[11px] text-white/55 sm:block">
+              {th ? "รวมการ์ดทั้งกอง เปิดออกมาเป็นการ์ดใบเดียว" : "Pile your cards in, one card comes out"}
+            </p>
+          </div>
+        </div>
+        <Badge className={config.casebreak_enabled ? "border-emerald-400/25 bg-emerald-500/10 text-emerald-300" : "text-white/50"}>
+          <span className={`h-1.5 w-1.5 rounded-full ${config.casebreak_enabled ? "bg-emerald-400" : "bg-white/35"}`} />
+          {config.casebreak_enabled ? (th ? "เปิดเล่น" : "LIVE") : th ? "ปิดชั่วคราว" : "PAUSED"}
+        </Badge>
+      </div>
+
+      <div className="relative mt-5 grid gap-4 lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)]">
+        <Card className="p-3 lg:sticky lg:top-4 lg:self-start">
+          <StakeBuilder
+            userId={profile?.id ?? null}
+            config={config}
+            maxCards={config.casebreak_max_cards}
+            value={stake}
+            onChange={setStake}
+            disabled={busy || phase !== "idle"}
+            label={[th ? "มูลค่ากอง" : "Case value", "Case value"]}
+            hint={[th ? `สูงสุด ${config.casebreak_max_cards} ใบ` : `max ${config.casebreak_max_cards} cards`, ""]}
+          />
+          <div className="mt-2 flex items-center justify-between rounded-lg border border-white/10 bg-white/[0.02] px-2.5 py-2 text-[10px]">
+            <span className="flex items-center gap-1.5 text-white/55">
+              <Percent className="h-3 w-3" /> {th ? "คาดว่าจะได้" : "Expected"}
+            </span>
+            <span className="font-mono text-xs font-bold tabular-nums text-cyan">{fmt(expected)}</span>
+          </div>
+          <Button className="mt-2 w-full" variant="gold" size="lg" loading={busy} disabled={!canPlay} onClick={() => void play()}>
+            <Box className="h-4 w-4" /> {th ? "ทุบกอง" : "Break the case"}
+          </Button>
+          {!profile && (
+            <Link
+              href="/login"
+              className="mt-2 flex h-10 items-center justify-center rounded-[10px] border border-white/12 text-xs font-semibold text-white/70 transition hover:bg-white/5"
+            >
+              {th ? "เข้าสู่ระบบเพื่อเล่น" : "Sign in to play"}
+            </Link>
+          )}
+        </Card>
+
+        <Card className="relative min-h-[26rem] overflow-hidden p-0">
+          <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_40%,#22d3ee1f,transparent_65%)]" />
+
+          {phase === "idle" && (
+            <div className="relative flex h-full min-h-[26rem] flex-col items-center justify-center px-6 text-center">
+              <div className="relative">
+                <div className="absolute inset-0 rounded-3xl bg-cyan/20 blur-2xl" />
+                <div className="relative flex h-24 w-24 items-center justify-center rounded-2xl border border-cyan/25 bg-[#0d1118]">
+                  <Box className="h-10 w-10 text-cyan/70" />
+                  <span className="absolute inset-x-2 top-1 h-px bg-gradient-to-r from-transparent via-gold/60 to-transparent" />
+                  <span className="absolute inset-x-2 bottom-1 h-px bg-gradient-to-r from-transparent via-gold/40 to-transparent" />
+                </div>
+              </div>
+              <h2 className="mt-5 font-display text-lg font-bold text-white/85">
+                {th ? "ใส่การ์ดลงในกล่อง" : "Fill the case"}
+              </h2>
+              <p className="mt-1.5 max-w-sm text-xs leading-5 text-white/55">
+                {th
+                  ? "ยิ่งกองมีมูลค่าสูง การ์ดที่ออกมาก็ยิ่งมีค่า ระบบจ่ายคืนตาม RTP ที่ตั้งไว้"
+                  : "The bigger the case, the bigger the card. Payout follows the configured RTP."}
+              </p>
+              <div className="mt-5 grid grid-cols-3 gap-2 text-center">
+                {[
+                  { label: th ? "การ์ดเข้า" : "cards in", value: `${stake.cards}` },
+                  { label: "RTP", value: `${(100 - edge).toFixed(0)}%` },
+                  { label: th ? "การ์ดออก" : "cards out", value: "1" },
+                ].map((cell) => (
+                  <div key={cell.label} className="rounded-lg border border-white/[0.07] bg-black/25 px-3 py-2">
+                    <div className="font-display text-sm font-bold tabular-nums text-white/80">{cell.value}</div>
+                    <div className="text-[9px] uppercase tracking-wider text-white/55">{cell.label}</div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {phase !== "idle" && result && (
+            <div className="relative flex h-full min-h-[26rem] flex-col items-center justify-center px-6 py-6">
+              {(phase === "shaking" || phase === "bursting") && (
+                <div
+                  className={`relative flex h-28 w-28 items-center justify-center rounded-2xl border border-gold/30 bg-[#0d1118] ${
+                    phase === "shaking" ? "crate-shake" : "crate-open"
+                  }`}
+                >
+                  <Box className="h-12 w-12 text-gold/70" />
+                  <span className="absolute inset-x-3 top-2 h-px bg-gradient-to-r from-transparent via-gold/70 to-transparent" />
+                  <span className="absolute inset-x-3 bottom-2 h-px bg-gradient-to-r from-transparent via-gold/50 to-transparent" />
+                  {phase === "bursting" && <span className="rip-burst absolute left-1/2 top-1/2 h-56 w-56" aria-hidden />}
+                </div>
+              )}
+              {phase === "shaking" && (
+                <p className="mt-5 text-xs font-medium text-gold/70">{th ? "กล่องกำลังสั่น…" : "The case is shaking…"}</p>
+              )}
+
+              {phase === "revealed" && (
+                <div className="relative flex flex-col items-center">
+                  <span className="win-ring absolute left-1/2 top-28 h-44 w-44" aria-hidden />
+                  {Array.from({ length: 12 }).map((_, i) => (
+                    <span
+                      key={i}
+                      className="spark absolute left-1/2 top-28 h-1.5 w-1.5"
+                      style={{
+                        ["--dx" as string]: `${Math.cos((i / 12) * Math.PI * 2) * 130}px`,
+                        ["--dy" as string]: `${Math.sin((i / 12) * Math.PI * 2) * 130}px`,
+                        animationDelay: `${i * 22}ms`,
+                      }}
+                    />
+                  ))}
+                  <div className="crash-rise relative w-44">
+                    <div
+                      className="relative overflow-hidden rounded-xl border"
+                      style={{ borderColor: `${tierColor(result.card.tier)}66` }}
+                    >
+                      <CardImage
+                        src={result.card.image_small}
+                        fallbackSrc={result.card.image_large}
+                        alt={result.card.name}
+                        className="rounded-none"
+                        sizes="176px"
+                      />
+                      <span className="pointer-events-none absolute inset-0 reveal-sweep bg-gradient-to-r from-transparent via-white/50 to-transparent" />
+                    </div>
+                  </div>
+                  <div className="mt-3 text-center">
+                    <div className="text-[10px] font-semibold uppercase tracking-[0.18em]" style={{ color: tierColor(result.card.tier) }}>
+                      {tierName(result.card.tier)}
+                    </div>
+                    <div className="mt-0.5 font-display text-sm font-bold text-white">{result.card.name}</div>
+                    <div className="mt-1.5 flex items-center justify-center gap-1.5 text-[10px]">
+                      <span className="text-white/55">{th ? "เข้า" : "in"} {fmt(result.stake_value)}</span>
+                      <ArrowRight className="h-3 w-3 text-white/55" />
+                      <span className="rounded-md chip-value px-2 py-0.5 font-bold tabular-nums">
+                        {fmt(result.card.buyback_points)}
+                      </span>
+                    </div>
+                    <div
+                      className={`mt-1.5 text-[10px] font-semibold tabular-nums ${
+                        result.card.buyback_points >= result.stake_value ? "text-emerald-300" : "text-amber-200/70"
+                      }`}
+                    >
+                      {result.card.buyback_points >= result.stake_value ? "+" : ""}
+                      {fmt(result.card.buyback_points - result.stake_value)} {th ? "พอยต์" : "pts"}
+                    </div>
+                  </div>
+                  <div className="mt-4 flex gap-2">
+                    <Button variant="ghost" size="sm" onClick={resetBoard}>
+                      <Check className="h-3.5 w-3.5" /> {th ? "ทุบอีกกอง" : "Break another"}
+                    </Button>
+                    <Link
+                      href="/account/vault"
+                      className="inline-flex h-9 items-center gap-1.5 rounded-[10px] border border-white/12 px-3 text-xs font-semibold text-white/70 transition hover:bg-white/5"
+                    >
+                      {th ? "ดูในคลัง" : "Open vault"} <ArrowRight className="h-3 w-3" />
+                    </Link>
+                  </div>
+                </div>
+              )}
+
+              {(phase === "shaking" || phase === "bursting") && result.cards_in > 0 && (
+                <div className="mt-4 flex -space-x-2">
+                  {Array.from({ length: Math.min(8, result.cards_in) }).map((_, i) => (
+                    <span key={i} className="h-9 w-7 rounded border border-white/10 bg-white/[0.04]" />
+                  ))}
+                  {result.cards_in > 8 && <span className="ml-3 self-center text-[10px] text-white/55">+{result.cards_in - 8}</span>}
+                </div>
+              )}
+            </div>
+          )}
+        </Card>
+      </div>
+
+      <p className="mt-4 flex items-center gap-1.5 text-[10px] leading-4 text-white/55">
+        <ShieldQuestion className="h-3 w-3 shrink-0" />
+        {th
+          ? "เล่นได้เฉพาะผู้มีอายุ 18 ปีขึ้นไป · การ์ดที่ใส่ในกองจะถูกใช้ทันทีและเพิกถอนไม่ได้"
+          : "18+ only · cards placed in a case are consumed and cannot be returned"}
+      </p>
+    </div>
+  );
+}

@@ -345,3 +345,124 @@ h1, h2, h3, h4, .font-display {
 @media (prefers-reduced-motion: reduce) {
   .reveal-stage::before { animation: none; }
 }
+
+/* ---------------------------------------------------------------------------
+   Game system (round 40): shared table dressing for Trade-Up, Case Break, Crash
+   and the card↔point exchange. Kept in one block so the three games look like
+   one product rather than three pages.
+   --------------------------------------------------------------------------- */
+
+/* faint blueprint grid behind a game table */
+.table-grid {
+  background-image:
+    linear-gradient(#ffffff0a 1px, transparent 1px),
+    linear-gradient(90deg, #ffffff0a 1px, transparent 1px);
+  background-size: 44px 44px;
+  background-position: center;
+  mask-image: radial-gradient(ellipse at 50% 40%, #000 10%, transparent 78%);
+  -webkit-mask-image: radial-gradient(ellipse at 50% 40%, #000 10%, transparent 78%);
+}
+
+/* value chip used under every card on the tables */
+.chip-value {
+  background: linear-gradient(180deg, #f5c24b26, #f5c24b0f);
+  border: 1px solid #f5c24b3d;
+  color: #f7d888;
+}
+
+/* --- crash ladder ---------------------------------------------------------- */
+@keyframes crash-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 #22d3ee55; }
+  50% { box-shadow: 0 0 34px 6px #22d3ee33; }
+}
+.crash-live { animation: crash-pulse 1.6s ease-in-out infinite; }
+
+@keyframes crash-rise {
+  from { transform: translateY(10px) scale(0.96); opacity: 0; }
+  to { transform: translateY(0) scale(1); opacity: 1; }
+}
+.crash-rise { animation: crash-rise 420ms cubic-bezier(0.2, 0.9, 0.2, 1) both; }
+
+@keyframes crash-bust {
+  0% { opacity: 1; transform: scale(1); }
+  18% { opacity: 1; transform: scale(1.04); }
+  100% { opacity: 0; transform: scale(1.35); filter: blur(6px); }
+}
+.crash-bust { animation: crash-bust 700ms cubic-bezier(0.4, 0, 0.6, 1) forwards; }
+
+@keyframes crash-flash {
+  0% { opacity: 0; }
+  10% { opacity: 0.85; }
+  100% { opacity: 0; }
+}
+.crash-flash { animation: crash-flash 520ms ease-out forwards; mix-blend-mode: screen; }
+
+/* --- shared: shockwave + sparks when a card is won ------------------------- */
+@keyframes win-ring {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.35); }
+  20% { opacity: 0.9; }
+  100% { opacity: 0; transform: translate(-50%, -50%) scale(2.2); }
+}
+.win-ring {
+  animation: win-ring 900ms cubic-bezier(0.16, 0.9, 0.3, 1) forwards;
+  border: 2px solid #ffffffaa;
+  border-radius: 9999px;
+}
+
+@keyframes spark-fly {
+  0% { opacity: 0; transform: translate(-50%, -50%) scale(0.4); }
+  15% { opacity: 1; }
+  100% { opacity: 0; transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(0.2); }
+}
+.spark {
+  animation: spark-fly 900ms cubic-bezier(0.2, 0.7, 0.3, 1) forwards;
+  background: radial-gradient(circle, #fff 0%, #f5c24b 45%, transparent 70%);
+  border-radius: 9999px;
+}
+
+/* --- case break: crate that bursts ---------------------------------------- */
+@keyframes crate-shake {
+  0%, 100% { transform: translateX(0) rotate(0deg); }
+  15% { transform: translateX(-3px) rotate(-1.2deg); }
+  35% { transform: translateX(3px) rotate(1.2deg); }
+  55% { transform: translateX(-2px) rotate(-0.8deg); }
+  75% { transform: translateX(2px) rotate(0.8deg); }
+}
+.crate-shake { animation: crate-shake 420ms ease-in-out; }
+
+@keyframes crate-open {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.06); }
+  100% { transform: scale(0.92); opacity: 0; }
+}
+.crate-open { animation: crate-open 520ms ease-in forwards; }
+
+/* --- card reveal: 3D flip with a light bar sweep -------------------------- */
+@keyframes reveal-sweep {
+  0% { transform: translateX(-140%) skewX(-12deg); opacity: 0; }
+  25% { opacity: 0.9; }
+  100% { transform: translateX(160%) skewX(-12deg); opacity: 0; }
+}
+.reveal-sweep { animation: reveal-sweep 780ms cubic-bezier(0.3, 0.7, 0.3, 1) 220ms both; }
+
+@keyframes tier-glow {
+  0%, 100% { opacity: 0.5; }
+  50% { opacity: 1; }
+}
+.tier-glow { animation: tier-glow 2.4s ease-in-out infinite; }
+
+/* --- stake builder --------------------------------------------------------- */
+@keyframes slot-pop {
+  0% { transform: scale(0.75); opacity: 0; }
+  70% { transform: scale(1.05); }
+  100% { transform: scale(1); opacity: 1; }
+}
+.slot-pop { animation: slot-pop 260ms cubic-bezier(0.2, 0.9, 0.2, 1) both; }
+
+@media (prefers-reduced-motion: reduce) {
+  .crash-live, .crash-rise, .crash-bust, .crash-flash, .win-ring, .spark,
+  .crate-shake, .crate-open, .reveal-sweep, .tier-glow, .slot-pop, .table-grid {
+    animation: none !important;
+  }
+  .table-grid { mask-image: none; -webkit-mask-image: none; }
+}
