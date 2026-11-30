@@ -11,9 +11,9 @@ import {
   ShieldQuestion,
   Layers,
   LockKeyhole,
-  RotateCcw,
   Search,
   History,
+  RotateCcw,
   ShieldCheck,
   Target,
   X,
@@ -29,6 +29,10 @@ import { supabase } from "@/lib/supabase";
 import { fmt, uid } from "@/lib/utils";
 
 const PAGE_SIZE = 36;
+/** How long the landed needle stays on screen before the board zeroes itself. */
+const ROUND_CLEAR_MS = 2200;
+/** Mirror of the dial animation length, used by the watchdog below. */
+const SPIN_MS = 3600;
 const MAX_INPUT_CARDS = 10;
 
 type VaultCard = {
@@ -112,12 +116,13 @@ export function CardUpgradeGame() {
   const [sets, setSets] = useState<SetOption[]>([]);
   const [selectedInputs, setSelectedInputs] = useState<VaultCard[]>([]);
   const [selectedTarget, setSelectedTarget] = useState<TargetCard | null>(null);
-  const [result, setResult] = useState<UpgradeResult | null>(null);
   // The attempt is only announced once the needle has come to rest.
   const [pending, setPending] = useState<UpgradeResult | null>(null);
   const [dialOutcome, setDialOutcome] = useState<DialOutcome>(null);
   // Reset nonce: bumping it parks the needle without clearing the result panel.
   const [dialReset, setDialReset] = useState(0);
+  // True between "needle landed" and "board zeroed"; drives the auto-clear timer.
+  const [roundSettled, setRoundSettled] = useState(false);
   const [history, setHistory] = useState<History | null>(null);
   const [busy, setBusy] = useState(false);
   // Age gate: asked once per browser once an adult age is on the profile; the profile
@@ -156,8 +161,6 @@ export function CardUpgradeGame() {
     const valueRatio = submittedValue / selectedTarget.buyback_points;
     return Math.max(1, Math.min(safeMaxChance, Math.floor(valueRatio * safeDifficulty)));
   }, [safeDifficulty, safeMaxChance, selectedTarget, submittedValue]);
-  // While the result panel is open the dial keeps showing the chance that was actually played.
-  const estimateOrLast = result ? result.attempt.chance : estimatedChance;
   const targetIsEligible = Boolean(selectedTarget && selectedTarget.buyback_points > submittedValue && submittedValue > 0);
   // The profile age is the first signal; a recorded confirmation (tcg_confirm_adult) is the fallback.
   const isAdult = Boolean(profile && (Number(profile.age) >= 18 || config.adultConfirmed));
@@ -362,9 +365,8 @@ export function CardUpgradeGame() {
   const toggleInput = (card: VaultCard) => {
     // Selecting cards is the next round's setup — it must not cancel the round that is
     // currently resolving on the dial (that used to swallow the result entirely).
-    if (busy || dialOutcome) return;
+    if (busy || pending) return;
     operationKey.current = null;
-    setResult(null);
     setSelectedInputs((previous) => {
       if (previous.some((item) => item.id === card.id)) return previous.filter((item) => item.id !== card.id);
       if (previous.length >= MAX_INPUT_CARDS) {
@@ -374,14 +376,6 @@ export function CardUpgradeGame() {
       return [...previous, card];
     });
   };
-
-  /** Clear the result panel and park the needle back to the live odds preview. */
-  const dismissResult = useCallback(() => {
-    setResult(null);
-    setPending(null);
-    setDialOutcome(null);
-    setDialReset((n) => n + 1);
-  }, []);
 
   const loadHistory = useCallback(async () => {
     if (!profile) return;
@@ -393,9 +387,40 @@ export function CardUpgradeGame() {
     void Promise.resolve().then(loadHistory);
   }, [loadHistory]);
 
+  /** Put the whole board back to zero: needle, chance readout, cards and target. */
+  const resetBoard = useCallback(() => {
+    setPending(null);
+    setDialOutcome(null);
+    setDialReset((n) => n + 1);
+  }, []);
+
+  // Keep the landed position on screen for a moment, then zero the board automatically.
+  // This is scheduled from the landing (not from the spin start), so a slow spin can never be
+  // cut short by the cleanup timer.
+  useEffect(() => {
+    if (!roundSettled) return;
+    const id = window.setTimeout(() => {
+      setRoundSettled(false);
+      resetBoard();
+    }, ROUND_CLEAR_MS);
+    return () => window.clearTimeout(id);
+  }, [resetBoard, roundSettled]);
+
+  // Watchdog: if the inner <canvas>/rAF loop ever fails to finish (tab backgrounded, browser
+  // throttling), clear the round anyway so the board can never lock itself.
+  useEffect(() => {
+    if (!pending) return;
+    const id = window.setTimeout(() => {
+      setRoundSettled(false);
+      resetBoard();
+      void loadHistory();
+    }, SPIN_MS + 2500);
+    return () => window.clearTimeout(id);
+  }, [loadHistory, pending, resetBoard]);
+
   const attemptUpgrade = async () => {
     if (!profile || !selectedTarget || !targetIsEligible || selectedInputs.length === 0) return;
-    if (busy || dialOutcome) return; // one attempt at a time: busy covers the RPC, dialOutcome the spin
+    if (busy || pending) return; // one attempt at a time: busy covers the RPC, pending the spin
     if (!isAdult) {
       push(t("games.upgrade.ageRequired"), "error");
       return;
@@ -456,7 +481,7 @@ export function CardUpgradeGame() {
         push(t("games.upgrade.targetTooLow"), "error");
       }
       else if (message.includes("AUTH_REQUIRED")) push(t("games.upgrade.signin"), "error");
-      else push(th ? "อัปเกรดไม่สำเร็จ กรุณาลองใหม่" : "Upgrade could not be completed. Please try again.", "error");
+      else push(th ? "เริ่มรอบไม่ได้ กรุณาลองอีกครั้ง" : "The round could not start. Please try again.", "error");
       await loadInventory(0);
       return;
     }
@@ -464,6 +489,7 @@ export function CardUpgradeGame() {
     operationKey.current = null;
     const attempt = data as UpgradeResponse;
     // Hold the outcome back until the needle lands so the dial, not a toast, tells the story.
+    setRoundSettled(false);
     setPending({ attempt, target });
     setDialOutcome({ success: attempt.success, chance: attempt.chance, id: Date.now() });
     setSelectedInputs([]);
@@ -472,15 +498,14 @@ export function CardUpgradeGame() {
     void refresh();
   };
 
-  const settleAttempt = useCallback((success: boolean) => {
-    setPending((held) => {
-      if (!held) return null;
-      setResult(held);
-      push(success ? t("games.upgrade.success") : t("games.upgrade.failure"), success ? "success" : "info");
-      void loadHistory();
-      return null;
-    });
-  }, [loadHistory, push, t]);
+  // The needle landing is the result — no result panel and no "upgrade failed / cards consumed"
+  // message any more. The board just zeroes itself and the history card records the round.
+  const settleAttempt = useCallback(() => {
+    setPending(null);
+    setRoundSettled(true);
+    void loadHistory();
+  }, [loadHistory]);
+
 
   const filterSelect = (value: string, onChange: (value: string) => void, label: string, options: { value: string; label: string }[], placeholder: string) => (
     <Select
@@ -681,10 +706,9 @@ export function CardUpgradeGame() {
                 <button
                   type="button"
                   onClick={() => {
-                    if (busy || dialOutcome) return;
+                    if (busy || pending) return;
                     operationKey.current = null;
                     setSelectedInputs([]);
-                    setResult(null);
                     setPending(null);
                   }}
                   className="shrink-0 text-[10px] text-white/40 underline decoration-white/20 underline-offset-2 transition hover:text-white/70"
@@ -712,16 +736,28 @@ export function CardUpgradeGame() {
 
           <div className="px-4 pb-4 pt-5">
             <UpgradeDial
-              chance={pending ? pending.attempt.chance : estimateOrLast}
-              dimmed={!pending && !result && estimatedChance === 0}
+              chance={pending ? pending.attempt.chance : estimatedChance}
               spinning={Boolean(pending)}
               outcome={dialOutcome}
               value={t("games.upgrade.chance")}
               onSettled={settleAttempt}
               resetSignal={dialReset}
             />
-            <div className={`mt-1 text-center text-[11px] font-medium ${pending ? "text-gold/70" : "text-white/45"}`}>
-              {pending ? t("games.upgrade.spinning") : t("games.upgrade.landingZone")}
+            <div className={`mt-1 flex items-center justify-center gap-2 text-[11px] font-medium ${pending ? "text-gold/70" : "text-white/45"}`}>
+              <span>{pending ? t("games.upgrade.spinning") : t("games.upgrade.landingZone")}</span>
+              {(selectedInputs.length > 0 || selectedTarget) && !pending && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    operationKey.current = null;
+                    setSelectedInputs([]);
+                    setSelectedTarget(null);
+                  }}
+                  className="inline-flex items-center gap-1 rounded-md border border-white/10 px-1.5 py-0.5 text-[10px] text-white/45 transition hover:border-white/25 hover:text-white/80"
+                >
+                  <RotateCcw className="h-2.5 w-2.5" /> {t("games.upgrade.clear")}
+                </button>
+              )}
             </div>
 
             {selectedTarget ? (
@@ -752,25 +788,6 @@ export function CardUpgradeGame() {
               <p className="mt-2 flex items-center gap-1.5 text-[10px] text-amber-200/80">
                 <AlertTriangle className="h-3 w-3 shrink-0" /> {t("games.upgrade.targetTooLow")}
               </p>
-            )}
-
-            {result && (
-              <div aria-live="polite" className={`mt-4 rounded-xl border p-3 ${result.attempt.success ? "border-emerald-400/25 bg-emerald-500/[0.07]" : "border-red-400/20 bg-red-500/[0.06]"}`}>
-                <div className={`flex items-center gap-1.5 text-[11px] font-bold ${result.attempt.success ? "text-emerald-300" : "text-red-300"}`}>
-                  {result.attempt.success ? <Check className="h-3.5 w-3.5" /> : <X className="h-3.5 w-3.5" />}
-                  {result.attempt.success ? t("games.upgrade.success") : t("games.upgrade.failure")}
-                </div>
-                <p className="mt-1 text-[10px] leading-4 text-white/45">
-                  {result.attempt.success ? t("games.upgrade.successBody") : t("games.upgrade.failureBody")}
-                </p>
-                <button
-                  type="button"
-                  onClick={dismissResult}
-                  className="mt-2 inline-flex items-center gap-1 text-[10px] font-semibold text-white/60 underline decoration-white/20 underline-offset-2 hover:text-white"
-                >
-                  <RotateCcw className="h-3 w-3" /> {t("games.upgrade.playAgain")}
-                </button>
-              </div>
             )}
 
             {profile && config.enabled && !setupMissing && isAdult && (
@@ -847,10 +864,9 @@ export function CardUpgradeGame() {
                       aria-pressed={active}
                       disabled={stale}
                       onClick={() => {
-                        if (busy || dialOutcome) return;
+                        if (busy || pending) return;
                         operationKey.current = null;
                         setSelectedTarget(card);
-                        setResult(null);
                         setPending(null);
                       }}
                       className={`group relative min-w-0 rounded-lg border p-1.5 text-left transition ${
