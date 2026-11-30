@@ -22,6 +22,7 @@ import {
 import { CardImage } from "@/components/card-image";
 import { UpgradeDial, type DialOutcome } from "@/components/upgrade-dial";
 import { PriceFilterBar, type PriceRange, type PriceSort } from "@/components/price-filter-bar";
+import { FilterDrawer } from "@/components/filter-drawer";
 import { useConfirm } from "@/components/confirm";
 import { useAuth, useToast } from "@/components/providers";
 import { Badge, Button, Card, Input, Select, Skeleton } from "@/components/ui";
@@ -150,6 +151,7 @@ export function CardUpgradeGame() {
   const [inventoryRange, setInventoryRange] = useState<PriceRange>({ min: "", max: "" });
   const [inventoryRangeQuery, setInventoryRangeQuery] = useState<PriceRange>({ min: "", max: "" });
   const [inventorySort, setInventorySort] = useState<PriceSort>("price-desc");
+
   const [inventoryPage, setInventoryPage] = useState(0);
   const [inventoryHasMore, setInventoryHasMore] = useState(false);
   const [inventoryLoading, setInventoryLoading] = useState(false);
@@ -162,7 +164,8 @@ export function CardUpgradeGame() {
   const [targetSet, setTargetSet] = useState("");
   const [targetRange, setTargetRange] = useState<PriceRange>({ min: "", max: "" });
   const [targetRangeQuery, setTargetRangeQuery] = useState<PriceRange>({ min: "", max: "" });
-  const [targetSort, setTargetSort] = useState<PriceSort>("price-asc");
+  const [targetSort, setTargetSort] = useState<PriceSort>("price-desc");
+
   const [targetPage, setTargetPage] = useState(0);
   const [targetHasMore, setTargetHasMore] = useState(false);
   const [targetLoading, setTargetLoading] = useState(false);
@@ -567,7 +570,7 @@ export function CardUpgradeGame() {
 
   if (authLoading || configLoading) {
     return (
-      <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
+      <div className="mx-auto flex max-w-7xl flex-col px-4 py-5 sm:px-6 lg:h-[calc(100dvh-4rem)]">
         <Skeleton className="h-10 w-56" />
         <div className="mt-5 grid gap-4 lg:grid-cols-3"><Skeleton className="h-[30rem]" /><Skeleton className="h-[30rem]" /><Skeleton className="h-[30rem]" /></div>
       </div>
@@ -641,9 +644,9 @@ export function CardUpgradeGame() {
         </div>
       )}
 
-      <div className="mt-4 grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,360px)_minmax(0,1fr)] lg:gap-4">
+      <div className="mt-4 grid min-h-0 flex-1 gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,360px)_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)] lg:gap-4">
         {/* ---------- vault / submitted cards ---------- */}
-        <Card className="order-2 overflow-hidden p-0 lg:order-1">
+        <Card className="order-2 flex min-h-0 flex-col overflow-hidden p-0 lg:order-1">
           <div className="flex items-center justify-between gap-2 border-b border-white/[0.07] px-4 py-3">
             <div className="flex items-center gap-2 text-sm font-semibold text-white/85">
               <Layers className="h-4 w-4 text-violet-200" />
@@ -654,7 +657,11 @@ export function CardUpgradeGame() {
             </span>
           </div>
 
-          <div className="space-y-2 border-b border-white/[0.07] px-3 py-3">
+          <FilterDrawer
+            title={[th ? "ค้นหา / ตัวกรอง" : "Search / filters", "Search / filters"]}
+            activeCount={[inventorySearch.trim(), inventoryTier, inventorySet, inventoryRange.min, inventoryRange.max].filter(Boolean).length}
+            defaultOpen={false}
+          >
             <label className="relative block">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-white/30" />
               <Input className="h-9 pl-8 text-xs" value={inventorySearch} onChange={(event) => setInventorySearch(event.target.value)} placeholder={t("games.upgrade.search")} aria-label={t("games.upgrade.search")} />
@@ -677,9 +684,9 @@ export function CardUpgradeGame() {
                 setInventorySet("");
               }}
             />
-          </div>
+          </FilterDrawer>
 
-          <div className="h-[460px] overflow-y-auto overscroll-contain p-3">
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3">
             {!profile && !authLoading ? (
               <div className="flex h-full flex-col items-center justify-center px-4 text-center">
                 <Layers className="h-7 w-7 text-white/15" />
@@ -770,7 +777,7 @@ export function CardUpgradeGame() {
         </Card>
 
         {/* ---------- odds wheel + action ---------- */}
-        <Card className="order-1 overflow-hidden p-0 lg:order-2 lg:sticky lg:top-24">
+        <Card className="order-1 flex min-h-0 flex-col overflow-hidden p-0 lg:order-2">
           <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 border-b border-white/[0.07] px-3 py-3 text-center">
             <div>
               <div className="text-[9px] font-semibold uppercase tracking-wider text-white/35">{t("games.upgrade.inputValue")}</div>
@@ -878,7 +885,7 @@ export function CardUpgradeGame() {
         </Card>
 
         {/* ---------- target cards ---------- */}
-        <Card className="order-3 overflow-hidden p-0">
+        <Card className="order-3 flex min-h-0 flex-col overflow-hidden p-0">
           <div className="flex items-center justify-between gap-2 border-b border-white/[0.07] px-4 py-3">
             <div className="flex items-center gap-2 text-sm font-semibold text-white/85">
               <Target className="h-4 w-4 text-cyan" />
@@ -887,7 +894,11 @@ export function CardUpgradeGame() {
             <span className="rounded-md bg-white/[0.06] px-2 py-0.5 text-[10px] font-semibold tabular-nums text-white/55">{targets.length}</span>
           </div>
 
-          <div className="space-y-2 border-b border-white/[0.07] px-3 py-3">
+          <FilterDrawer
+            title={[th ? "ค้นหา / ตัวกรอง" : "Search / filters", "Search / filters"]}
+            activeCount={[targetSearch.trim(), targetTier, targetSet, targetRange.min, targetRange.max].filter(Boolean).length}
+            defaultOpen={false}
+          >
             <label className="relative block">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-white/30" />
               <Input className="h-9 pl-8 text-xs" value={targetSearch} onChange={(event) => setTargetSearch(event.target.value)} placeholder={t("games.upgrade.search")} aria-label={t("games.upgrade.target")} />
@@ -910,9 +921,9 @@ export function CardUpgradeGame() {
                 setTargetSet("");
               }}
             />
-          </div>
+          </FilterDrawer>
 
-          <div className="h-[460px] overflow-y-auto overscroll-contain p-3">
+          <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3">
             {targetLoading && targets.length === 0 ? (
               <div className="grid grid-cols-3 gap-2">{Array.from({ length: 9 }).map((_, i) => <Skeleton key={i} className="h-28" />)}</div>
             ) : targets.length ? (
