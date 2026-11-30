@@ -265,6 +265,7 @@ export default function VaultPage() {
         <Select value={status} onChange={(e) => setStatus(e.target.value)}>
           <option value="in_vault">{t("vault.invault")}</option>
           <option value="buyback_sold">{t("vault.sold")}</option>
+          <option value="upgrade_consumed">{t("vault.upgrade_consumed")}</option>
           <option value="shipping_pending">{lang === "th" ? "รอแพ็ก" : "Pending"}</option>
           <option value="shipped">{lang === "th" ? "จัดส่งแล้ว" : "Shipped"}</option>
           <option value="all">{t("common.all")}</option>
@@ -315,6 +316,9 @@ export default function VaultPage() {
                   <CardImage src={it.image_small} alt={it.card_name} className="rounded-lg" />
                   {it.rarity_tier && ["ultra", "illustration", "secret"].includes(it.rarity_tier) && (
                     <div className="pointer-events-none absolute inset-0 holo-shine opacity-25" />
+                  )}
+                  {it.status === "upgrade_consumed" && (
+                    <span className="absolute bottom-1 left-1 right-1 rounded-md bg-black/75 px-1 py-0.5 text-center text-[8px] font-semibold text-amber-100/80">{t("vault.upgrade_consumed")}</span>
                   )}
                   {selectable && (
                     <span className="absolute right-1 top-1 text-white/70">
