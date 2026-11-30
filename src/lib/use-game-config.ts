@@ -53,6 +53,11 @@ export function useGameConfig() {
             crash_max_multiplier: clamp(row.crash_max_multiplier, 1, 1000, 25),
             crash_max_stake: clamp(row.crash_max_stake, 1, 10_000_000, 20000),
             tradeup_fee_percent: clamp(row.tradeup_fee_percent, 0, 90, 10),
+            // CHANGED: per-tier trade-up caps from the server (item 3 overpay guard)
+            tradeup_tier_caps:
+              row.tradeup_tier_caps && typeof row.tradeup_tier_caps === "object"
+                ? row.tradeup_tier_caps
+                : {},
           });
         } else {
           setUsingDefaults(true);

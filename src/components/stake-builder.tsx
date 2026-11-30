@@ -63,6 +63,8 @@ export type StakeConfig = {
   crash_max_stake: number;
   exchange_enabled: boolean;
   adult_confirmed?: boolean;
+  // CHANGED: max buyback of the target tier, keyed by the tier you trade up FROM (item 3)
+  tradeup_tier_caps?: Record<string, number>;
 };
 
 export const DEFAULT_STAKE_CONFIG: StakeConfig = {
@@ -113,6 +115,7 @@ export function StakeBuilder({
   tier: tierProp,
   onTierChange,
   quickPick,
+  allowMixed = false,
   refreshSignal = 0,
 }: {
   userId: string | null;
@@ -131,6 +134,8 @@ export function StakeBuilder({
   onTierChange?: (next: string) => void;
   /** show a "take the N cheapest" shortcut; used by trade-up to fill a round in one click */
   quickPick?: number;
+  /** CHANGED: let the shortcut span tiers (Case Break accepts a mixed pile; trade-up does not) */
+  allowMixed?: boolean;
   /** bump this after a round: the cards just spent must leave the grid */
   refreshSignal?: number;
 }) {
@@ -190,6 +195,16 @@ export function StakeBuilder({
     const t = window.setTimeout(() => setQuery(search.trim()), 220);
     return () => window.clearTimeout(t);
   }, [search]);
+
+  // CHANGED: keep the points input in sync when the game resets the stake after a round.
+  // Without this, the field kept showing the old top-up while the real stake was already 0.
+  // Adjusting state during render (the React-recommended pattern) rather than in an effect,
+  // so it does not trigger a cascading effect render.
+  const [prevPoints, setPrevPoints] = useState(value.points);
+  if (value.points !== prevPoints) {
+    setPrevPoints(value.points);
+    setPointsText(value.points ? String(value.points) : "");
+  }
 
   useEffect(() => {
     const t = window.setTimeout(() => void loadVault(), 60);
@@ -323,9 +338,11 @@ export function StakeBuilder({
       sfx.error();
       return;
     }
-    // one tier only: the first row's tier decides, since the grid is cheapest-first
-    const wanted = pool[0].rarity_tier;
-    const picks = pool.filter((row) => row.rarity_tier === wanted).slice(0, Math.min(quickPick, slots));
+    // CHANGED: trade-up locks to one tier (the first row's tier decides); Case Break sets
+    // allowMixed and takes the cheapest cards across all tiers to fill a pile in one click.
+    const picks = allowMixed
+      ? pool.slice(0, slots)
+      : pool.filter((row) => row.rarity_tier === pool[0].rarity_tier).slice(0, Math.min(quickPick, slots));
     if (!picks.length) return;
     const registry = { ...known };
     picks.forEach((row) => {
