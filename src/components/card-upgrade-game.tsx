@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
@@ -8,6 +9,7 @@ import {
   Check,
   ChevronRight,
   Coins,
+  ShieldQuestion,
   Layers,
   LockKeyhole,
   RotateCcw,
@@ -54,7 +56,7 @@ type TargetCard = {
 
 type TierOption = { code: string; name_th: string; name_en: string; color: string | null };
 type SetOption = { id: string; name: string; series_id: string | null };
-type UpgradeConfig = { enabled: boolean; maxChance: number; difficultyPercent: number };
+type UpgradeConfig = { enabled: boolean; maxChance: number; difficultyPercent: number; adultConfirmed: boolean };
 type UpgradeResponse = {
   ok: boolean;
   success: boolean;
@@ -66,7 +68,7 @@ type UpgradeResponse = {
 };
 type UpgradeResult = { attempt: UpgradeResponse; target: TargetCard };
 
-const DEFAULT_CONFIG: UpgradeConfig = { enabled: false, maxChance: 70, difficultyPercent: 100 };
+const DEFAULT_CONFIG: UpgradeConfig = { enabled: false, maxChance: 70, difficultyPercent: 100, adultConfirmed: false };
 
 function escapeLike(value: string) {
   return value.replace(/[\\%_]/g, "\\$&");
@@ -113,7 +115,9 @@ export function CardUpgradeGame() {
   const { profile, loading: authLoading, refresh } = useAuth();
   const { push } = useToast();
   const confirm = useConfirm();
+  const router = useRouter();
   const th = lang === "th";
+  const AGE_GATE_KEY = useMemo(() => (profile ? `tcg_age_gate_v1_${profile.id}` : null), [profile]);
 
   const [config, setConfig] = useState<UpgradeConfig>(DEFAULT_CONFIG);
   const [configLoading, setConfigLoading] = useState(true);
@@ -123,8 +127,10 @@ export function CardUpgradeGame() {
   const [selectedInputs, setSelectedInputs] = useState<VaultCard[]>([]);
   const [selectedTarget, setSelectedTarget] = useState<TargetCard | null>(null);
   const [result, setResult] = useState<UpgradeResult | null>(null);
-  const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [busy, setBusy] = useState(false);
+  // Age gate: asked once per browser once an adult age is on the profile; the profile
+  // age itself is the authority, so a stored gate answer keeps the popup away.
+  const [ageGate, setAgeGate] = useState<{ ready: boolean; confirmed: boolean }>({ ready: false, confirmed: false });
   const operationKey = useRef<string | null>(null);
 
   const [inventory, setInventory] = useState<VaultCard[]>([]);
@@ -159,11 +165,53 @@ export function CardUpgradeGame() {
     return Math.max(1, Math.min(safeMaxChance, Math.floor(valueRatio * safeDifficulty)));
   }, [safeDifficulty, safeMaxChance, selectedTarget, submittedValue]);
   const targetIsEligible = Boolean(selectedTarget && selectedTarget.buyback_points > submittedValue && submittedValue > 0);
-  const isAdult = Boolean(profile && Number(profile.age) >= 18);
+  // The profile age is the first signal; a recorded confirmation (tcg_confirm_adult) is the fallback.
+  const isAdult = Boolean(profile && (Number(profile.age) >= 18 || config.adultConfirmed));
+
+  // Resolve the stored answer once per account. An age of 18+ on the profile needs no
+  // question at all: the gate opens already confirmed and never appears.
+  useEffect(() => {
+    if (!AGE_GATE_KEY || !profile) return;
+    let cancelled = false;
+    void Promise.resolve().then(() => {
+      if (cancelled) return;
+      let stored: string | null = null;
+      try {
+        stored = window.localStorage.getItem(AGE_GATE_KEY);
+      } catch {
+        stored = null;
+      }
+      setAgeGate({ ready: true, confirmed: config.adultConfirmed || stored === "yes" });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [AGE_GATE_KEY, config.adultConfirmed, profile]);
+
+  // Answering "yes" is stored on the profile too, so the question never comes back —
+  // not on another device and not after clearing browser storage.
+  const rememberAge = (value: "yes" | "no") => {
+    if (AGE_GATE_KEY) {
+      try {
+        window.localStorage.setItem(AGE_GATE_KEY, value);
+      } catch {
+        /* storage can be blocked; the profile column is the durable record */
+      }
+    }
+    setAgeGate({ ready: true, confirmed: value === "yes" });
+    if (value === "no") return;
+    void supabase.rpc("tcg_confirm_adult").then(({ error }) => {
+      if (!error) setConfig((previous) => ({ ...previous, adultConfirmed: true }));
+    });
+  };
+
+  // The gate shows on entry and again if a player dismisses it without answering "yes".
+  const showAgeGate = Boolean(profile && config.enabled && !setupMissing && ageGate.ready && !ageGate.confirmed);
+
   const canPlay = Boolean(
     profile &&
       isAdult &&
-      acceptedTerms &&
+      ageGate.confirmed &&
       config.enabled &&
       !setupMissing &&
       !configLoading &&
@@ -187,13 +235,14 @@ export function CardUpgradeGame() {
         setSetupMissing(true);
         setConfig(DEFAULT_CONFIG);
       } else {
-        const row = configResult.data as { enabled?: boolean; max_chance?: number; difficulty_percent?: number };
+        const row = configResult.data as { enabled?: boolean; max_chance?: number; difficulty_percent?: number; adult_confirmed?: boolean };
         const cap = Number(row.max_chance);
         const difficulty = Number(row.difficulty_percent);
         setConfig({
           enabled: row.enabled === true,
           maxChance: Number.isFinite(cap) ? Math.max(1, Math.min(70, Math.floor(cap))) : 70,
           difficultyPercent: Number.isFinite(difficulty) ? Math.max(25, Math.min(200, Math.floor(difficulty))) : 100,
+          adultConfirmed: row.adult_confirmed === true,
         });
       }
       setTiers((tierResult.data as TierOption[] | null) ?? []);
@@ -335,8 +384,8 @@ export function CardUpgradeGame() {
       push(t("games.upgrade.ageRequired"), "error");
       return;
     }
-    if (!acceptedTerms) {
-      push(t("games.upgrade.legalCheck"), "error");
+    if (!ageGate.confirmed) {
+      push(t("games.upgrade.ageQuestion"), "error");
       return;
     }
     const target = selectedTarget;
@@ -380,7 +429,7 @@ export function CardUpgradeGame() {
       const message = error.message;
       if (message.includes("AGE_RESTRICTED")) push(t("games.upgrade.ageRequired"), "error");
       else if (message.includes("GAME_DISABLED")) push(t("games.upgrade.disabled"), "error");
-      else if (message.includes("LEGAL_CONFIRMATION_REQUIRED")) push(t("games.upgrade.legalCheck"), "error");
+      else if (message.includes("LEGAL_CONFIRMATION_REQUIRED")) push(t("games.upgrade.ageQuestion"), "error");
       else if (message.includes("ITEMS_NOT_ELIGIBLE")) {
         operationKey.current = null;
         setSelectedInputs([]);
@@ -401,7 +450,6 @@ export function CardUpgradeGame() {
     setResult({ attempt, target });
     setSelectedInputs([]);
     setSelectedTarget(null);
-    setAcceptedTerms(false);
     await Promise.all([loadInventory(0), refresh()]);
     push(attempt.success ? t("games.upgrade.success") : t("games.upgrade.failure"), attempt.success ? "success" : "info");
   };
@@ -434,6 +482,44 @@ export function CardUpgradeGame() {
 
   return (
     <div className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 sm:py-9">
+      {/* One-time age gate: asked when entering the game, then remembered per account. */}
+      {showAgeGate && (
+        <div className="fixed inset-0 z-[93] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="age-gate-title">
+          <div className="animate-up w-full max-w-sm rounded-2xl border border-white/12 bg-[#13161f] p-5 shadow-[0_40px_120px_-40px_rgba(0,0,0,0.95)]">
+            <div className="flex items-center gap-2.5">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-gold/25 bg-gold/10 text-gold">
+                <ShieldQuestion className="h-4 w-4" />
+              </span>
+              <h2 id="age-gate-title" className="font-display text-base font-bold text-white">{t("games.upgrade.ageTitle")}</h2>
+            </div>
+            <p className="mt-3 text-xs leading-5 text-white/55">{t("games.upgrade.ageBody")}</p>
+            <div className="mt-4 grid grid-cols-2 gap-2">
+              <Button
+                variant="ghost"
+                size="md"
+                onClick={() => {
+                  // Declining leaves the game for the storefront.
+                  rememberAge("no");
+                  router.replace("/");
+                }}
+              >
+                {t("games.upgrade.ageNo")}
+              </Button>
+              <Button
+                variant="gold"
+                size="md"
+                onClick={() => {
+                  rememberAge("yes");
+                  push(t("games.upgrade.ageVerified"), "success");
+                }}
+              >
+                {t("games.upgrade.ageYes")}
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-3">
           <Link
@@ -590,7 +676,7 @@ export function CardUpgradeGame() {
             <ChevronRight className="h-4 w-4 text-white/25" />
             <div>
               <div className="text-[9px] font-semibold uppercase tracking-wider text-white/35">{t("games.upgrade.value")}</div>
-              <div className="mt-0.5 truncate font-display text-sm font-bold tabular-nums text-cyan">{selectedTarget ? fmt(selectedTarget.buyback_points) : "—"}</div>
+              <div className="mt-0.5 truncate font-display text-sm font-bold tabular-nums text-cyan">{fmt(selectedTarget?.buyback_points ?? 0)}</div>
             </div>
           </div>
 
@@ -648,10 +734,9 @@ export function CardUpgradeGame() {
             )}
 
             {profile && config.enabled && !setupMissing && isAdult && (
-              <label className="mt-3 flex cursor-pointer items-start gap-2 text-[10px] leading-4 text-white/45">
-                <input type="checkbox" checked={acceptedTerms} onChange={(event) => setAcceptedTerms(event.target.checked)} className="mt-0.5 h-3 w-3 shrink-0 accent-violet-400" />
-                <span>{t("games.upgrade.legalCheck")}</span>
-              </label>
+              <p className="mt-3 flex items-center gap-1.5 text-[10px] leading-4 text-emerald-200/60">
+                <ShieldCheck className="h-3 w-3 shrink-0" /> {t("games.upgrade.ageVerified")}
+              </p>
             )}
 
             {profile && !isAdult && (
@@ -667,7 +752,20 @@ export function CardUpgradeGame() {
               </Link>
             )}
 
-            <Button className="mt-3 w-full" variant="gold" size="lg" loading={busy} disabled={!canPlay} onClick={() => void attemptUpgrade()}>
+            <Button
+              className="mt-3 w-full"
+              variant="gold"
+              size="lg"
+              loading={busy}
+              disabled={!canPlay}
+              onClick={() => {
+                if (profile && config.enabled && !setupMissing && ageGate.ready && !ageGate.confirmed) {
+                  setAgeGate({ ready: true, confirmed: false });
+                  return;
+                }
+                void attemptUpgrade();
+              }}
+            >
               <Zap className="h-4 w-4" /> {t("games.upgrade.submit")}
             </Button>
             <p className="mt-2 text-center text-[9px] leading-4 text-white/30">{t("games.upgrade.legalNotice")}</p>
@@ -750,7 +848,7 @@ export function CardUpgradeGame() {
             <div className="flex items-center justify-between gap-2 text-xs">
               <span className="text-white/40">{t("games.upgrade.value")}</span>
               <span className="font-display font-bold tabular-nums text-cyan">
-                {selectedTarget ? fmt(selectedTarget.buyback_points) : "—"} <span className="text-[10px] font-medium text-white/35">{t("common.points")}</span>
+                {fmt(selectedTarget?.buyback_points ?? 0)} <span className="text-[10px] font-medium text-white/35">{t("common.points")}</span>
               </span>
             </div>
           </div>

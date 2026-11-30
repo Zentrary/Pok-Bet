@@ -1,0 +1,244 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Save } from "lucide-react";
+import { supabase } from "@/lib/supabase";
+import { useToast } from "@/components/providers";
+import { useConfirm } from "@/components/confirm";
+import { useI18n } from "@/lib/i18n";
+import { Button, Card, Input } from "@/components/ui";
+import { ImageUpload } from "@/components/image-upload";
+import { cn } from "@/lib/utils";
+
+export type SettingField = {
+  key: string;
+  label: [string, string];
+  type: "text" | "number" | "image" | "toggle";
+  folder?: string;
+  min?: number;
+  max?: number;
+  step?: number;
+  hint?: [string, string];
+  options?: { value: string; label: [string, string] }[];
+};
+
+export type SettingSection = { id: string; label: [string, string]; keys: string[] };
+
+/**
+ * Shared settings form used by Store settings and the Games settings page.
+ * Saves plain values through `tcg_admin_upsert_setting`; the optional
+ * `groupSave` hook lets a caller commit related keys atomically through
+ * their own RPC (the card-upgrade game does this).
+ */
+export function SettingsForm({
+  fields,
+  sections,
+  defaults,
+  groupSave,
+  footer,
+}: {
+  fields: SettingField[];
+  sections?: SettingSection[];
+  defaults?: Record<string, string>;
+  groupSave?: (changed: SettingField[], values: Record<string, string>) => Promise<{ error: { message: string } | null } | null>;
+  footer?: React.ReactNode;
+}) {
+  const { t, lang } = useI18n();
+  const { push } = useToast();
+  const confirm = useConfirm();
+  const [values, setValues] = useState<Record<string, string>>({});
+  const [original, setOriginal] = useState<Record<string, string>>({});
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+
+  const loaded = useRef(false);
+
+  useEffect(() => {
+    // Load the current values once on mount.
+    if (loaded.current) return;
+    loaded.current = true;
+    void supabase
+      .from("tcg_settings")
+      .select("key,value")
+      .then(({ data }) => {
+        const map: Record<string, string> = {};
+        const wanted = new Set(fields.map((f) => f.key));
+        (data ?? []).forEach((row) => {
+          if (!wanted.has(row.key)) return;
+          const v = row.value;
+          map[row.key] = typeof v === "string" ? v : String(v ?? "");
+        });
+        const merged = { ...(defaults ?? {}), ...map };
+        setValues(merged);
+        setOriginal(merged);
+        setLoading(false);
+      });
+  }, [defaults, fields]);
+
+  const changed = useMemo(
+    () => fields.filter((f) => (values[f.key] ?? "") !== (original[f.key] ?? "")),
+    [fields, values, original],
+  );
+
+  const save = async () => {
+    if (!changed.length) {
+      push(lang === "th" ? "ยังไม่มีการเปลี่ยนแปลง" : "Nothing changed yet", "info");
+      return;
+    }
+    const capField = changed.find((f) => f.key === "upgrade_max_chance");
+    if (capField) {
+      const cap = Number(values.upgrade_max_chance);
+      if (!Number.isInteger(cap) || cap < 1 || cap > 70) {
+        push(lang === "th" ? "เพดานโอกาสต้องเป็นจำนวนเต็มตั้งแต่ 1 ถึง 70 เท่านั้น" : "Maximum success chance must be a whole number from 1 to 70.", "error");
+        return;
+      }
+    }
+    const difficultyField = changed.find((f) => f.key === "upgrade_difficulty");
+    if (difficultyField) {
+      const difficulty = Number(values.upgrade_difficulty);
+      if (!Number.isInteger(difficulty) || difficulty < 25 || difficulty > 200) {
+        push(lang === "th" ? "ตัวปรับความยากต้องอยู่ระหว่าง 25 ถึง 200" : "Difficulty multiplier must be from 25 to 200.", "error");
+        return;
+      }
+    }
+
+    const ok = await confirm({
+      title: lang === "th" ? "บันทึกการตั้งค่า?" : "Save these settings?",
+      body:
+        lang === "th"
+          ? "ค่าต่อไปนี้จะเปลี่ยนบนหน้าร้านทันทีหลังยืนยัน"
+          : "These values go live on the storefront as soon as you confirm.",
+      details: changed.map((f) => ({
+        label: lang === "th" ? f.label[0] : f.label[1],
+        from: (original[f.key] || "—").slice(0, 42),
+        to: (values[f.key] || "—").slice(0, 42) || "—",
+      })),
+      confirmText: lang === "th" ? "ยืนยันบันทึก" : "Save changes",
+    });
+    if (!ok) return;
+
+    setBusy(true);
+    const fieldsForGroup = groupSave ? changed : [];
+    const plain = changed.filter((field) => !fieldsForGroup.includes(field));
+    const results = await Promise.all([
+      ...plain.map((field) => {
+        const raw = values[field.key] ?? "";
+        const value = field.type === "number" ? Number(raw || 0) : raw;
+        return supabase.rpc("tcg_admin_upsert_setting", { p_key: field.key, p_value: value });
+      }),
+    ]);
+    const groupResult = groupSave && fieldsForGroup.length ? await groupSave(fieldsForGroup, values) : null;
+    setBusy(false);
+    const err = results.find((r) => r.error)?.error ?? groupResult?.error;
+    if (err) {
+      push(err.message, "error");
+      return;
+    }
+    setOriginal({ ...values });
+    push(t("common.save"), "success");
+  };
+
+  if (loading) {
+    return (
+      <div className="mt-4 space-y-3">
+        <span className="shimmer block h-40 rounded-2xl" />
+        <span className="shimmer block h-64 rounded-2xl" />
+      </div>
+    );
+  }
+
+  const layout = sections?.length
+    ? sections.map((section) => ({ ...section, items: fields.filter((f) => section.keys.includes(f.key)) })).filter((s) => s.items.length)
+    : [{ id: "all", label: ["", ""] as [string, string], items: fields }];
+
+  const renderToggle = (f: SettingField) => (
+    <div key={f.key} className="text-xs text-white/50">
+      {lang === "th" ? f.label[0] : f.label[1]}
+      <div className="mt-1 flex rounded-[10px] border border-white/10 bg-black/30 p-1">
+        {(f.options ?? []).map((o) => {
+          const active = (values[f.key] ?? "") === o.value;
+          return (
+            <button
+              key={o.value}
+              type="button"
+              onClick={() => setValues((v) => ({ ...v, [f.key]: o.value }))}
+              className={cn(
+                "flex-1 rounded-lg px-3 py-1.5 text-[12px] font-semibold transition",
+                active
+                  ? "bg-gradient-to-r from-violet-500/40 to-cyan-500/30 text-white shadow-[0_0_16px_-4px_rgba(124,92,255,0.6)] ring-1 ring-violet-400/40"
+                  : "text-white/45 hover:text-white/80",
+              )}
+            >
+              {lang === "th" ? o.label[0] : o.label[1]}
+            </button>
+          );
+        })}
+      </div>
+      {f.hint && <span className="mt-1 block px-1 text-[10px] leading-relaxed text-white/30">{lang === "th" ? f.hint[0] : f.hint[1]}</span>}
+      <span className="mt-0.5 block px-1 font-mono text-[10px] text-white/20">{f.key}</span>
+    </div>
+  );
+
+  const renderImage = (f: SettingField) => (
+    <div key={f.key}>
+      <ImageUpload
+        folder={f.folder ?? "uploads"}
+        label={lang === "th" ? f.label[0] : f.label[1]}
+        hint={f.hint ? (lang === "th" ? f.hint[0] : f.hint[1]) : undefined}
+        value={values[f.key] ?? ""}
+        onChange={(url) => setValues((v) => ({ ...v, [f.key]: url }))}
+        previewClass="h-24 w-24"
+      />
+      <span className="mt-0.5 block px-1 font-mono text-[10px] text-white/20">{f.key}</span>
+    </div>
+  );
+
+  const renderInput = (f: SettingField) => (
+    <label key={f.key} className="text-xs text-white/50">
+      {lang === "th" ? f.label[0] : f.label[1]}
+      <Input
+        className="mt-1"
+        type={f.type === "number" ? "number" : "text"}
+        min={f.min}
+        max={f.max}
+        step={f.step}
+        value={values[f.key] ?? ""}
+        onChange={(e) => setValues((v) => ({ ...v, [f.key]: e.target.value }))}
+      />
+      {f.hint && <span className="mt-1 block px-1 text-[10px] leading-relaxed text-white/30">{lang === "th" ? f.hint[0] : f.hint[1]}</span>}
+      <span className="mt-0.5 block font-mono text-[10px] text-white/20">{f.key}</span>
+    </label>
+  );
+
+  return (
+    <div>
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        <Button onClick={save} loading={busy} disabled={!changed.length}>
+          <Save className="h-4 w-4" /> {t("common.save")}
+          {changed.length > 0 && <span className="ml-1 rounded-full bg-black/20 px-1.5 text-[10px] font-bold">{changed.length}</span>}
+        </Button>
+      </div>
+
+      {layout.map((section) => (
+        <Card key={section.id} className="mt-4 p-5">
+          {section.label[0] && (
+            <div className="mb-3 text-xs font-semibold uppercase tracking-wider text-white/40">
+              {lang === "th" ? section.label[0] : section.label[1]}
+            </div>
+          )}
+          <div className="grid gap-3 sm:grid-cols-2">
+            {section.items.map((f) =>
+              f.type === "image" ? renderImage(f) : f.type === "toggle" ? renderToggle(f) : renderInput(f),
+            )}
+          </div>
+        </Card>
+      ))}
+
+      {footer}
+
+      <p className="mt-3 text-[11px] text-white/30">
+        {lang === "th" ? "ทุกการแก้ไขถูกบันทึกใน Audit Log พร้อมผู้แก้และเวลา" : "Every change is written to the audit log with actor and timestamp."}
+      </p>
+    </div>
+  );
+}

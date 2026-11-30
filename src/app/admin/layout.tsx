@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BarChart3, Banknote, CreditCard, Database, Gauge, Package, Receipt, Settings, ShieldAlert, Ticket, Truck, Users } from "lucide-react";
+import { BarChart3, Banknote, CreditCard, Database, Gamepad2, Gauge, Package, Receipt, Settings, ShieldAlert, Ticket, Truck, Users } from "lucide-react";
 import { useAuth } from "@/components/providers";
 import { useI18n } from "@/lib/i18n";
 import { Card } from "@/components/ui";
@@ -17,6 +17,7 @@ const items = [
   { href: "/admin/shipping", icon: Truck, key: "admin.shipping" },
   { href: "/admin/users", icon: Users, key: "admin.users" },
   { href: "/admin/sync", icon: Database, key: "admin.sync" },
+  { href: "/admin/games", icon: Gamepad2, key: "admin.games" },
 ] as const;
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
