@@ -1,4 +1,5 @@
 "use client";
+import { useDeferredEffect } from "@/lib/use-deferred-effect";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Banknote, Check, Clock, Copy, ImagePlus, QrCode, RefreshCw, Upload, X } from "lucide-react";
@@ -36,9 +37,12 @@ export default function TopupPage() {
   const [qr, setQr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [list, setList] = useState<Topup[] | null>(null);
-  const [tick, setTick] = useState(0);
+  /** clock for the payment countdown — without a ticking value it froze at "19:58" */
+  const [clock, setClock] = useState<number>(() => Date.now());
   const [payName, setPayName] = useState("TCGBet");
   const [payId, setPayId] = useState("");
+  /** the top-up band is a store setting; a hard-coded 20 blocked amounts the admin allows */
+  const [band, setBand] = useState({ min: 20, max: 50000 });
   const fileRef = useRef<HTMLInputElement>(null);
 
   const loadList = useCallback(async () => {
@@ -52,17 +56,20 @@ export default function TopupPage() {
     setList((data as Topup[]) ?? []);
   }, [profile]);
 
+  useDeferredEffect(() => loadList(), [loadList]);
+
   useEffect(() => {
-    void loadList();
     void supabase
       .from("tcg_settings")
       .select("key,value")
-      .in("key", ["promptpay_name", "promptpay_id"])
+      .in("key", ["promptpay_name", "promptpay_id", "min_topup_thb", "max_topup_thb"])
       .then(({ data }) => {
         (data ?? []).forEach((row) => {
           const v = String(row.value ?? "").replace(/^"|"$/g, "");
           if (row.key === "promptpay_name" && v) setPayName(v);
           if (row.key === "promptpay_id") setPayId(v);
+          if (row.key === "min_topup_thb" && Number(v) > 0) setBand((b) => ({ ...b, min: Number(v) }));
+          if (row.key === "max_topup_thb" && Number(v) > 0) setBand((b) => ({ ...b, max: Number(v) }));
         });
       });
   }, [loadList]);
@@ -76,7 +83,7 @@ export default function TopupPage() {
         void refresh();
       })
       .subscribe();
-    const timer = setInterval(() => setTick((x) => x + 1), 1000);
+    const timer = setInterval(() => setClock(Date.now()), 1000);
     return () => {
       void supabase.removeChannel(ch);
       clearInterval(timer);
@@ -123,8 +130,16 @@ export default function TopupPage() {
 
   const createTopup = async () => {
     const value = custom ? Number(custom) : amount;
-    if (!value || value < 20) {
-      push(lang === "th" ? "ยอดขั้นต่ำ 20 บาท" : "Minimum 20 THB", "error");
+    if (!value || !Number.isFinite(value) || value <= 0) {
+      push(lang === "th" ? "กรอกจำนวนเงิน" : "Enter an amount", "error");
+      return;
+    }
+    if (value < band.min) {
+      push(lang === "th" ? `ยอดขั้นต่ำ ${fmt(band.min)} บาท` : `Minimum ${fmt(band.min)} THB`, "error");
+      return;
+    }
+    if (value > band.max) {
+      push(lang === "th" ? `ยอดสูงสุด ${fmt(band.max)} บาท` : `Maximum ${fmt(band.max)} THB`, "error");
       return;
     }
     setBusy(true);
@@ -249,7 +264,8 @@ export default function TopupPage() {
           <div className="mt-3">
             <Input
               type="number"
-              min={20}
+              min={band.min}
+              max={band.max}
               value={custom}
               onChange={(e) => setCustom(e.target.value)}
               placeholder={lang === "th" ? "หรือกรอกจำนวนเอง (บาท)" : "Or enter a custom amount"}
@@ -339,7 +355,7 @@ export default function TopupPage() {
                 <span className="font-mono text-white/50">{active.ref_code}</span>
                 {active.expires_at && (
                   <span className="flex items-center gap-1 text-amber-300/80">
-                    <Clock className="h-3 w-3" /> {timeLeft(active.expires_at)}
+                    <Clock className="h-3 w-3" /> {timeLeft(active.expires_at, clock)}
                   </span>
                 )}
               </div>

@@ -28,8 +28,8 @@ export async function sha256Hex(file: File) {
   return Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-export function timeLeft(iso: string) {
-  const ms = new Date(iso).getTime() - Date.now();
+export function timeLeft(iso: string, now: number = Date.now()) {
+  const ms = new Date(iso).getTime() - now;
   if (ms <= 0) return "00:00";
   const m = Math.floor(ms / 60000);
   const s = Math.floor((ms % 60000) / 1000);

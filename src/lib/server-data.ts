@@ -46,9 +46,23 @@ export async function getHomePacks(): Promise<PackRow[] | null> {
   return rows && rows.length ? rows : null;
 }
 
+/**
+ * Every pack that can be browsed. Paged because PostgREST caps a response (1,000 rows by
+ * default) and the catalogue is already >200 packs and still growing — a silent truncation here
+ * would drop packs from the catalogue *and* make the slug guard 404 a pack that exists.
+ */
 export async function getCatalogPacks(): Promise<PackRow[] | null> {
-  const rows = await rest<PackRow[]>(`tcg_v_packs?select=${PACK_FIELDS}&status=neq.archived&limit=500`);
-  return rows && rows.length ? rows : null;
+  const PAGE = 500;
+  const all: PackRow[] = [];
+  for (let offset = 0; offset < 5000; offset += PAGE) {
+    const rows = await rest<PackRow[]>(
+      `tcg_v_packs?select=${PACK_FIELDS}&status=neq.archived&order=sort_order.asc&limit=${PAGE}&offset=${offset}`,
+    );
+    if (rows === null) return all.length ? all : null;
+    all.push(...rows);
+    if (rows.length < PAGE) break;
+  }
+  return all.length ? all : null;
 }
 
 export type PublicStats = { packs: number; cards: number; sets: number; series: number; members: number; pulls_today: number };

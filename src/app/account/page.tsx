@@ -1,4 +1,5 @@
 "use client";
+import { useDeferredEffect } from "@/lib/use-deferred-effect";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import {
@@ -106,8 +107,9 @@ export default function WalletPage() {
     setNotif(count ?? 0);
   }, [profile]);
 
+  useDeferredEffect(() => load(), [load]);
+
   useEffect(() => {
-    void load();
     if (!profile) return;
     const ch = supabase
       .channel("wallet-rt")

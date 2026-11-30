@@ -1,5 +1,6 @@
 "use client";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useDeferredEffect } from "@/lib/use-deferred-effect";
+import {useCallback, useRef, useState} from "react";
 import { ImagePlus, Link2, Loader2, Trash2, Upload } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { useToast } from "@/components/providers";
@@ -83,7 +84,7 @@ export function ImageUpload({
   const [linkMode, setLinkMode] = useState(false);
   const [broken, setBroken] = useState(false);
 
-  useEffect(() => setBroken(false), [value]);
+  useDeferredEffect(() => setBroken(false), [value]);
 
   const pick = useCallback(
     async (file: File | undefined) => {

@@ -1,4 +1,5 @@
 "use client";
+import { useDeferredEffect } from "@/lib/use-deferred-effect";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { Radio, Timer, Users } from "lucide-react";
@@ -50,6 +51,15 @@ export default function LiveView({ initialRows = null }: { initialRows?: Hit[] |
   const { lang } = useI18n();
   const th = lang === "th";
   const [rows, setRows] = useState<Hit[] | null>(initialRows);
+  const [now, setNow] = useState(0);
+
+  // A ticking `now` (the render-time call to Date.now() was a purity violation) that also keeps
+  // the 24h counter honest while the page sits open.
+  useDeferredEffect(() => {
+    setNow(Date.now());
+    const clock = setInterval(() => setNow(Date.now()), REFRESH_MS);
+    return () => clearInterval(clock);
+  }, []);
 
   useEffect(() => {
     const load = async () => {
@@ -76,13 +86,15 @@ export default function LiveView({ initialRows = null }: { initialRows?: Hit[] |
     };
   }, []);
 
-  const list = rows ?? [];
+  const list = useMemo(() => rows ?? [], [rows]);
   const [latest, ...rest] = list;
+  // window computed from the ticking clock above — never from Date.now() during render
   const stats = useMemo(() => {
-    const last24h = list.filter((r) => Date.now() - new Date(r.created_at).getTime() < 86400_000).length;
+    const cutoff = (now || 0) - 86400_000;
+    const last24h = now === 0 ? 0 : list.filter((r) => new Date(r.created_at).getTime() >= cutoff).length;
     const players = new Set(list.map((r) => r.player_name ?? "?")).size;
     return { last24h, players };
-  }, [list]);
+  }, [list, now]);
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6">

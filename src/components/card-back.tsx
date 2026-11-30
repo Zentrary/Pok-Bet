@@ -1,4 +1,5 @@
 "use client";
+import { useDeferredEffect } from "@/lib/use-deferred-effect";
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { cn } from "@/lib/utils";
@@ -35,7 +36,7 @@ export function CardBack({ className, glow }: { className?: string; glow?: strin
   const settingsUrl = useCardBackImage();
   /** 0 = admin url (or the shipped pokemon back when unset), 1 = shipped back, 2 = css design */
   const [stage, setStage] = useState(0);
-  useEffect(() => setStage(0), [settingsUrl]);
+  useDeferredEffect(() => setStage(0), [settingsUrl]);
   const primary = settingsUrl || DEFAULT_CARD_BACK;
   const effective = stage === 0 ? primary : stage === 1 ? DEFAULT_CARD_BACK : null;
   const showImage = effective !== null;
@@ -58,7 +59,7 @@ export function CardBack({ className, glow }: { className?: string; glow?: strin
           alt=""
           aria-hidden
           draggable={false}
-          onError={() => setStage((s) => (effective !== DEFAULT_CARD_BACK ? 1 : 2))}
+          onError={() => setStage(effective !== DEFAULT_CARD_BACK ? 1 : 2)}
           className="h-full w-full select-none object-cover"
         />
       ) : (

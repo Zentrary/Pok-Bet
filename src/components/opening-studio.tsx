@@ -1,4 +1,5 @@
 "use client";
+import { useDeferredEffect } from "@/lib/use-deferred-effect";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { ChevronLeft, ChevronRight, Coins, Layers, Loader2, Maximize2, Volume2, VolumeX, X } from "lucide-react";
 import { supabase, type OpenResult, type PullCard } from "@/lib/supabase";
@@ -14,7 +15,6 @@ import { PackCover } from "@/components/pack-cover";
 import { preloadImages } from "@/lib/preload";
 import { CardBack, DEFAULT_CARD_BACK, useCardBackImage } from "@/components/card-back";
 
-type TierRow = { tier: string; weight: number };
 
 type Phase = "pack" | "opening" | "reveal" | "summary";
 
@@ -36,7 +36,6 @@ const RIP_SHARDS: { left: string; top: string; w: string; h: string; dx: string;
 
 export function OpeningStudio({
   pack,
-  tiers,
   quantity,
   onClose,
   onFinished,
@@ -51,13 +50,12 @@ export function OpeningStudio({
     set_symbol?: string | null;
     cards_per_pack?: number;
   };
-  tiers: TierRow[];
   quantity: number;
   onClose: () => void;
   onFinished: (balance: number) => void;
 }) {
   const { t, lang } = useI18n();
-  const { session, refresh } = useAuth();
+  const { refresh } = useAuth();
   const { push } = useToast();
   const confirm = useConfirm();
   const [phase, setPhase] = useState<Phase>("pack");
@@ -72,7 +70,6 @@ export function OpeningStudio({
   const [jackpot, setJackpot] = useState<PullCard | null>(null);
   const [sound, setSound] = useState(true);
   const [ripping, setRipping] = useState(false);
-  const [burstKey, setBurstKey] = useState(0);
   const [art, setArt] = useState({ done: 0, total: 0 });
   const [openError, setOpenError] = useState<string | null>(null);
   const [soldOut, setSoldOut] = useState(false);
@@ -88,7 +85,7 @@ export function OpeningStudio({
   /** quantity is chosen on the purchase screen — the studio always opens exactly that many (server accepts 1–50) */
   const qtyClamped = Math.max(1, Math.min(50, quantity));
 
-  useEffect(() => setSound(isSoundEnabled()), []);
+  useDeferredEffect(() => setSound(isSoundEnabled()), []);
 
   const runOpen = useCallback(async () => {
     if (started.current) return;
@@ -161,7 +158,7 @@ export function OpeningStudio({
 
   // the tear button must ALWAYS be pressable when we're back on the pack screen —
   // self-heal any state that somehow got stuck mid-flight
-  useEffect(() => {
+  useDeferredEffect(() => {
     if (phase === "pack" && (busy || ripping)) {
       setBusy(false);
       setRipping(false);
@@ -172,7 +169,6 @@ export function OpeningStudio({
   const tear = useCallback(() => {
     if (busy || ripping) return;
     setRipping(true);
-    setBurstKey((k) => k + 1);
     try {
       sfx.tear();
     } catch {
@@ -253,7 +249,7 @@ export function OpeningStudio({
     }
   };
 
-  const pulls = result?.pulls ?? [];
+  const pulls = useMemo<PullCard[]>(() => result?.pulls ?? [], [result]);
   const revealedCount = useMemo(() => pulls.filter((p) => flipped[p.vault_item_id]).length, [pulls, flipped]);
 
   useEffect(() => {
