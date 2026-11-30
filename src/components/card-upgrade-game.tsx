@@ -8,9 +8,7 @@ import {
   ArrowLeft,
   Check,
   ChevronRight,
-  Coins,
   ShieldQuestion,
-  Scale,
   Layers,
   LockKeyhole,
   RotateCcw,
@@ -158,6 +156,8 @@ export function CardUpgradeGame() {
     const valueRatio = submittedValue / selectedTarget.buyback_points;
     return Math.max(1, Math.min(safeMaxChance, Math.floor(valueRatio * safeDifficulty)));
   }, [safeDifficulty, safeMaxChance, selectedTarget, submittedValue]);
+  // While the result panel is open the dial keeps showing the chance that was actually played.
+  const estimateOrLast = result ? result.attempt.chance : estimatedChance;
   const targetIsEligible = Boolean(selectedTarget && selectedTarget.buyback_points > submittedValue && submittedValue > 0);
   // The profile age is the first signal; a recorded confirmation (tcg_confirm_adult) is the fallback.
   const isAdult = Boolean(profile && (Number(profile.age) >= 18 || config.adultConfirmed));
@@ -360,9 +360,11 @@ export function CardUpgradeGame() {
   );
 
   const toggleInput = (card: VaultCard) => {
+    // Selecting cards is the next round's setup — it must not cancel the round that is
+    // currently resolving on the dial (that used to swallow the result entirely).
+    if (busy || dialOutcome) return;
     operationKey.current = null;
     setResult(null);
-    setPending(null);
     setSelectedInputs((previous) => {
       if (previous.some((item) => item.id === card.id)) return previous.filter((item) => item.id !== card.id);
       if (previous.length >= MAX_INPUT_CARDS) {
@@ -393,6 +395,7 @@ export function CardUpgradeGame() {
 
   const attemptUpgrade = async () => {
     if (!profile || !selectedTarget || !targetIsEligible || selectedInputs.length === 0) return;
+    if (busy || dialOutcome) return; // one attempt at a time: busy covers the RPC, dialOutcome the spin
     if (!isAdult) {
       push(t("games.upgrade.ageRequired"), "error");
       return;
@@ -678,6 +681,7 @@ export function CardUpgradeGame() {
                 <button
                   type="button"
                   onClick={() => {
+                    if (busy || dialOutcome) return;
                     operationKey.current = null;
                     setSelectedInputs([]);
                     setResult(null);
@@ -708,7 +712,8 @@ export function CardUpgradeGame() {
 
           <div className="px-4 pb-4 pt-5">
             <UpgradeDial
-              chance={pending ? pending.attempt.chance : estimatedChance}
+              chance={pending ? pending.attempt.chance : estimateOrLast}
+              dimmed={!pending && !result && estimatedChance === 0}
               spinning={Boolean(pending)}
               outcome={dialOutcome}
               value={t("games.upgrade.chance")}
@@ -803,7 +808,6 @@ export function CardUpgradeGame() {
             >
               <Zap className="h-4 w-4" /> {t("games.upgrade.submit")}
             </Button>
-            <p className="mt-2 text-center text-[9px] leading-4 text-white/30">{t("games.upgrade.legalNotice")}</p>
           </div>
         </Card>
 
@@ -843,6 +847,7 @@ export function CardUpgradeGame() {
                       aria-pressed={active}
                       disabled={stale}
                       onClick={() => {
+                        if (busy || dialOutcome) return;
                         operationKey.current = null;
                         setSelectedTarget(card);
                         setResult(null);
@@ -898,12 +903,6 @@ export function CardUpgradeGame() {
               <History className="h-4 w-4 text-gold" />
               {t("games.upgrade.historyTitle")}
             </div>
-            <Link
-              href="/games/upgrade/fairness"
-              className="inline-flex items-center gap-1 text-[10px] font-semibold text-white/40 underline decoration-white/15 underline-offset-2 transition hover:text-white/80"
-            >
-              <Scale className="h-3 w-3" /> {t("games.upgrade.fairness")}
-            </Link>
           </div>
 
           <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -950,30 +949,6 @@ export function CardUpgradeGame() {
         </Card>
       )}
 
-      <div className="mt-4 grid gap-3 sm:grid-cols-2">
-        <div className="flex items-start gap-2.5 rounded-xl border border-white/[0.07] bg-white/[0.02] px-4 py-3">
-          <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-gold/70" />
-          <p className="text-[10px] leading-5 text-white/40">
-            <strong className="font-semibold text-white/60">{t("games.upgrade.riskTitle")}:</strong> {t("games.upgrade.riskBody")}
-          </p>
-        </div>
-        <div className="rounded-xl border border-white/[0.07] bg-white/[0.02] px-4 py-3">
-          <div className="text-[10px] font-semibold uppercase tracking-wider text-white/35">{t("games.upgrade.how")}</div>
-          <ol className="mt-1.5 space-y-1">
-            {[t("games.upgrade.how1"), t("games.upgrade.how2"), t("games.upgrade.how3")].map((rule, index) => (
-              <li key={rule} className="flex gap-2 text-[10px] leading-4 text-white/40">
-                <span className="font-display font-bold text-white/25">{index + 1}.</span>
-                <span>{rule}</span>
-              </li>
-            ))}
-          </ol>
-        </div>
-      </div>
-
-      <div className="mt-3 flex items-center justify-center gap-1.5 text-[10px] text-white/25">
-        <Coins className="h-3 w-3" />
-        {th ? "ทุกธุรกรรมบันทึกไว้ในประวัติคลังการ์ด" : "Every attempt is recorded in your vault history"}
-      </div>
     </div>
   );
 }

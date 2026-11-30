@@ -55,6 +55,7 @@ export function UpgradeDial({
   value,
   onSettled,
   resetSignal = 0,
+  dimmed = false,
 }: {
   chance: number;
   spinning: boolean;
@@ -63,13 +64,19 @@ export function UpgradeDial({
   onSettled?: (success: boolean) => void;
   /** Bump this to park the needle without touching the parent's result state. */
   resetSignal?: number;
+  /** No cards picked yet: the ring is still drawn at 0% but reads as "waiting". */
+  dimmed?: boolean;
 }) {
   const [angle, setAngle] = useState(0);
   const [phase, setPhase] = useState<"idle" | "spinning" | "settled">("idle");
   const [landed, setLanded] = useState<boolean | null>(null);
   const raf = useRef<number | null>(null);
   const angleRef = useRef(0);
-  const settledFor = useRef<number | null>(null);
+  // Id of the outcome that has already been animated. It is deliberately NOT cleared when the
+  // needle parks: the parent keeps the last outcome around, and clearing it would make every
+  // re-render (e.g. picking a different target card) trigger a brand new spin.
+  const handled = useRef<number | null>(null);
+  const spinningNow = useRef(false);
   const lastTick = useRef(0);
   const mounted = useRef(true);
   const park = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -95,7 +102,6 @@ export function UpgradeDial({
 
   // Return the dial to its preview state: needle parked at 12 o'clock, live odds in the hub.
   const parkNeedle = useCallback(() => {
-    settledFor.current = null;
     angleRef.current = 0;
     setAngle(0);
     setPhase("idle");
@@ -104,6 +110,8 @@ export function UpgradeDial({
 
   const spin = useCallback(
     (success: boolean) => {
+      if (spinningNow.current) return;
+      spinningNow.current = true;
       stopAnimation();
       setPhase("spinning");
       setLanded(null);
@@ -134,6 +142,7 @@ export function UpgradeDial({
           raf.current = requestAnimationFrame(frame);
         } else {
           raf.current = null;
+          spinningNow.current = false;
           if (!mounted.current) return;
           setPhase("settled");
           setLanded(success);
@@ -159,15 +168,16 @@ export function UpgradeDial({
     };
   }, [stopAnimation]);
 
-  // A new outcome kicks off a spin; the same outcome never animates twice.
+  // A *new* outcome kicks off a spin. Selecting cards, changing targets, opening a panel or
+  // any other re-render must never start a spin — only a fresh outcome id may do that.
   useEffect(() => {
     if (!outcome) {
       clearPark();
       const parked = requestAnimationFrame(parkNeedle);
       return () => cancelAnimationFrame(parked);
     }
-    if (settledFor.current === outcome.id) return;
-    settledFor.current = outcome.id;
+    if (handled.current === outcome.id) return;
+    handled.current = outcome.id;
     spin(outcome.success);
   }, [clearPark, outcome, parkNeedle, spin]);
 
@@ -179,8 +189,11 @@ export function UpgradeDial({
       return;
     }
     clearPark();
+    stopAnimation();
+    spinningNow.current = false;
+    handled.current = null; // re-arm: the next attempt is a fresh round
     parkNeedle();
-  }, [clearPark, parkNeedle, resetSignal]);
+  }, [clearPark, parkNeedle, resetSignal, stopAnimation]);
 
   const accent = landed === true ? "#34d399" : landed === false ? "#f87171" : "#f5c24b";
   const zoneColor = landed === false ? "#f87171" : "#34d399";
@@ -280,10 +293,14 @@ export function UpgradeDial({
             ) : (
               <>
                 <Zap className={`h-3.5 w-3.5 ${spinning ? "animate-pulse text-gold" : "text-gold/70"}`} />
-                <span className="mt-1 font-display text-[1.7rem] font-extrabold leading-none tabular-nums text-white">
-                  {pct}
-                  <span className="ml-0.5 text-sm font-bold text-white/40">%</span>
-                </span>
+                {dimmed && pct <= 0 ? (
+                  <span className="mt-1 font-display text-[1.7rem] font-extrabold leading-none text-white/30">—</span>
+                ) : (
+                  <span className="mt-1 font-display text-[1.7rem] font-extrabold leading-none tabular-nums text-white">
+                    {pct}
+                    <span className="ml-0.5 text-sm font-bold text-white/40">%</span>
+                  </span>
+                )}
                 <span className="mt-1 max-w-[92px] text-[8.5px] font-medium uppercase leading-3 tracking-[0.08em] text-white/35">
                   {value}
                 </span>

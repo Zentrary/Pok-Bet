@@ -83,7 +83,6 @@ const dict = {
   "games.upgrade.spinning": ["กำลังหมุน…", "Spinning…"],
   "games.upgrade.landingZone": ["เข็มต้องหยุดในโซนสีเขียว", "The needle must stop in the green zone"],
   "games.upgrade.historyTitle": ["ประวัติการตีบวกของคุณ", "Your upgrade history"],
-  "games.upgrade.fairness": ["ตรวจสอบความโปร่งใส", "Verify fairness"],
   "games.upgrade.hAttempts": ["ครั้งที่เล่น", "Attempts"],
   "games.upgrade.hWins": ["ชนะ", "Wins"],
   "games.upgrade.hAvgChance": ["โอกาสเฉลี่ย", "Avg chance"],
