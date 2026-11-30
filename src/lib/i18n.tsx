@@ -80,6 +80,8 @@ const dict = {
   "games.upgrade.inputValue": ["มูลค่าที่ส่ง", "Submitted value"],
   "games.upgrade.chooseTarget": ["เลือกเป้าหมายเพื่อดูโอกาส", "Pick a target to see your odds."],
   "games.upgrade.chance": ["โอกาสสำเร็จ", "Success chance"],
+  "games.upgrade.spinning": ["กำลังหมุน…", "Spinning…"],
+  "games.upgrade.landingZone": ["เข็มต้องหยุดในโซนสีเขียว", "The needle must stop in the green zone"],
   "games.upgrade.submit": ["เริ่มอัปเกรด", "Attempt upgrade"],
   "games.upgrade.legalCheck": ["ฉันมีอายุ 18 ปีขึ้นไป และการเล่นนี้ได้รับอนุญาตในพื้นที่ของฉัน", "I am 18+ and this play is permitted where I live."],
   "games.upgrade.legalNotice": ["เกมนี้มีผลลัพธ์ตามโอกาส โปรดเล่นเฉพาะเมื่อกฎหมายในพื้นที่อนุญาต และอย่าเสี่ยงการ์ดที่คุณไม่พร้อมเสีย", "This is chance-based. Play only where permitted, and never submit cards you cannot afford to lose."],

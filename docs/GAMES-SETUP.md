@@ -33,6 +33,23 @@ All three are committed atomically through `tcg_admin_save_upgrade_config`. Only
 configuration (enabled, cap, difficulty, adult confirmation flag) is returned to the game UI. The
 rest of `tcg_settings` remains protected by its existing policies.
 
+## Spin animation
+
+The dial is a needle sweep, not an instant result. The red/green landing zone at the top of
+the ring is sized from the success chance, and the needle is thrown around the ring for ~6 turns
+with an `easeOutQuint` curve before it rests.
+
+The animation is derived from the server's answer, never the other way round:
+
+1. the RPC returns `success` and `chance`;
+2. the needle target angle is `0°` (inside the zone) when `success` is true and `180°`
+   (opposite side) when it is false, with a small random jitter that stays inside/outside the zone;
+3. the result card and toast are only rendered by the dial's `onSettled` callback.
+
+Because a lost attempt lands in the opposite half of the dial, the needle can never sit in the
+green zone on a loss, and the visual result always matches the recorded `tcg_upgrade_attempts` row.
+Ticks play while the needle slows down and a chime/thud marks the landing.
+
 ## Age gate
 
 The in-game checkbox was replaced by a one-time dialog shown when the game opens:

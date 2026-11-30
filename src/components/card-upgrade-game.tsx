@@ -20,6 +20,7 @@ import {
   Zap,
 } from "lucide-react";
 import { CardImage } from "@/components/card-image";
+import { UpgradeDial, type DialOutcome } from "@/components/upgrade-dial";
 import { useConfirm } from "@/components/confirm";
 import { useAuth, useToast } from "@/components/providers";
 import { Badge, Button, Card, Input, Select, Skeleton } from "@/components/ui";
@@ -74,42 +75,6 @@ function escapeLike(value: string) {
   return value.replace(/[\\%_]/g, "\\$&");
 }
 
-/** Circular odds gauge: the ring fills up with the actual success chance. */
-function OddsWheel({ chance, busy, result }: { chance: number; busy: boolean; result: UpgradeResult | null }) {
-  const radius = 62;
-  const circumference = 2 * Math.PI * radius;
-  const filled = Math.max(0, Math.min(100, chance)) / 100;
-  const tone = result ? (result.attempt.success ? "#34d399" : "#f87171") : chance >= 40 ? "#34d399" : chance >= 15 ? "#f5c24b" : "#7c5cff";
-
-  return (
-    <div className="relative mx-auto flex h-[176px] w-[176px] items-center justify-center sm:h-[210px] sm:w-[210px]">
-      <div aria-hidden className="pointer-events-none absolute inset-0 rounded-full bg-[radial-gradient(circle,rgba(124,92,255,0.16),transparent_68%)]" />
-      <svg viewBox="0 0 160 160" className="absolute inset-0 h-full w-full -rotate-90" aria-hidden>
-        <circle cx="80" cy="80" r={radius} fill="none" stroke="rgba(255,255,255,0.07)" strokeWidth="9" />
-        <circle
-          cx="80"
-          cy="80"
-          r={radius}
-          fill="none"
-          stroke={tone}
-          strokeWidth="9"
-          strokeLinecap="round"
-          strokeDasharray={circumference}
-          strokeDashoffset={circumference * (1 - filled)}
-          className={`transition-all duration-500 ease-out ${busy ? "animate-pulse" : ""}`}
-        />
-      </svg>
-      <div className="relative flex flex-col items-center">
-        <Zap className={`mb-1.5 h-4 w-4 ${busy ? "animate-pulse text-gold" : "text-gold/70"}`} />
-        <div className="font-display text-[2.15rem] font-extrabold leading-none tabular-nums text-white sm:text-[2.6rem]">
-          {busy ? "···" : chance}
-          <span className="ml-0.5 text-lg font-bold text-white/45">%</span>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 export function CardUpgradeGame() {
   const { t, lang } = useI18n();
   const { profile, loading: authLoading, refresh } = useAuth();
@@ -127,6 +92,9 @@ export function CardUpgradeGame() {
   const [selectedInputs, setSelectedInputs] = useState<VaultCard[]>([]);
   const [selectedTarget, setSelectedTarget] = useState<TargetCard | null>(null);
   const [result, setResult] = useState<UpgradeResult | null>(null);
+  // The attempt is only announced once the needle has come to rest.
+  const [pending, setPending] = useState<UpgradeResult | null>(null);
+  const [dialOutcome, setDialOutcome] = useState<DialOutcome>(null);
   const [busy, setBusy] = useState(false);
   // Age gate: asked once per browser once an adult age is on the profile; the profile
   // age itself is the authority, so a stored gate answer keeps the popup away.
@@ -368,6 +336,7 @@ export function CardUpgradeGame() {
   const toggleInput = (card: VaultCard) => {
     operationKey.current = null;
     setResult(null);
+    setPending(null);
     setSelectedInputs((previous) => {
       if (previous.some((item) => item.id === card.id)) return previous.filter((item) => item.id !== card.id);
       if (previous.length >= MAX_INPUT_CARDS) {
@@ -447,12 +416,23 @@ export function CardUpgradeGame() {
 
     operationKey.current = null;
     const attempt = data as UpgradeResponse;
-    setResult({ attempt, target });
+    // Hold the outcome back until the needle lands so the dial, not a toast, tells the story.
+    setPending({ attempt, target });
+    setDialOutcome({ success: attempt.success, chance: attempt.chance, id: Date.now() });
     setSelectedInputs([]);
     setSelectedTarget(null);
-    await Promise.all([loadInventory(0), refresh()]);
-    push(attempt.success ? t("games.upgrade.success") : t("games.upgrade.failure"), attempt.success ? "success" : "info");
+    void loadInventory(0);
+    void refresh();
   };
+
+  const settleAttempt = useCallback((success: boolean) => {
+    setPending((held) => {
+      if (!held) return null;
+      setResult(held);
+      push(success ? t("games.upgrade.success") : t("games.upgrade.failure"), success ? "success" : "info");
+      return null;
+    });
+  }, [push, t]);
 
   const filterSelect = (value: string, onChange: (value: string) => void, label: string, options: { value: string; label: string }[], placeholder: string) => (
     <Select
@@ -656,6 +636,7 @@ export function CardUpgradeGame() {
                     operationKey.current = null;
                     setSelectedInputs([]);
                     setResult(null);
+                    setPending(null);
                   }}
                   className="shrink-0 text-[10px] text-white/40 underline decoration-white/20 underline-offset-2 transition hover:text-white/70"
                 >
@@ -681,8 +662,16 @@ export function CardUpgradeGame() {
           </div>
 
           <div className="px-4 pb-4 pt-5">
-            <OddsWheel chance={result ? result.attempt.chance : estimatedChance} busy={busy} result={result} />
-            <div className="mt-1 text-center text-[11px] font-medium text-white/45">{t("games.upgrade.chance")}</div>
+            <UpgradeDial
+              chance={pending ? pending.attempt.chance : estimatedChance}
+              spinning={Boolean(pending)}
+              outcome={dialOutcome}
+              value={t("games.upgrade.chance")}
+              onSettled={settleAttempt}
+            />
+            <div className={`mt-1 text-center text-[11px] font-medium ${pending ? "text-gold/70" : "text-white/45"}`}>
+              {pending ? t("games.upgrade.spinning") : t("games.upgrade.landingZone")}
+            </div>
 
             {selectedTarget ? (
               <div className="mt-4 flex items-center gap-2.5 rounded-xl border border-white/[0.07] bg-black/25 p-2">
@@ -811,6 +800,7 @@ export function CardUpgradeGame() {
                         operationKey.current = null;
                         setSelectedTarget(card);
                         setResult(null);
+                        setPending(null);
                       }}
                       className={`group relative min-w-0 rounded-lg border p-1.5 text-left transition ${
                         active

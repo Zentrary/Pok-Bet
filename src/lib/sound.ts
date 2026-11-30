@@ -92,4 +92,16 @@ export const sfx = {
     tone(220, 0.3, "triangle", 0.05, 0, 440);
     noise(0.3, 0.06);
   },
+  /** Short tick used while the upgrade needle sweeps past the wheel markings. */
+  tick() {
+    tone(1180, 0.03, "square", 0.018);
+  },
+  /** Needle landing: bright chime on a win, dull thud on a loss. */
+  land(success: boolean) {
+    if (success) {
+      [523.25, 783.99, 1046.5].forEach((f, i) => tone(f, 0.5, "sine", 0.07, i * 0.06));
+    } else {
+      tone(150, 0.35, "sawtooth", 0.045, 0, 90);
+    }
+  },
 };
