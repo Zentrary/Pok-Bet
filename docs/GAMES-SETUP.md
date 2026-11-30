@@ -8,7 +8,7 @@
 
 ## Database migration
 
-The secure game flow is defined in `supabase/migrations/20261129000100_card_upgrade_game.sql`. It must be reviewed and applied to the intended Supabase environment before the game can run. This change does not apply the migration to the connected production database.
+The secure game flow is defined in `supabase/migrations/20261129000100_card_upgrade_game.sql` and has been applied to the production Supabase project (`mzspbgebttteegyvztmf`): the `upgrade_consumed` vault status, `tcg_upgrade_attempts`, the three `upgrade_*` settings, and the `tcg_admin_upsert_setting`, `tcg_admin_save_upgrade_config`, `tcg_upgrade_public_config` and `tcg_upgrade_cards` functions all exist there. A rolled-back smoke test of `tcg_upgrade_cards` succeeded (one submitted card, odds capped at 70%, target card granted on a winning roll).
 
 The migration adds a server-side, `auth.uid()`-scoped `tcg_upgrade_cards` RPC. It locks and validates the player's submitted `in_vault` items, reads current target-card value from the catalog, calculates odds on the server, rolls cryptographically random bytes, consumes the submitted cards in the same transaction on both outcomes, and creates the target vault item only on success. Attempt rows are idempotent and retained for admin review. Ordinary users receive no direct write access to the attempt log or vault rows.
 
@@ -24,7 +24,7 @@ The result is clamped to the administrator's configured cap. The browser display
 
 After applying the migration, open **Admin → Settings**:
 
-- `upgrade_enabled`: **off by default**. Leave off until the applicable legal and operational review is complete.
+- `upgrade_enabled`: **on** (set to enabled so the game is playable). Switch it off at any time to block new attempts.
 - `upgrade_max_chance`: whole number from 1 to 70; values above 70 are rejected by the database.
 - `upgrade_difficulty`: 25–200%; higher values make upgrades easier, lower values make them harder.
 
@@ -36,4 +36,4 @@ Catalog category values are currently null, so the UI does not rely on `tcg_card
 
 ## Compliance and responsible-play gate
 
-The feature starts disabled. Before enabling it, have qualified counsel review the rules for every intended jurisdiction and determine whether the service needs stronger location, age, identity, or other restrictions. The current 18+ check uses the age stored on the user's profile plus an explicit in-game confirmation; that profile age is self-reported, not identity-verified. It is not a substitute for required KYC or legal review. The interface warns that every submitted card is consumed regardless of the result.
+The feature ships enabled so players can use it; it can be switched off instantly from **Admin → Settings**. Before promoting it broadly, have qualified counsel review the rules for every intended jurisdiction and determine whether the service needs stronger location, age, identity, or other restrictions. The current 18+ check uses the age stored on the user's profile plus an explicit in-game confirmation; that profile age is self-reported, not identity-verified. It is not a substitute for required KYC or legal review. The interface warns that every submitted card is consumed regardless of the result.

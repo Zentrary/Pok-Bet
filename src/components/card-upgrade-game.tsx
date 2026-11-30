@@ -6,16 +6,13 @@ import {
   AlertTriangle,
   ArrowLeft,
   Check,
-  ChevronDown,
-  CircleHelp,
+  ChevronRight,
   Coins,
-  Flame,
   Layers,
   LockKeyhole,
   RotateCcw,
   Search,
   ShieldCheck,
-  Sparkles,
   Target,
   X,
   Zap,
@@ -73,6 +70,42 @@ const DEFAULT_CONFIG: UpgradeConfig = { enabled: false, maxChance: 70, difficult
 
 function escapeLike(value: string) {
   return value.replace(/[\\%_]/g, "\\$&");
+}
+
+/** Circular odds gauge: the ring fills up with the actual success chance. */
+function OddsWheel({ chance, busy, result }: { chance: number; busy: boolean; result: UpgradeResult | null }) {
+  const radius = 62;
+  const circumference = 2 * Math.PI * radius;
+  const filled = Math.max(0, Math.min(100, chance)) / 100;
+  const tone = result ? (result.attempt.success ? "#34d399" : "#f87171") : chance >= 40 ? "#34d399" : chance >= 15 ? "#f5c24b" : "#7c5cff";
+
+  return (
+    <div className="relative mx-auto flex h-[176px] w-[176px] items-center justify-center sm:h-[210px] sm:w-[210px]">
+      <div aria-hidden className="pointer-events-none absolute inset-0 rounded-full bg-[radial-gradient(circle,rgba(124,92,255,0.16),transparent_68%)]" />
+      <svg viewBox="0 0 160 160" className="absolute inset-0 h-full w-full -rotate-90" aria-hidden>
+        <circle cx="80" cy="80" r={radius} fill="none" stroke="rgba(255,255,255,0.07)" strokeWidth="9" />
+        <circle
+          cx="80"
+          cy="80"
+          r={radius}
+          fill="none"
+          stroke={tone}
+          strokeWidth="9"
+          strokeLinecap="round"
+          strokeDasharray={circumference}
+          strokeDashoffset={circumference * (1 - filled)}
+          className={`transition-all duration-500 ease-out ${busy ? "animate-pulse" : ""}`}
+        />
+      </svg>
+      <div className="relative flex flex-col items-center">
+        <Zap className={`mb-1.5 h-4 w-4 ${busy ? "animate-pulse text-gold" : "text-gold/70"}`} />
+        <div className="font-display text-[2.15rem] font-extrabold leading-none tabular-nums text-white sm:text-[2.6rem]">
+          {busy ? "···" : chance}
+          <span className="ml-0.5 text-lg font-bold text-white/45">%</span>
+        </div>
+      </div>
+    </div>
+  );
 }
 
 export function CardUpgradeGame() {
@@ -325,7 +358,7 @@ export function CardUpgradeGame() {
         {
           label: t("games.upgrade.chance"),
           from: `${estimatedChance}%`,
-          to: `${t("games.upgrade.maxChance")} ${safeMaxChance}%`,
+          to: "",
         },
       ],
       confirmText: t("games.upgrade.confirmAction"),
@@ -373,134 +406,104 @@ export function CardUpgradeGame() {
     push(attempt.success ? t("games.upgrade.success") : t("games.upgrade.failure"), attempt.success ? "success" : "info");
   };
 
-  const selectStyles = "mt-1";
-  const renderTierSelect = (value: string, onChange: (value: string) => void, label: string) => (
-    <label className="min-w-0 text-[10px] font-medium text-white/40">
-      <span>{label}</span>
-      <Select className={selectStyles} value={value} onChange={(event) => onChange(event.target.value)} aria-label={label}>
-        <option value="">{t("games.upgrade.allCategories")}</option>
-        {tiers.map((tier) => (
-          <option key={tier.code} value={tier.code}>{th ? tier.name_th : tier.name_en}</option>
-        ))}
-      </Select>
-    </label>
+  const filterSelect = (value: string, onChange: (value: string) => void, label: string, options: { value: string; label: string }[], placeholder: string) => (
+    <Select
+      className="h-9 text-xs"
+      value={value}
+      onChange={(event) => onChange(event.target.value)}
+      aria-label={label}
+    >
+      <option value="">{placeholder}</option>
+      {options.map((option) => (
+        <option key={option.value} value={option.value}>{option.label}</option>
+      ))}
+    </Select>
   );
-  const renderSetSelect = (value: string, onChange: (value: string) => void, label: string) => (
-    <label className="min-w-0 text-[10px] font-medium text-white/40">
-      <span>{label}</span>
-      <Select className={selectStyles} value={value} onChange={(event) => onChange(event.target.value)} aria-label={label}>
-        <option value="">{t("games.upgrade.allSets")}</option>
-        {sets.map((set) => (
-          <option key={set.id} value={set.id}>{set.name}</option>
-        ))}
-      </Select>
-    </label>
-  );
+
+  const tierOptions = tiers.map((tier) => ({ value: tier.code, label: th ? tier.name_th : tier.name_en }));
+  const setOptions = sets.map((set) => ({ value: set.id, label: set.name }));
 
   if (authLoading || configLoading) {
     return (
       <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
-        <Skeleton className="h-48 w-full rounded-3xl" />
-        <div className="mt-5 grid gap-4 lg:grid-cols-3"><Skeleton className="h-[34rem]" /><Skeleton className="h-[34rem]" /><Skeleton className="h-[34rem]" /></div>
+        <Skeleton className="h-10 w-56" />
+        <div className="mt-5 grid gap-4 lg:grid-cols-3"><Skeleton className="h-[30rem]" /><Skeleton className="h-[30rem]" /><Skeleton className="h-[30rem]" /></div>
       </div>
     );
   }
 
   return (
-    <div className="mx-auto w-full max-w-7xl px-4 py-7 sm:px-6 sm:py-10">
-      <Link href="/games" className="mb-5 inline-flex items-center gap-2 text-xs font-medium text-white/45 transition hover:text-white">
-        <ArrowLeft className="h-3.5 w-3.5" /> {t("games.upgrade.back")}
-      </Link>
-
-      <section className="relative isolate overflow-hidden rounded-[28px] border border-violet-300/15 bg-[#0b0e15] p-5 shadow-[0_24px_70px_-50px_rgba(124,92,255,0.7)] sm:p-7 lg:p-8">
-        <div aria-hidden className="pointer-events-none absolute inset-0 -z-10 bg-[radial-gradient(70%_120%_at_0%_0%,rgba(124,92,255,0.22),transparent_64%),radial-gradient(50%_100%_at_100%_0%,rgba(34,211,238,0.11),transparent_65%)]" />
-        <div className="flex flex-wrap items-start justify-between gap-5">
-          <div className="max-w-3xl">
-            <div className="inline-flex items-center gap-2 rounded-full border border-violet-200/15 bg-violet/10 px-3 py-1.5 text-[9px] font-bold uppercase tracking-[0.18em] text-violet-100/85">
-              <Sparkles className="h-3.5 w-3.5 text-gold" /> {t("games.upgrade.tag")}
-            </div>
-            <h1 className="mt-4 font-display text-3xl font-extrabold tracking-tight text-white sm:text-4xl">{t("games.upgrade.title")}</h1>
-            <p className="mt-2 max-w-2xl text-sm leading-6 text-white/50">{t("games.upgrade.sub")}</p>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Badge className="border-gold/20 bg-gold/5 px-3 py-2 text-[10px] text-gold">
-              <ShieldCheck className="h-3.5 w-3.5" /> {t("games.upgrade.maxChance")}: <strong>{safeMaxChance}%</strong>
-            </Badge>
-            <Badge className={`px-3 py-2 text-[10px] ${config.enabled ? "border-emerald-400/20 bg-emerald-400/5 text-emerald-200" : "border-white/10 bg-white/5 text-white/45"}`}>
-              {config.enabled ? <Flame className="h-3.5 w-3.5" /> : <LockKeyhole className="h-3.5 w-3.5" />}
-              {config.enabled ? t("games.upgrade.active") : t("games.upgrade.notActive")}
-            </Badge>
+    <div className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 sm:py-9">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-3">
+          <Link
+            href="/games"
+            aria-label={t("games.upgrade.back")}
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-white/[0.04] text-white/55 transition hover:border-white/20 hover:text-white"
+          >
+            <ArrowLeft className="h-4 w-4" />
+          </Link>
+          <div className="min-w-0">
+            <h1 className="truncate font-display text-xl font-extrabold sm:text-2xl">{t("games.upgrade.title")}</h1>
+            <p className="line-clamp-1 text-xs text-white/40">{t("games.upgrade.sub")}</p>
           </div>
         </div>
-        <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-white/8 pt-4 text-[11px] text-white/40">
-          <span className="inline-flex items-center gap-1.5"><Zap className="h-3.5 w-3.5 text-cyan/80" /> {t("games.upgrade.difficulty")}: {safeDifficulty}%</span>
-          <span className="hidden h-3 w-px bg-white/12 sm:block" />
-          <span>{t("games.upgrade.difficultyHint")}</span>
-        </div>
-      </section>
+        <Badge className={config.enabled ? "border-emerald-400/25 bg-emerald-500/10 text-emerald-300" : "text-white/50"}>
+          <span className={`h-1.5 w-1.5 rounded-full ${config.enabled ? "bg-emerald-400" : "bg-white/35"}`} />
+          {config.enabled ? t("games.upgrade.active") : t("games.upgrade.notActive")}
+        </Badge>
+      </div>
 
       {setupMissing && (
-        <div role="status" className="mt-4 flex gap-3 rounded-2xl border border-amber-300/20 bg-amber-300/[0.06] p-4 text-sm text-amber-100/80">
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-200" />
+        <div role="status" className="mt-4 flex items-center gap-2.5 rounded-xl border border-amber-300/20 bg-amber-300/[0.06] px-4 py-3 text-xs text-amber-100/80">
+          <AlertTriangle className="h-4 w-4 shrink-0" />
           <span>{t("games.upgrade.setupRequired")}</span>
         </div>
       )}
       {!setupMissing && !config.enabled && (
-        <div role="status" className="mt-4 flex gap-3 rounded-2xl border border-white/10 bg-white/[0.035] p-4 text-sm text-white/55">
-          <LockKeyhole className="mt-0.5 h-4 w-4 shrink-0 text-white/50" />
+        <div role="status" className="mt-4 flex items-center gap-2.5 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3 text-xs text-white/55">
+          <LockKeyhole className="h-4 w-4 shrink-0" />
           <span>{t("games.upgrade.disabled")}</span>
         </div>
       )}
 
-      {result && (
-        <section aria-live="polite" className={`mt-4 overflow-hidden rounded-[26px] border p-4 sm:p-6 ${result.attempt.success ? "border-emerald-300/25 bg-emerald-300/[0.04]" : "border-red-300/20 bg-red-300/[0.035]"}`}>
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div>
-              <div className={`inline-flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.18em] ${result.attempt.success ? "text-emerald-200" : "text-red-200/90"}`}>
-                {result.attempt.success ? <Check className="h-4 w-4" /> : <X className="h-4 w-4" />}
-                {result.attempt.success ? t("games.upgrade.success") : t("games.upgrade.failure")}
-              </div>
-              <h2 className="mt-2 font-display text-xl font-bold text-white">{result.attempt.success ? t("games.upgrade.successBody") : t("games.upgrade.failureBody")}</h2>
-              <p className="mt-2 text-xs text-white/45">{t("games.upgrade.resultChance")}: {Math.max(0, Math.min(70, result.attempt.chance))}% · {t("games.upgrade.consumed")}: {result.attempt.consumed_count}</p>
+      <div className="mt-4 grid items-start gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,360px)_minmax(0,1fr)] lg:gap-4">
+        {/* ---------- vault / submitted cards ---------- */}
+        <Card className="order-2 overflow-hidden p-0 lg:order-1">
+          <div className="flex items-center justify-between gap-2 border-b border-white/[0.07] px-4 py-3">
+            <div className="flex items-center gap-2 text-sm font-semibold text-white/85">
+              <Layers className="h-4 w-4 text-violet-200" />
+              {t("games.upgrade.inventory")}
             </div>
-            <Button variant="ghost" size="sm" onClick={() => setResult(null)}><RotateCcw className="h-3.5 w-3.5" /> {t("games.upgrade.playAgain")}</Button>
+            <span className="rounded-md bg-white/[0.06] px-2 py-0.5 text-[10px] font-semibold tabular-nums text-white/55">
+              {selectedInputs.length}/{MAX_INPUT_CARDS}
+            </span>
           </div>
-          <div className="mt-4 flex items-center gap-3 rounded-2xl border border-white/8 bg-black/20 p-3">
-            <div className="w-16 shrink-0"><CardImage src={result.target.image_small} fallbackSrc={result.target.image_large} alt={result.target.name} sizes="64px" /></div>
-            <div className="min-w-0 flex-1">
-              <div className="truncate text-sm font-semibold text-white/85">{result.target.name}</div>
-              <div className="mt-1 text-[10px] text-white/40">{result.attempt.success ? t("games.upgrade.reward") : t("games.upgrade.target")}</div>
-            </div>
-            <div className="shrink-0 text-right text-xs font-bold text-gold">{fmt(result.attempt.target_value)} <span className="text-[9px] font-medium text-white/35">{t("common.points")}</span></div>
-          </div>
-        </section>
-      )}
 
-      <div className="mt-5 grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_320px]">
-        <Card className="min-w-0 overflow-hidden p-0">
-          <div className="border-b border-white/7 px-4 py-4 sm:px-5">
-            <div className="flex items-center justify-between gap-3">
-              <div>
-                <div className="flex items-center gap-2 font-display text-base font-bold text-white"><Layers className="h-4 w-4 text-violet-200" /> {t("games.upgrade.inventory")}</div>
-                <p className="mt-1 text-[11px] text-white/35">{t("games.upgrade.inventoryHint")}</p>
-              </div>
-              <Badge className="shrink-0 border-violet-300/15 bg-violet/10 text-violet-100">{selectedInputs.length}/{MAX_INPUT_CARDS}</Badge>
-            </div>
-            <label className="relative mt-4 block">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-white/30" />
-              <Input className="pl-9" value={inventorySearch} onChange={(event) => setInventorySearch(event.target.value)} placeholder={t("games.upgrade.search")} aria-label={t("games.upgrade.search")} />
+          <div className="space-y-2 border-b border-white/[0.07] px-3 py-3">
+            <label className="relative block">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-white/30" />
+              <Input className="h-9 pl-8 text-xs" value={inventorySearch} onChange={(event) => setInventorySearch(event.target.value)} placeholder={t("games.upgrade.search")} aria-label={t("games.upgrade.search")} />
             </label>
-            <div className="mt-2 grid grid-cols-2 gap-2">
-              {renderTierSelect(inventoryTier, setInventoryTier, t("games.upgrade.category"))}
-              {renderSetSelect(inventorySet, setInventorySet, t("games.upgrade.set"))}
+            <div className="grid grid-cols-2 gap-2">
+              {filterSelect(inventoryTier, setInventoryTier, t("games.upgrade.category"), tierOptions, t("games.upgrade.allCategories"))}
+              {filterSelect(inventorySet, setInventorySet, t("games.upgrade.set"), setOptions, t("games.upgrade.allSets"))}
             </div>
           </div>
 
-          <div className="max-h-[530px] min-h-[250px] overflow-y-auto overscroll-contain p-3 sm:p-4">
-            {inventoryLoading && inventory.length === 0 ? (
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3"><Skeleton className="h-32" /><Skeleton className="h-32" /><Skeleton className="h-32" /><Skeleton className="h-32" /></div>
+          <div className="max-h-[430px] min-h-[240px] overflow-y-auto overscroll-contain p-3">
+            {!profile && !authLoading ? (
+              <div className="flex min-h-[220px] flex-col items-center justify-center px-4 text-center">
+                <Layers className="h-7 w-7 text-white/15" />
+                <p className="mt-3 text-xs leading-5 text-white/45">{t("games.upgrade.signinHint")}</p>
+                <Link href="/login" className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-violet px-3 py-2 text-xs font-semibold text-white transition hover:brightness-110">
+                  <LockKeyhole className="h-3.5 w-3.5" /> {t("games.upgrade.signin")}
+                </Link>
+              </div>
+            ) : inventoryLoading && inventory.length === 0 ? (
+              <div className="grid grid-cols-3 gap-2">{Array.from({ length: 9 }).map((_, i) => <Skeleton key={i} className="h-28" />)}</div>
             ) : inventory.length ? (
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              <div className="grid grid-cols-3 gap-2">
                 {inventory.map((card) => {
                   const active = selectedInputs.some((item) => item.id === card.id);
                   const price = Number(card.buyback_points_snapshot || 0);
@@ -510,53 +513,66 @@ export function CardUpgradeGame() {
                       type="button"
                       aria-pressed={active}
                       onClick={() => toggleInput(card)}
-                      className={`group relative min-w-0 rounded-xl border p-2 text-left transition ${active ? "border-violet-300/55 bg-violet/10 shadow-[0_0_24px_-13px_rgba(124,92,255,0.8)]" : "border-white/8 bg-white/[0.025] hover:border-white/20 hover:bg-white/[0.045]"}`}
+                      className={`group relative min-w-0 rounded-lg border p-1.5 text-left transition ${
+                        active
+                          ? "border-violet/70 bg-violet/10 ring-1 ring-violet/40"
+                          : "border-white/[0.07] bg-white/[0.02] hover:border-white/20 hover:bg-white/[0.05]"
+                      }`}
                     >
-                      <span className="absolute right-2 top-2 z-10 flex h-5 w-5 items-center justify-center rounded-full border border-white/15 bg-black/70 text-white/65">
-                        {active ? <Check className="h-3 w-3 text-violet-100" /> : <span className="h-1.5 w-1.5 rounded-full bg-white/30" />}
-                      </span>
-                      <CardImage src={card.image_small} fallbackSrc={card.image_large} alt={card.card_name} className="mx-auto w-[76%] rounded-lg" sizes="120px" />
-                      <div className="mt-2 min-h-9 text-[10px] font-semibold leading-4 text-white/80 line-clamp-2">{card.card_name}</div>
-                      <div className="mt-1 flex min-w-0 items-center justify-between gap-1">
-                        <span className="truncate text-[9px] text-white/35">{tierName(card.rarity_tier)}</span>
-                        <span className="shrink-0 text-[10px] font-bold text-gold">{fmt(price)}</span>
-                      </div>
+                      {active && (
+                        <span className="absolute right-1 top-1 z-10 flex h-4 w-4 items-center justify-center rounded-full bg-violet text-white">
+                          <Check className="h-2.5 w-2.5" />
+                        </span>
+                      )}
+                      <CardImage src={card.image_small} fallbackSrc={card.image_large} alt={card.card_name} className="w-full rounded-md" sizes="110px" />
+                      <div className="mt-1.5 truncate text-[10px] font-medium text-white/75">{card.card_name}</div>
+                      <div className="mt-0.5 truncate text-[9px] text-white/35">{tierName(card.rarity_tier)}</div>
+                      <div className="text-[10px] font-bold tabular-nums text-gold">{fmt(price)}</div>
                     </button>
                   );
                 })}
               </div>
             ) : (
-              <div className="flex min-h-52 flex-col items-center justify-center px-4 text-center">
-                <Layers className="h-8 w-8 text-white/15" />
-                <p className="mt-3 text-sm text-white/45">
+              <div className="flex min-h-[220px] flex-col items-center justify-center px-4 text-center">
+                <Layers className="h-7 w-7 text-white/15" />
+                <p className="mt-3 text-xs text-white/45">
                   {profile && !inventoryQuery && !inventoryTier && !inventorySet ? t("games.upgrade.noVault") : t("games.upgrade.noCards")}
                 </p>
-                {!profile && !authLoading && <Link href="/login" className="mt-2 text-xs text-violet-200 underline underline-offset-4">{t("games.upgrade.signin")}</Link>}
               </div>
             )}
             {inventoryHasMore && (
-              <Button className="mt-3 w-full" variant="ghost" size="sm" loading={inventoryLoading} onClick={() => void loadInventory(inventoryPage + 1)}>
+              <Button className="mt-2 w-full" variant="ghost" size="sm" loading={inventoryLoading} onClick={() => void loadInventory(inventoryPage + 1)}>
                 {t("games.upgrade.loadMore")}
               </Button>
             )}
           </div>
 
-          <div className="border-t border-white/7 bg-black/10 px-4 py-3 sm:px-5">
-            <div className="flex items-center justify-between gap-3 text-xs">
-              <span className="text-white/45">{t("games.upgrade.inputValue")}</span>
-              <span className="font-display font-bold text-gold">{fmt(submittedValue)} <span className="font-sans text-[10px] font-medium text-white/35">{t("common.points")}</span></span>
+          <div className="border-t border-white/[0.07] px-4 py-2.5">
+            <div className="flex items-center justify-between gap-2 text-xs">
+              <span className="text-white/40">{t("games.upgrade.inputValue")}</span>
+              <span className="font-display font-bold tabular-nums text-gold">
+                {fmt(submittedValue)} <span className="text-[10px] font-medium text-white/35">{t("common.points")}</span>
+              </span>
             </div>
             {selectedInputs.length > 0 && (
               <div className="mt-2 flex items-center justify-between gap-2">
-                <div className="flex min-w-0 items-center -space-x-2">
-                  {selectedInputs.slice(0, 7).map((card) => (
-                    <span key={card.id} className="h-8 w-7 overflow-hidden rounded-md border border-[#141722] bg-[#0d1118]" title={card.card_name}>
-                      <CardImage src={card.image_small} fallbackSrc={card.image_large} alt={card.card_name} className="rounded-none" sizes="28px" />
+                <div className="flex min-w-0 items-center -space-x-1.5">
+                  {selectedInputs.slice(0, 6).map((card) => (
+                    <span key={card.id} className="h-7 w-6 overflow-hidden rounded border border-[#141722] bg-[#0d1118]" title={card.card_name}>
+                      <CardImage src={card.image_small} fallbackSrc={card.image_large} alt={card.card_name} className="rounded-none" sizes="24px" />
                     </span>
                   ))}
-                  {selectedInputs.length > 7 && <span className="ml-2 text-[10px] text-white/40">+{selectedInputs.length - 7}</span>}
+                  {selectedInputs.length > 6 && <span className="ml-2 text-[10px] text-white/40">+{selectedInputs.length - 6}</span>}
                 </div>
-                <button type="button" onClick={() => { operationKey.current = null; setSelectedInputs([]); setResult(null); }} className="shrink-0 text-[10px] text-white/40 underline decoration-white/20 underline-offset-2 hover:text-white/70">
+                <button
+                  type="button"
+                  onClick={() => {
+                    operationKey.current = null;
+                    setSelectedInputs([]);
+                    setResult(null);
+                  }}
+                  className="shrink-0 text-[10px] text-white/40 underline decoration-white/20 underline-offset-2 transition hover:text-white/70"
+                >
                   {t("games.upgrade.clear")}
                 </button>
               </div>
@@ -564,25 +580,126 @@ export function CardUpgradeGame() {
           </div>
         </Card>
 
-        <Card className="min-w-0 overflow-hidden p-0">
-          <div className="border-b border-white/7 px-4 py-4 sm:px-5">
-            <div className="flex items-center gap-2 font-display text-base font-bold text-white"><Target className="h-4 w-4 text-cyan" /> {t("games.upgrade.target")}</div>
-            <p className="mt-1 text-[11px] leading-5 text-white/35">{t("games.upgrade.targetHint")}</p>
-            <label className="relative mt-4 block">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-white/30" />
-              <Input className="pl-9" value={targetSearch} onChange={(event) => setTargetSearch(event.target.value)} placeholder={t("games.upgrade.search")} aria-label={t("games.upgrade.target")} />
-            </label>
-            <div className="mt-2 grid grid-cols-2 gap-2">
-              {renderTierSelect(targetTier, setTargetTier, t("games.upgrade.category"))}
-              {renderSetSelect(targetSet, setTargetSet, t("games.upgrade.set"))}
+        {/* ---------- odds wheel + action ---------- */}
+        <Card className="order-1 overflow-hidden p-0 lg:order-2 lg:sticky lg:top-24">
+          <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 border-b border-white/[0.07] px-3 py-3 text-center">
+            <div>
+              <div className="text-[9px] font-semibold uppercase tracking-wider text-white/35">{t("games.upgrade.inputValue")}</div>
+              <div className="mt-0.5 truncate font-display text-sm font-bold tabular-nums text-violet-200">{fmt(submittedValue)}</div>
+            </div>
+            <ChevronRight className="h-4 w-4 text-white/25" />
+            <div>
+              <div className="text-[9px] font-semibold uppercase tracking-wider text-white/35">{t("games.upgrade.value")}</div>
+              <div className="mt-0.5 truncate font-display text-sm font-bold tabular-nums text-cyan">{selectedTarget ? fmt(selectedTarget.buyback_points) : "—"}</div>
             </div>
           </div>
 
-          <div className="max-h-[530px] min-h-[250px] overflow-y-auto overscroll-contain p-3 sm:p-4">
+          <div className="px-4 pb-4 pt-5">
+            <OddsWheel chance={result ? result.attempt.chance : estimatedChance} busy={busy} result={result} />
+            <div className="mt-1 text-center text-[11px] font-medium text-white/45">{t("games.upgrade.chance")}</div>
+
+            {selectedTarget ? (
+              <div className="mt-4 flex items-center gap-2.5 rounded-xl border border-white/[0.07] bg-black/25 p-2">
+                <div className="w-9 shrink-0">
+                  <CardImage src={selectedTarget.image_small} fallbackSrc={selectedTarget.image_large} alt={selectedTarget.name} className="rounded" sizes="40px" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-[11px] font-semibold text-white/85">{selectedTarget.name}</div>
+                  <div className="truncate text-[10px] text-white/35">{setName(selectedTarget.set_id)}</div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSelectedTarget(null)}
+                  aria-label={t("games.upgrade.clear")}
+                  className="shrink-0 rounded-md p-1 text-white/35 transition hover:bg-white/10 hover:text-white"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            ) : (
+              <div className="mt-4 flex items-center justify-center gap-1.5 rounded-xl border border-dashed border-white/10 px-3 py-3 text-[11px] text-white/35">
+                <Target className="h-3.5 w-3.5" /> {t("games.upgrade.chooseTarget")}
+              </div>
+            )}
+
+            {selectedTarget && !targetIsEligible && submittedValue > 0 && (
+              <p className="mt-2 flex items-center gap-1.5 text-[10px] text-amber-200/80">
+                <AlertTriangle className="h-3 w-3 shrink-0" /> {t("games.upgrade.targetTooLow")}
+              </p>
+            )}
+
+            {result && (
+              <div aria-live="polite" className={`mt-4 rounded-xl border p-3 ${result.attempt.success ? "border-emerald-400/25 bg-emerald-500/[0.07]" : "border-red-400/20 bg-red-500/[0.06]"}`}>
+                <div className={`flex items-center gap-1.5 text-[11px] font-bold ${result.attempt.success ? "text-emerald-300" : "text-red-300"}`}>
+                  {result.attempt.success ? <Check className="h-3.5 w-3.5" /> : <X className="h-3.5 w-3.5" />}
+                  {result.attempt.success ? t("games.upgrade.success") : t("games.upgrade.failure")}
+                </div>
+                <p className="mt-1 text-[10px] leading-4 text-white/45">
+                  {result.attempt.success ? t("games.upgrade.successBody") : t("games.upgrade.failureBody")}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setResult(null)}
+                  className="mt-2 inline-flex items-center gap-1 text-[10px] font-semibold text-white/60 underline decoration-white/20 underline-offset-2 hover:text-white"
+                >
+                  <RotateCcw className="h-3 w-3" /> {t("games.upgrade.playAgain")}
+                </button>
+              </div>
+            )}
+
+            {profile && config.enabled && !setupMissing && isAdult && (
+              <label className="mt-3 flex cursor-pointer items-start gap-2 text-[10px] leading-4 text-white/45">
+                <input type="checkbox" checked={acceptedTerms} onChange={(event) => setAcceptedTerms(event.target.checked)} className="mt-0.5 h-3 w-3 shrink-0 accent-violet-400" />
+                <span>{t("games.upgrade.legalCheck")}</span>
+              </label>
+            )}
+
+            {profile && !isAdult && (
+              <div className="mt-3 rounded-lg border border-amber-300/15 bg-amber-300/[0.05] p-2.5 text-[10px] leading-4 text-amber-100/70">
+                <p>{t("games.upgrade.ageRequired")}</p>
+                <Link href="/account/profile" className="mt-1 inline-block font-semibold underline underline-offset-2">{t("games.upgrade.updateAge")}</Link>
+              </div>
+            )}
+
+            {!authLoading && !profile && (
+              <Link href="/login" className="mt-3 flex h-11 items-center justify-center gap-2 rounded-[10px] bg-gradient-to-r from-violet to-[#9d7bff] text-sm font-semibold text-white transition hover:brightness-110">
+                <LockKeyhole className="h-4 w-4" /> {t("games.upgrade.signin")}
+              </Link>
+            )}
+
+            <Button className="mt-3 w-full" variant="gold" size="lg" loading={busy} disabled={!canPlay} onClick={() => void attemptUpgrade()}>
+              <Zap className="h-4 w-4" /> {t("games.upgrade.submit")}
+            </Button>
+            <p className="mt-2 text-center text-[9px] leading-4 text-white/30">{t("games.upgrade.legalNotice")}</p>
+          </div>
+        </Card>
+
+        {/* ---------- target cards ---------- */}
+        <Card className="order-3 overflow-hidden p-0">
+          <div className="flex items-center justify-between gap-2 border-b border-white/[0.07] px-4 py-3">
+            <div className="flex items-center gap-2 text-sm font-semibold text-white/85">
+              <Target className="h-4 w-4 text-cyan" />
+              {t("games.upgrade.target")}
+            </div>
+            <span className="rounded-md bg-white/[0.06] px-2 py-0.5 text-[10px] font-semibold tabular-nums text-white/55">{targets.length}</span>
+          </div>
+
+          <div className="space-y-2 border-b border-white/[0.07] px-3 py-3">
+            <label className="relative block">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-white/30" />
+              <Input className="h-9 pl-8 text-xs" value={targetSearch} onChange={(event) => setTargetSearch(event.target.value)} placeholder={t("games.upgrade.search")} aria-label={t("games.upgrade.target")} />
+            </label>
+            <div className="grid grid-cols-2 gap-2">
+              {filterSelect(targetTier, setTargetTier, t("games.upgrade.category"), tierOptions, t("games.upgrade.allCategories"))}
+              {filterSelect(targetSet, setTargetSet, t("games.upgrade.set"), setOptions, t("games.upgrade.allSets"))}
+            </div>
+          </div>
+
+          <div className="max-h-[430px] min-h-[240px] overflow-y-auto overscroll-contain p-3">
             {targetLoading && targets.length === 0 ? (
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3"><Skeleton className="h-32" /><Skeleton className="h-32" /><Skeleton className="h-32" /><Skeleton className="h-32" /></div>
+              <div className="grid grid-cols-3 gap-2">{Array.from({ length: 9 }).map((_, i) => <Skeleton key={i} className="h-28" />)}</div>
             ) : targets.length ? (
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              <div className="grid grid-cols-3 gap-2">
                 {targets.map((card) => {
                   const active = selectedTarget?.id === card.id;
                   const stale = submittedValue > 0 && card.buyback_points <= submittedValue;
@@ -592,126 +709,78 @@ export function CardUpgradeGame() {
                       type="button"
                       aria-pressed={active}
                       disabled={stale}
-                      onClick={() => { operationKey.current = null; setSelectedTarget(card); setResult(null); }}
-                      className={`group relative min-w-0 rounded-xl border p-2 text-left transition ${active ? "border-cyan/60 bg-cyan/[0.08] shadow-[0_0_24px_-13px_rgba(34,211,238,0.7)]" : "border-white/8 bg-white/[0.025] hover:border-white/20 hover:bg-white/[0.045]"} ${stale ? "cursor-not-allowed opacity-35" : ""}`}
+                      onClick={() => {
+                        operationKey.current = null;
+                        setSelectedTarget(card);
+                        setResult(null);
+                      }}
+                      className={`group relative min-w-0 rounded-lg border p-1.5 text-left transition ${
+                        active
+                          ? "border-cyan/70 bg-cyan/10 ring-1 ring-cyan/40"
+                          : "border-white/[0.07] bg-white/[0.02] hover:border-white/20 hover:bg-white/[0.05]"
+                      } ${stale ? "cursor-not-allowed opacity-30" : ""}`}
                     >
-                      <span className="absolute right-2 top-2 z-10 flex h-5 w-5 items-center justify-center rounded-full border border-white/15 bg-black/70 text-white/65">
-                        {active ? <Check className="h-3 w-3 text-cyan" /> : <span className="h-1.5 w-1.5 rounded-full bg-white/30" />}
-                      </span>
-                      <CardImage src={card.image_small} fallbackSrc={card.image_large} alt={card.name} className="mx-auto w-[76%] rounded-lg" sizes="120px" />
-                      <div className="mt-2 min-h-9 text-[10px] font-semibold leading-4 text-white/80 line-clamp-2">{card.name}</div>
-                      <div className="mt-1 flex min-w-0 items-center justify-between gap-1">
-                        <span className="truncate text-[9px] text-white/35">{tierName(card.rarity_tier)}</span>
-                        <span className="shrink-0 text-[10px] font-bold text-cyan">{fmt(card.buyback_points)}</span>
-                      </div>
+                      {active && (
+                        <span className="absolute right-1 top-1 z-10 flex h-4 w-4 items-center justify-center rounded-full bg-cyan text-black">
+                          <Check className="h-2.5 w-2.5" />
+                        </span>
+                      )}
+                      <CardImage src={card.image_small} fallbackSrc={card.image_large} alt={card.name} className="w-full rounded-md" sizes="110px" />
+                      <div className="mt-1.5 truncate text-[10px] font-medium text-white/75">{card.name}</div>
+                      <div className="mt-0.5 truncate text-[9px] text-white/35">{tierName(card.rarity_tier)}</div>
+                      <div className="text-[10px] font-bold tabular-nums text-cyan">{fmt(card.buyback_points)}</div>
                     </button>
                   );
                 })}
               </div>
             ) : (
-              <div className="flex min-h-52 flex-col items-center justify-center px-4 text-center">
-                <Target className="h-8 w-8 text-white/15" />
-                <p className="mt-3 text-sm leading-6 text-white/45">{t("games.upgrade.noTargets")}</p>
+              <div className="flex min-h-[220px] flex-col items-center justify-center px-4 text-center">
+                <Target className="h-7 w-7 text-white/15" />
+                <p className="mt-3 text-xs leading-5 text-white/45">{t("games.upgrade.noTargets")}</p>
               </div>
             )}
             {targetHasMore && (
-              <Button className="mt-3 w-full" variant="ghost" size="sm" loading={targetLoading} onClick={() => void loadTargets(targetPage + 1)}>
+              <Button className="mt-2 w-full" variant="ghost" size="sm" loading={targetLoading} onClick={() => void loadTargets(targetPage + 1)}>
                 {t("games.upgrade.loadMore")}
               </Button>
             )}
           </div>
 
-          <div className="border-t border-white/7 bg-black/10 px-4 py-3 sm:px-5">
-            <div className="flex items-center justify-between gap-3 text-xs">
-              <span className="text-white/45">{t("games.upgrade.value")}</span>
-              <span className="font-display font-bold text-cyan">{selectedTarget ? fmt(selectedTarget.buyback_points) : "—"} <span className="font-sans text-[10px] font-medium text-white/35">{t("common.points")}</span></span>
+          <div className="border-t border-white/[0.07] px-4 py-2.5">
+            <div className="flex items-center justify-between gap-2 text-xs">
+              <span className="text-white/40">{t("games.upgrade.value")}</span>
+              <span className="font-display font-bold tabular-nums text-cyan">
+                {selectedTarget ? fmt(selectedTarget.buyback_points) : "—"} <span className="text-[10px] font-medium text-white/35">{t("common.points")}</span>
+              </span>
             </div>
-            {selectedTarget && selectedTarget.set_id && <p className="mt-1 truncate text-right text-[10px] text-white/30">{setName(selectedTarget.set_id)}</p>}
           </div>
         </Card>
+      </div>
 
-        <div className="space-y-4 xl:sticky xl:top-24">
-          <Card className="relative overflow-hidden p-4 sm:p-5">
-            <div aria-hidden className="pointer-events-none absolute -right-14 -top-14 h-44 w-44 rounded-full bg-violet/10 blur-3xl" />
-            <div className="relative flex items-center justify-between gap-3">
-              <div className="text-[10px] font-bold uppercase tracking-[0.18em] text-white/45">THE FORGE</div>
-              <Sparkles className="h-4 w-4 text-gold/80" />
-            </div>
-            <div className="relative mt-4 rounded-2xl border border-white/8 bg-black/20 p-4">
-              <div className="flex items-center justify-between gap-3">
-                <div>
-                  <div className="text-[10px] uppercase tracking-wider text-white/35">{t("games.upgrade.inputValue")}</div>
-                  <div className="mt-1 font-display text-lg font-extrabold text-violet-100">{fmt(submittedValue)}</div>
-                </div>
-                <div className="flex h-8 w-8 items-center justify-center rounded-full border border-white/10 bg-white/5 text-white/40"><Coins className="h-3.5 w-3.5" /></div>
-                <div className="text-right">
-                  <div className="text-[10px] uppercase tracking-wider text-white/35">{t("games.upgrade.value")}</div>
-                  <div className="mt-1 font-display text-lg font-extrabold text-cyan">{selectedTarget ? fmt(selectedTarget.buyback_points) : "—"}</div>
-                </div>
-              </div>
-              <div className="my-4 h-px bg-gradient-to-r from-transparent via-white/10 to-transparent" />
-              <div className="flex items-center justify-between text-[10px] text-white/35"><span>{t("games.upgrade.difficulty")}</span><span>{safeDifficulty}%</span></div>
-              <div className="mt-1.5 flex items-center justify-between text-[10px] text-white/35"><span>{t("games.upgrade.maxChance")}</span><span className="text-gold">{safeMaxChance}%</span></div>
-              <div className="mt-4 flex items-end justify-between gap-3">
-                <div>
-                  <div className="text-[10px] uppercase tracking-[0.16em] text-white/40">{t("games.upgrade.chance")}</div>
-                  <div className="mt-1 font-display text-4xl font-black tabular-nums text-white">{estimatedChance}<span className="ml-1 text-xl text-gold">%</span></div>
-                </div>
-                <div className="pb-1 text-right text-[10px] text-white/30">{selectedTarget ? `${t("games.upgrade.maxChance")} ${safeMaxChance}%` : t("games.upgrade.chooseTarget")}</div>
-              </div>
-              <div className="mt-3 h-2 overflow-hidden rounded-full bg-white/8">
-                <div className="h-full rounded-full bg-gradient-to-r from-violet via-cyan to-gold transition-[width] duration-500" style={{ width: `${Math.min(100, (estimatedChance / safeMaxChance) * 100)}%` }} />
-              </div>
-            </div>
-
-            {selectedTarget && !targetIsEligible && submittedValue > 0 && (
-              <p className="mt-3 flex items-center gap-1.5 text-[11px] text-amber-200/75"><AlertTriangle className="h-3.5 w-3.5 shrink-0" /> {t("games.upgrade.targetTooLow")}</p>
-            )}
-
-            {profile && config.enabled && !setupMissing && isAdult && (
-              <label className="mt-4 flex cursor-pointer items-start gap-2.5 rounded-xl border border-white/8 bg-white/[0.025] p-3 text-[10px] leading-5 text-white/55">
-                <input type="checkbox" checked={acceptedTerms} onChange={(event) => setAcceptedTerms(event.target.checked)} className="mt-1 h-3.5 w-3.5 shrink-0 accent-violet-400" />
-                <span>{t("games.upgrade.legalCheck")}</span>
-              </label>
-            )}
-
-            {!authLoading && !profile && (
-              <Link href="/login" className="mt-4 flex items-center justify-center gap-2 rounded-xl border border-violet-300/20 bg-violet/10 px-4 py-3 text-xs font-semibold text-violet-100 transition hover:bg-violet/15">
-                <LockKeyhole className="h-3.5 w-3.5" /> {t("games.upgrade.signin")}
-              </Link>
-            )}
-            {profile && !isAdult && (
-              <div className="mt-4 rounded-xl border border-amber-300/15 bg-amber-300/[0.05] p-3 text-[11px] leading-5 text-amber-100/70">
-                <p>{t("games.upgrade.ageRequired")}</p>
-                <Link href="/account/profile" className="mt-1 inline-flex items-center gap-1 font-semibold text-amber-100 underline underline-offset-2">{t("games.upgrade.updateAge")} <ChevronDown className="h-3 w-3 -rotate-90" /></Link>
-              </div>
-            )}
-
-            <Button className="mt-4 w-full" variant="gold" size="lg" loading={busy} disabled={!canPlay} onClick={() => void attemptUpgrade()}>
-              <Zap className="h-4 w-4" /> {t("games.upgrade.submit")}
-            </Button>
-            <p className="mt-3 text-center text-[10px] leading-5 text-white/32">{t("games.upgrade.legalNotice")}</p>
-          </Card>
-
-          <Card className="p-4 sm:p-5">
-            <div className="flex items-center gap-2 font-display text-sm font-bold text-white/80"><CircleHelp className="h-4 w-4 text-cyan/75" /> {t("games.upgrade.how")}</div>
-            <ol className="mt-3 space-y-3">
-              {[t("games.upgrade.how1"), t("games.upgrade.how2"), t("games.upgrade.how3")].map((rule, index) => (
-                <li key={rule} className="flex gap-2.5 text-[11px] leading-5 text-white/45">
-                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md border border-white/8 bg-white/[0.035] font-display text-[9px] font-bold text-violet-100/70">0{index + 1}</span>
-                  <span>{rule}</span>
-                </li>
-              ))}
-            </ol>
-          </Card>
+      <div className="mt-4 grid gap-3 sm:grid-cols-2">
+        <div className="flex items-start gap-2.5 rounded-xl border border-white/[0.07] bg-white/[0.02] px-4 py-3">
+          <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-gold/70" />
+          <p className="text-[10px] leading-5 text-white/40">
+            <strong className="font-semibold text-white/60">{t("games.upgrade.riskTitle")}:</strong> {t("games.upgrade.riskBody")}
+          </p>
+        </div>
+        <div className="rounded-xl border border-white/[0.07] bg-white/[0.02] px-4 py-3">
+          <div className="text-[10px] font-semibold uppercase tracking-wider text-white/35">{t("games.upgrade.how")}</div>
+          <ol className="mt-1.5 space-y-1">
+            {[t("games.upgrade.how1"), t("games.upgrade.how2"), t("games.upgrade.how3")].map((rule, index) => (
+              <li key={rule} className="flex gap-2 text-[10px] leading-4 text-white/40">
+                <span className="font-display font-bold text-white/25">{index + 1}.</span>
+                <span>{rule}</span>
+              </li>
+            ))}
+          </ol>
         </div>
       </div>
 
-      <div className="mt-4 flex items-start gap-2.5 rounded-2xl border border-amber-200/10 bg-amber-200/[0.025] px-4 py-3 text-[10px] leading-5 text-white/35">
-        <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-gold/65" />
-        <p><strong className="font-semibold text-amber-100/55">{t("games.upgrade.riskTitle")}:</strong> {t("games.upgrade.riskBody")}</p>
+      <div className="mt-3 flex items-center justify-center gap-1.5 text-[10px] text-white/25">
+        <Coins className="h-3 w-3" />
+        {th ? "ทุกธุรกรรมบันทึกไว้ในประวัติคลังการ์ด" : "Every attempt is recorded in your vault history"}
       </div>
-
     </div>
   );
 }
