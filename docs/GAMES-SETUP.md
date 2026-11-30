@@ -42,13 +42,16 @@ Your vault list and the target picker share `src/components/price-filter-bar.tsx
   automatically when typed backwards, and committed to the query after a 300 ms debounce.
 - No preset bucket chips: the min/max boxes are the only price filter (the chips made the panel feel
   crowded and duplicated what the range already does).
-- **Sort**: vault defaults to **price high → low** (the cards worth upgrading are on top), targets
-  default to **low → high** (the reachable upgrades first); both also offer name A→Z and, for the
-  vault, newest first. Sorting and filtering happen in the query, not in the browser.
+- **Sort**: both sides default to **price high → low** so the lists read the same way; both also
+  offer low → high and name A→Z, and the vault has newest-first. Sorting and filtering happen in the query, not in the browser.
 - A "ทั้งหมด / All" chip clears the range, search, tier and set filters at once.
-- **Both card lists are a fixed 460 px tall frame** (`h-[460px] overflow-y-auto`): filtering or a
-  shorter result set changes the contents only, never the size of the column, so the layout no longer
-  jumps when a range is picked.
+- **The whole board is one fixed-height screen** (`lg:h-[calc(100dvh-4rem)]` around a
+  `lg:grid-rows-[minmax(0,1fr)]` grid). The header, the dial column and the card columns stay put;
+  only the two card lists scroll inside themselves (`min-h-0 flex-1 overflow-y-auto`), so nothing
+  drifts up or down while the page is scrolled. Below `lg` the page flows normally again.
+- **Filters live in a collapsed drawer** (`src/components/filter-drawer.tsx`): one slim row with the
+  active-filter count; opening it reveals search / tier / set / price / sort. Collapsed, the grid gets
+  the vertical space back, so a full 3-column page of cards (9 per screen) stays visible.
 
 The target query also keeps the hard rule `buyback_points > submitted value`, so a range can never
 surface a target that would be rejected by the server.
