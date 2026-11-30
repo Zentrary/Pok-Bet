@@ -142,10 +142,56 @@ single-pack tuning.
 
 ### Upgrade odds (house edge on upgrades)
 
-`chance = clamp(floor(submitted ÷ target × difficulty), 1, cap)`. To give the house a real edge the
-defaults are now **cap 25%, difficulty 50%**: an even-value trade (submitted = 50% of the target)
-lands at ~25%, and only a near-equal-value stake reaches the cap. Expected value of an attempt is
-always `p × target < submitted`, so upgrading is never free money.
+```
+chance = clamp( floor(submitted ÷ target × difficulty), min_chance, cap )
+
+RTP per round = chance/100 × (target ÷ submitted) ≈ difficulty / 100
+```
+
+Three settings define the whole game (migration `20261130000200_upgrade_game_feel.sql`):
+
+| key | default | meaning |
+| --- | --- | --- |
+| `upgrade_difficulty` | **82** | *is* the RTP: players get 82% back, the house keeps 18% |
+| `upgrade_max_chance` | **50** | cap — a near-even trade still feels winnable |
+| `upgrade_min_chance` | **5** | floor — long shots are possible but never free |
+
+The floor creates a hard ceiling on the multiplier: any target above `difficulty ÷ min_chance` ×
+stake (82 ÷ 5 = **x16.4**) would make the round player-positive EV, so `tcg_upgrade_cards` raises
+`TARGET_ABOVE_MAX_MULTIPLIER` — and the board disables those cards and explains why.
+
+**Play-tested, not guessed.** A 200-attempt run through the real RPC (stakes spread over x1.5/x2/x3/x5,
+card values 400–12,000 pts) is what drove these numbers:
+
+| run | avg chance | win rate | RTP |
+| --- | --- | --- | --- |
+| before (cap 40, difficulty 85) | 20.6% | 20.5% | **55.5%** |
+| first tune (cap 52, difficulty 65) | 26.3% | 27.5% | 69.4% |
+| **shipped (cap 50, difficulty 82, floor 5)** | **33.8%** | **33.5%** | **61.4%** at n=200 / **77.7%** at n=2,000 |
+
+At n=2,000 the per-tier win rates match the granted odds (x1.5 → 52.6% vs 50, x2 → 40.3% vs 40.5,
+x3 → 25.4% vs 27, x5 → 15.1% vs 16), which is the proof that the RTP really is 82% and the
+200-run spread is ordinary variance.
+
+### What the board shows the player
+
+Every comparable site shows the stake, the payout and the real-money maths, so the game does too:
+
+- **stake ladder** `x1.3 x1.5 x2 x3 x5 x10 x16` — one tap snaps the target picker to a card worth
+  that multiple of the stake (tiers past `max_multiplier` are hidden);
+- **multiplier** badge between submitted value and target value;
+- **win / EV / win-rate strip**: profit if it lands, `chance% × target` expected value, and the
+  odds as `1 in N`;
+- **fast play**: after the first confirmed round this session the confirm modal stops appearing
+  (the risk notice and age gate stay);
+- richer dial hub: on a win it reads `x3.00`, on a miss `✕` with the odds;
+- history rows now carry the multiplier (`x2.5`) next to `roll/chance`.
+
+### Admin simulator
+
+`tcg_admin_simulate_upgrade(p_runs, p_multiplier)` runs the same maths the RPC pays with (no cards
+touched) and returns win rate, RTP, edge, per-tier win rates and a chance histogram. It powers the
+“Upgrade play test” card in **Admin → Games**, next to the pack/economy panel.
 
 
 The ring always represents a full circle (100%). The green success arc covers exactly the

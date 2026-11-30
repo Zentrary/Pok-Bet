@@ -47,7 +47,7 @@ const PAGE_SIZE = 8; // 4 per row x 2 rows: smaller tiles, denser board
 /** How long the landed needle stays on screen before the board zeroes itself. */
 const ROUND_CLEAR_MS = 2200;
 /** Mirror of the dial animation length, used by the watchdog below. */
-const SPIN_MS = 3600;
+const SPIN_MS = 4200;
 const MAX_INPUT_CARDS = 10;
 
 type VaultCard = {
@@ -76,16 +76,48 @@ type TargetCard = {
 
 type TierOption = { code: string; name_th: string; name_en: string; color: string | null };
 type SetOption = { id: string; name: string; series_id: string | null };
-type UpgradeConfig = { enabled: boolean; maxChance: number; difficultyPercent: number; adultConfirmed: boolean };
+type UpgradeConfig = {
+  enabled: boolean;
+  maxChance: number;
+  difficultyPercent: number;
+  /** Hard floor: even a 1-point stake keeps this much of a chance. */
+  minChance: number;
+  adultConfirmed: boolean;
+};
 type UpgradeResponse = {
   ok: boolean;
   success: boolean;
   chance: number;
   submitted_value: number;
   target_value: number;
+  multiplier?: number;
   consumed_count: number;
   reward_vault_id: string | null;
 };
+
+/**
+ * Odds for a stake, identical to the SQL (`tcg_upgrade_cards`):
+ *   chance = clamp(floor(submitted / target × difficulty), min_chance, cap)
+ * Everything the player sees is derived here, so the board can never promise odds the server
+ * will not honour — including the floor and the cap.
+ */
+function upgradeOdds(submitted: number, target: number, cap: number, difficulty: number, minChance: number) {
+  if (submitted <= 0 || target <= submitted) return { chance: 0, multiplier: 0 };
+  const chance = Math.max(minChance, Math.min(cap, Math.floor((submitted / target) * difficulty)));
+  return { chance, multiplier: target / submitted };
+}
+
+/**
+ * Highest win multiplier that still keeps the house edge. With a floor of `minChance`, any
+ * target above `difficulty ÷ minChance` × stake would pay more than `difficulty%` on average —
+ * i.e. the player would be profitable, so the server rejects it and the grid disables it.
+ */
+function maxWinMultiplier(difficulty: number, minChance: number) {
+  return difficulty / Math.max(1, minChance);
+}
+
+/** Stake tiers a card-upgrade site would offer (x1.5 … x16 stairs). */
+const STAKE_TIERS = [1.3, 1.5, 2, 3, 5, 10, 16] as const;
 type UpgradeResult = { attempt: UpgradeResponse; target: TargetCard };
 type HistoryItem = {
   created_at: string;
@@ -109,7 +141,13 @@ type History = {
   items: HistoryItem[];
 };
 
-const DEFAULT_CONFIG: UpgradeConfig = { enabled: false, maxChance: 70, difficultyPercent: 100, adultConfirmed: false };
+const DEFAULT_CONFIG: UpgradeConfig = {
+  enabled: false,
+  maxChance: 50,
+  difficultyPercent: 82,
+  minChance: 5,
+  adultConfirmed: false,
+};
 
 function escapeLike(value: string) {
   return value.replace(/[\\%_]/g, "\\$&");
@@ -137,6 +175,9 @@ export function CardUpgradeGame() {
   const [dialReset, setDialReset] = useState(0);
   // True between "needle landed" and "board zeroed"; drives the auto-clear timer.
   const [roundSettled, setRoundSettled] = useState(false);
+  // Fast play: after the first confirmed round this browser stops asking, like every
+  // production card-upgrade site. The confirm is opt-out, never opt-in-hidden.
+  const [fastPlay, setFastPlay] = useState(false);
   const [history, setHistory] = useState<History | null>(null);
   const [busy, setBusy] = useState(false);
   // Age gate: asked once per browser once an adult age is on the profile; the profile
@@ -176,14 +217,46 @@ export function CardUpgradeGame() {
     () => selectedInputs.reduce((sum, card) => sum + Number(card.buyback_points_snapshot || 0), 0),
     [selectedInputs],
   );
-  const safeMaxChance = Math.max(1, Math.min(70, Math.floor(config.maxChance || 70)));
-  const safeDifficulty = Math.max(25, Math.min(200, Math.floor(config.difficultyPercent || 100)));
-  const estimatedChance = useMemo(() => {
-    if (!selectedTarget || submittedValue <= 0 || selectedTarget.buyback_points <= submittedValue) return 0;
-    const valueRatio = submittedValue / selectedTarget.buyback_points;
-    return Math.max(1, Math.min(safeMaxChance, Math.floor(valueRatio * safeDifficulty)));
-  }, [safeDifficulty, safeMaxChance, selectedTarget, submittedValue]);
-  const targetIsEligible = Boolean(selectedTarget && selectedTarget.buyback_points > submittedValue && submittedValue > 0);
+  const safeMaxChance = Math.max(1, Math.min(70, Math.floor(config.maxChance || 50)));
+  const safeDifficulty = Math.max(25, Math.min(200, Math.floor(config.difficultyPercent || 82)));
+  const safeMinChance = Math.max(1, Math.min(safeMaxChance, Math.floor(config.minChance || 5)));
+  const maxWin = maxWinMultiplier(safeDifficulty, safeMinChance);
+  const odds = useMemo(
+    () =>
+      upgradeOdds(
+        submittedValue,
+        selectedTarget?.buyback_points ?? 0,
+        safeMaxChance,
+        safeDifficulty,
+        safeMinChance,
+      ),
+    [safeDifficulty, safeMaxChance, safeMinChance, selectedTarget, submittedValue],
+  );
+  const estimatedChance = odds.chance;
+  // Stake shortcuts: pick a target worth `tier × stake`. Targets are limited to x_maxWin.
+  const tierTargets = useMemo(() => {
+    if (submittedValue <= 0) return [];
+    return STAKE_TIERS.filter((tier) => tier <= maxWin).map((tier) => {
+      const want = Math.round(submittedValue * tier);
+      const closest = targets.reduce<number | null>((best, card) => {
+        if (card.buyback_points <= submittedValue) return best;
+        if (best === null) return card.buyback_points;
+        return Math.abs(card.buyback_points - want) < Math.abs(best - want) ? card.buyback_points : best;
+      }, null);
+      return {
+        tier,
+        want,
+        chance: upgradeOdds(submittedValue, want, safeMaxChance, safeDifficulty, safeMinChance).chance,
+        available: closest !== null && Math.abs(closest - want) / want < 0.35,
+      };
+    });
+  }, [safeDifficulty, safeMaxChance, safeMinChance, submittedValue, targets, maxWin]);
+  const targetTooHigh = Boolean(
+    selectedTarget && submittedValue > 0 && selectedTarget.buyback_points > submittedValue * maxWin,
+  );
+  const targetIsEligible = Boolean(
+    selectedTarget && selectedTarget.buyback_points > submittedValue && submittedValue > 0 && !targetTooHigh,
+  );
   // The profile age is the first signal; a recorded confirmation (tcg_confirm_adult) is the fallback.
   const isAdult = Boolean(profile && (Number(profile.age) >= 18 || config.adultConfirmed));
 
@@ -255,13 +328,21 @@ export function CardUpgradeGame() {
         // every value anyway, so fall back to the documented defaults and keep playing.
         setConfig({ ...DEFAULT_CONFIG, enabled: true });
       } else {
-        const row = configResult.data as { enabled?: boolean; max_chance?: number; difficulty_percent?: number; adult_confirmed?: boolean };
+        const row = configResult.data as {
+          enabled?: boolean;
+          max_chance?: number;
+          difficulty_percent?: number;
+          min_chance?: number;
+          adult_confirmed?: boolean;
+        };
         const cap = Number(row.max_chance);
         const difficulty = Number(row.difficulty_percent);
+        const minChance = Number(row.min_chance);
         setConfig({
           enabled: row.enabled === true,
-          maxChance: Number.isFinite(cap) ? Math.max(1, Math.min(70, Math.floor(cap))) : 70,
-          difficultyPercent: Number.isFinite(difficulty) ? Math.max(25, Math.min(200, Math.floor(difficulty))) : 100,
+          maxChance: Number.isFinite(cap) ? Math.max(1, Math.min(70, Math.floor(cap))) : 50,
+          difficultyPercent: Number.isFinite(difficulty) ? Math.max(25, Math.min(200, Math.floor(difficulty))) : 82,
+          minChance: Number.isFinite(minChance) ? Math.max(1, Math.min(20, Math.floor(minChance))) : 5,
           adultConfirmed: row.adult_confirmed === true,
         });
       }
@@ -476,7 +557,7 @@ export function CardUpgradeGame() {
     }
     const target = selectedTarget;
     const submitted = [...selectedInputs];
-    const confirmed = await confirm({
+    const confirmed = fastPlay ? true : await confirm({
       title: t("games.upgrade.confirmTitle"),
       body: t("games.upgrade.confirmBody"),
       details: [
@@ -500,6 +581,7 @@ export function CardUpgradeGame() {
       tone: "danger",
     });
     if (!confirmed) return;
+    if (!fastPlay) setFastPlay(true);
 
     setBusy(true);
     const idempotencyKey = operationKey.current ?? uid();
@@ -520,6 +602,10 @@ export function CardUpgradeGame() {
         operationKey.current = null;
         setSelectedInputs([]);
         push(th ? "การ์ดบางใบไม่พร้อมใช้งานแล้ว กรุณาเลือกใหม่" : "Some selected cards are no longer eligible. Please choose again.", "error");
+      } else if (message.includes("TARGET_ABOVE_MAX_MULTIPLIER")) {
+        operationKey.current = null;
+        setSelectedTarget(null);
+        push(t("games.upgrade.targetTooHigh"), "error");
       } else if (message.includes("TARGET_NOT_HIGHER")) {
         operationKey.current = null;
         setSelectedTarget(null);
@@ -536,7 +622,12 @@ export function CardUpgradeGame() {
     // Hold the outcome back until the needle lands so the dial, not a toast, tells the story.
     setRoundSettled(false);
     setPending({ attempt, target });
-    setDialOutcome({ success: attempt.success, chance: attempt.chance, id: Date.now() });
+    setDialOutcome({
+      success: attempt.success,
+      chance: attempt.chance,
+      multiplier: Number(attempt.multiplier ?? target.buyback_points / Math.max(1, attempt.submitted_value)),
+      id: Date.now(),
+    });
     setSelectedInputs([]);
     setSelectedTarget(null);
     void loadInventory(0);
@@ -794,12 +885,19 @@ export function CardUpgradeGame() {
 
         {/* ---------- odds wheel + action ---------- */}
         <Card className="order-1 flex min-h-0 flex-col overflow-hidden p-0 lg:order-2">
-          <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 border-b border-white/[0.07] px-3 py-3 text-center">
+          <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 border-b border-white/[0.07] px-3 py-2.5 text-center">
             <div>
               <div className="text-[9px] font-semibold uppercase tracking-wider text-white/35">{t("games.upgrade.inputValue")}</div>
               <div className="mt-0.5 truncate font-display text-sm font-bold tabular-nums text-violet-200">{fmt(submittedValue)}</div>
             </div>
-            <ChevronRight className="h-4 w-4 text-white/25" />
+            <div className="flex flex-col items-center">
+              <ChevronRight className="h-4 w-4 text-white/25" />
+              {odds.multiplier > 0 && (
+                <span className="rounded-md border border-gold/25 bg-gold/10 px-1.5 py-px font-mono text-[9px] font-bold text-gold">
+                  x{odds.multiplier.toFixed(2)}
+                </span>
+              )}
+            </div>
             <div>
               <div className="text-[9px] font-semibold uppercase tracking-wider text-white/35">{t("games.upgrade.value")}</div>
               <div className="mt-0.5 truncate font-display text-sm font-bold tabular-nums text-cyan">{fmt(selectedTarget?.buyback_points ?? 0)}</div>
@@ -832,6 +930,49 @@ export function CardUpgradeGame() {
               )}
             </div>
 
+            {/* Stake ladder: the most used control on every card-upgrade site. Pick the
+                multiplier you are playing for; the target card is then chosen from the grid. */}
+            <div className="mt-3">
+              <div className="mb-1.5 flex items-center justify-between text-[9px] font-semibold uppercase tracking-wider text-white/30">
+                <span>{t("games.upgrade.stakeLadder")}</span>
+                <span className="font-mono text-white/20">≤ x{maxWin.toFixed(0)}</span>
+              </div>
+              <div className="grid grid-cols-4 gap-1">
+                {tierTargets.map((step) => {
+                  const hit = Boolean(selectedTarget) && Math.abs((selectedTarget?.buyback_points ?? 0) - step.want) / step.want < 0.2;
+                  return (
+                    <button
+                      key={step.tier}
+                      type="button"
+                      disabled={busy || Boolean(pending) || !step.available}
+                      onClick={() => {
+                        if (busy || pending) return;
+                        // Snap to the closest target worth ~tier × stake and auto-select it.
+                        const candidates = targets.filter((card) => card.buyback_points > submittedValue);
+                        const best = candidates.reduce<TargetCard | null>((pick, card) => {
+                          if (!pick) return card;
+                          return Math.abs(card.buyback_points - step.want) < Math.abs(pick.buyback_points - step.want) ? card : pick;
+                        }, null);
+                        if (!best) return;
+                        operationKey.current = null;
+                        setSelectedTarget(best);
+                        setPending(null);
+                      }}
+                      title={`${fmt(step.want)} ${t("common.points")} · ${step.chance}%`}
+                      className={`rounded-lg border px-1 py-1.5 text-center transition disabled:opacity-25 ${
+                        hit
+                          ? "border-gold/60 bg-gold/15 text-gold"
+                          : "border-white/10 bg-white/[0.03] text-white/60 hover:border-white/25 hover:text-white"
+                      }`}
+                    >
+                      <div className="font-mono text-[11px] font-bold leading-3">x{step.tier}</div>
+                      <div className={`text-[9px] leading-3 tabular-nums ${hit ? "text-gold/80" : "text-white/35"}`}>{step.chance}%</div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
             {selectedTarget ? (
               <div className="mt-4 flex items-center gap-2.5 rounded-xl border border-white/[0.07] bg-black/25 p-2">
                 <div className="w-9 shrink-0">
@@ -858,8 +999,34 @@ export function CardUpgradeGame() {
 
             {selectedTarget && !targetIsEligible && submittedValue > 0 && (
               <p className="mt-2 flex items-center gap-1.5 text-[10px] text-amber-200/80">
-                <AlertTriangle className="h-3 w-3 shrink-0" /> {t("games.upgrade.targetTooLow")}
+                <AlertTriangle className="h-3 w-3 shrink-0" />
+                {targetTooHigh ? t("games.upgrade.targetTooHigh") : t("games.upgrade.targetTooLow")}
               </p>
+            )}
+
+            {/* The board states the real money maths before the player commits: profit if it
+                lands, EV of the round, and how often such a stake actually wins. */}
+            {selectedTarget && targetIsEligible && (
+              <div className="mt-3 grid grid-cols-3 gap-1.5 rounded-xl border border-white/[0.07] bg-black/25 p-2">
+                <div className="text-center">
+                  <div className="text-[9px] uppercase tracking-wider text-white/30">{t("games.upgrade.ifWin")}</div>
+                  <div className="font-mono text-[11px] font-bold text-emerald-300">
+                    +{fmt(Math.max(0, (selectedTarget.buyback_points ?? 0) - submittedValue))}
+                  </div>
+                </div>
+                <div className="border-x border-white/[0.07] text-center">
+                  <div className="text-[9px] uppercase tracking-wider text-white/30">{t("games.upgrade.ev")}</div>
+                  <div className="font-mono text-[11px] font-bold text-white/70">
+                    {fmt(Math.round(((selectedTarget.buyback_points ?? 0) * estimatedChance) / 100))}
+                  </div>
+                </div>
+                <div className="text-center">
+                  <div className="text-[9px] uppercase tracking-wider text-white/30">{t("games.upgrade.winIn")}</div>
+                  <div className="font-mono text-[11px] font-bold text-cyan">
+                    {estimatedChance > 0 ? `1/${Math.round(100 / Math.max(1, estimatedChance))}` : "—"}
+                  </div>
+                </div>
+              </div>
             )}
 
             {profile && config.enabled && isAdult && (
@@ -946,7 +1113,8 @@ export function CardUpgradeGame() {
               <div className="grid grid-cols-4 content-start gap-1.5">
                 {targets.map((card) => {
                   const active = selectedTarget?.id === card.id;
-                  const stale = submittedValue > 0 && card.buyback_points <= submittedValue;
+                  const overMax = submittedValue > 0 && card.buyback_points > submittedValue * maxWin;
+                  const stale = (submittedValue > 0 && card.buyback_points <= submittedValue) || overMax;
                   return (
                     <button
                       key={card.id}
@@ -1001,18 +1169,24 @@ export function CardUpgradeGame() {
               </div>
               {history.items.length > 0 && (
                 <div className="mt-1.5 grid grid-cols-3 gap-1.5">
-                  {history.items.slice(0, 3).map((item) => (
-                    <div
-                      key={`${item.created_at}-${item.roll}`}
-                      className="min-w-0 rounded-md border border-white/[0.05] bg-white/[0.02] px-1.5 py-1"
-                    >
-                      <div className={`flex items-center gap-1 text-[9px] font-semibold ${item.success ? "text-emerald-300" : "text-red-300"}`}>
-                        {item.success ? <Check className="h-2.5 w-2.5" /> : <X className="h-2.5 w-2.5" />}
-                        {item.roll}/{item.chance}
+                  {history.items.slice(0, 3).map((item) => {
+                    const mult = item.submitted_value > 0 ? item.target_value / item.submitted_value : 0;
+                    return (
+                      <div
+                        key={`${item.created_at}-${item.roll}`}
+                        className={`min-w-0 rounded-md border px-1.5 py-1 ${
+                          item.success ? "border-emerald-400/20 bg-emerald-500/[0.06]" : "border-white/[0.05] bg-white/[0.02]"
+                        }`}
+                      >
+                        <div className={`flex items-center gap-1 text-[9px] font-semibold ${item.success ? "text-emerald-300" : "text-red-300"}`}>
+                          {item.success ? <Check className="h-2.5 w-2.5" /> : <X className="h-2.5 w-2.5" />}
+                          {item.roll}/{item.chance}
+                          <span className="ml-auto font-mono text-white/30">x{mult.toFixed(1)}</span>
+                        </div>
+                        <div className="truncate text-[9px] text-white/35">{item.reward_name ?? t("games.upgrade.hUnknown")}</div>
                       </div>
-                      <div className="truncate text-[9px] text-white/35">{item.reward_name ?? t("games.upgrade.hUnknown")}</div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </div>

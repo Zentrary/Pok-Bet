@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { AlertTriangle, ArrowDownRight, ArrowUpRight, Coins, Gauge, RefreshCw, Sparkles, TrendingDown, Wand2 } from "lucide-react";
+import { AlertTriangle, ArrowDownRight, ArrowUpRight, Coins, FlaskConical, Gauge, RefreshCw, Sparkles, TrendingDown, Wand2 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { useToast } from "@/components/providers";
 import { useConfirm } from "@/components/confirm";
@@ -34,12 +34,26 @@ type Report = {
   pack_target_percent: number | string | null;
   upgrade_difficulty: number | string | null;
   upgrade_max_chance: number | string | null;
+  upgrade_min_chance: number | string | null;
   upgrade_enabled: string | null;
   card_avg_buyback: number;
   card_max_buyback: number;
   cards_20k_plus: number;
   buyback_fee_percent: { enabled?: boolean; percent?: number } | null;
   hot_packs: HotPack[];
+};
+
+type SimTier = { n: number; wins: number; win_rate: number; chance: number };
+type SimResult = {
+  runs: number;
+  wins: number;
+  win_rate_pct: number;
+  avg_chance: number;
+  rtp_pct: number;
+  edge_pct: number;
+  theoretical_rtp_pct: number;
+  by_multiplier: Record<string, SimTier>;
+  chance_histogram: Record<string, number>;
 };
 
 const num = (value: number | string | null | undefined, fallback: number) => {
@@ -55,11 +69,14 @@ export function AdminEconomyPanel() {
 
   const [report, setReport] = useState<Report | null>(null);
   const [loading, setLoading] = useState(true);
-  const [busy, setBusy] = useState<"" | "tune" | "cards">("");
+  const [busy, setBusy] = useState<"" | "tune" | "cards" | "sim">("");
 
   const [target, setTarget] = useState("70");
-  const [cap, setCap] = useState("25");
-  const [difficulty, setDifficulty] = useState("50");
+  const [cap, setCap] = useState("50");
+  const [floor, setFloor] = useState("5");
+  const [difficulty, setDifficulty] = useState("82");
+  const [simRuns, setSimRuns] = useState("500");
+  const [sim, setSim] = useState<SimResult | null>(null);
 
   const load = useCallback(async () => {
     const { data, error } = await supabase.rpc("tcg_economy_report", { p_limit: 8 });
@@ -71,8 +88,9 @@ export function AdminEconomyPanel() {
     const next = data as Report;
     setReport(next);
     setTarget(String(Math.round(num(next.pack_target_percent, 70))));
-    setCap(String(Math.round(num(next.upgrade_max_chance, 25))));
-    setDifficulty(String(Math.round(num(next.upgrade_difficulty, 50))));
+    setCap(String(Math.round(num(next.upgrade_max_chance, 50))));
+    setFloor(String(Math.round(num(next.upgrade_min_chance, 5))));
+    setDifficulty(String(Math.round(num(next.upgrade_difficulty, 82))));
   }, [push]);
 
   useEffect(() => {
@@ -89,6 +107,7 @@ export function AdminEconomyPanel() {
   const tune = async () => {
     const packTarget = Number(target);
     const upgradeCap = Number(cap);
+    const upgradeFloor = Number(floor);
     const upgradeDifficulty = Number(difficulty);
     if (!Number.isInteger(packTarget) || packTarget < 40 || packTarget > 95) {
       push(th ? "เปอร์เซ็นต์จ่ายคืนของซองต้องอยู่ 40–95" : "Pack payout must be 40–95%", "error");
@@ -96,6 +115,10 @@ export function AdminEconomyPanel() {
     }
     if (!Number.isInteger(upgradeCap) || upgradeCap < 1 || upgradeCap > 70) {
       push(th ? "เพดานโอกาสต้องอยู่ 1–70" : "Odds cap must be 1–70%", "error");
+      return;
+    }
+    if (!Number.isInteger(upgradeFloor) || upgradeFloor < 1 || upgradeFloor > Math.min(20, upgradeCap)) {
+      push(th ? "โอกาสขั้นต่ำต้องอยู่ 1–20 และไม่เกินเพดาน" : "Minimum chance must be 1–20 and at or below the cap", "error");
       return;
     }
     if (!Number.isInteger(upgradeDifficulty) || upgradeDifficulty < 25 || upgradeDifficulty > 200) {
@@ -106,8 +129,8 @@ export function AdminEconomyPanel() {
     const ok = await confirm({
       title: th ? "ใช้การตั้งค่าเศรษฐศาสตร์ชุดนี้?" : "Apply this economy setting?",
       body: th
-        ? `ซองทุกซองจะถูกคำนวณราคาใหม่ให้จ่ายคืนเฉลี่ย ${packTarget}% และกติกาตีบวกจะเปลี่ยนเป็นเพดาน ${upgradeCap}% / ตัวปรับ ${upgradeDifficulty}% มีผลกับผู้เล่นทันที`
-        : `Every pack is re-priced to pay back ${packTarget}% on average, and upgrades move to a ${upgradeCap}% cap at ${upgradeDifficulty}% difficulty. Takes effect immediately.`,
+        ? `ซองทุกซองจะถูกคำนวณราคาใหม่ให้จ่ายคืนเฉลี่ย ${packTarget}% และกติกาตีบวกจะเปลี่ยนเป็นเพดาน ${upgradeCap}% / ขั้นต่ำ ${upgradeFloor}% / RTP ${upgradeDifficulty}% (ตัวคูณสูงสุด x${(upgradeDifficulty / upgradeFloor).toFixed(1)}) มีผลกับผู้เล่นทันที`
+        : `Every pack is re-priced to pay back ${packTarget}% on average, and upgrades move to a ${upgradeCap}% cap, ${upgradeFloor}% floor and ${upgradeDifficulty}% RTP (max x${(upgradeDifficulty / upgradeFloor).toFixed(1)}). Takes effect immediately.`,
       confirmText: th ? "ยืนยัน" : "Apply",
       tone: "gold",
     });
@@ -118,6 +141,7 @@ export function AdminEconomyPanel() {
       p_pack_target: packTarget,
       p_upgrade_cap: upgradeCap,
       p_upgrade_difficulty: upgradeDifficulty,
+      p_upgrade_floor: upgradeFloor,
     });
     setBusy("");
     if (error) {
@@ -132,6 +156,25 @@ export function AdminEconomyPanel() {
       "success",
     );
     await load();
+  };
+
+  const simulate = async () => {
+    const runs = Number(simRuns);
+    if (!Number.isInteger(runs) || runs < 10 || runs > 20000) {
+      push(th ? "จำนวนรอบต้องอยู่ 10–20,000" : "Runs must be 10–20,000", "error");
+      return;
+    }
+    setBusy("sim");
+    const { data, error } = await supabase.rpc("tcg_admin_simulate_upgrade", {
+      p_runs: runs,
+      p_multiplier: null,
+    });
+    setBusy("");
+    if (error) {
+      push(error.message.replace(/_/g, " "), "error");
+      return;
+    }
+    setSim(data as SimResult);
   };
 
   const repriceCards = async () => {
@@ -223,12 +266,12 @@ export function AdminEconomyPanel() {
         />
       </div>
 
-      <div className="mt-3 grid gap-3 lg:grid-cols-[1fr_1.05fr]">
+      <div className="mt-3 grid gap-3 lg:grid-cols-2">
         <div className="rounded-xl border border-white/8 bg-black/25 p-3">
           <div className="mb-2 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-white/45">
             <Wand2 className="h-3.5 w-3.5" /> {th ? "ปรับทั้งระบบในครั้งเดียว" : "Tune the whole economy"}
           </div>
-          <div className="grid gap-2 sm:grid-cols-3">
+          <div className="grid gap-2 sm:grid-cols-2">
             <label className="block">
               <span className="mb-1 block text-[10px] text-white/40">{th ? "ซองจ่ายคืน (%)" : "Pack payout (%)"}</span>
               <input
@@ -252,7 +295,18 @@ export function AdminEconomyPanel() {
               />
             </label>
             <label className="block">
-              <span className="mb-1 block text-[10px] text-white/40">{th ? "ตัวปรับความยาก (%)" : "Difficulty (%)"}</span>
+              <span className="mb-1 block text-[10px] text-white/40">{th ? "โอกาสขั้นต่ำ (%)" : "Min chance (%)"}</span>
+              <input
+                type="number"
+                min={1}
+                max={20}
+                value={floor}
+                onChange={(e) => setFloor(e.target.value)}
+                className="h-9 w-full rounded-lg border border-white/10 bg-black/40 px-2 text-right font-mono text-xs text-white"
+              />
+            </label>
+            <label className="block">
+              <span className="mb-1 block text-[10px] text-white/40">{th ? "RTP / ตัวปรับความยาก (%)" : "RTP / difficulty (%)"}</span>
               <input
                 type="number"
                 min={25}
@@ -279,6 +333,77 @@ export function AdminEconomyPanel() {
         </div>
 
         <div className="rounded-xl border border-white/8 bg-black/25 p-3">
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-white/45">
+              <FlaskConical className="h-3.5 w-3.5" /> {th ? "ทดสอบเกมตีบวก" : "Upgrade play test"}
+            </div>
+            <div className="flex items-center gap-1">
+              <input
+                type="number"
+                min={10}
+                max={20000}
+                value={simRuns}
+                onChange={(e) => setSimRuns(e.target.value)}
+                className="h-7 w-16 rounded-md border border-white/10 bg-black/40 px-1.5 text-right font-mono text-[11px] text-white"
+              />
+              <Button variant="ghost" size="sm" onClick={() => void simulate()} loading={busy === "sim"} disabled={busy !== ""}>
+                {th ? "จำลอง" : "Run"}
+              </Button>
+            </div>
+          </div>
+          {sim ? (
+            <>
+              <div className="grid grid-cols-4 gap-1.5 text-center">
+                <div>
+                  <div className="text-[9px] uppercase tracking-wider text-white/30">{th ? "ชนะ" : "Wins"}</div>
+                  <div className="font-mono text-[12px] font-bold text-emerald-300">{sim.win_rate_pct}%</div>
+                </div>
+                <div>
+                  <div className="text-[9px] uppercase tracking-wider text-white/30">{th ? "โอกาสเฉลี่ย" : "Avg odds"}</div>
+                  <div className="font-mono text-[12px] font-bold text-white/70">{sim.avg_chance}%</div>
+                </div>
+                <div>
+                  <div className="text-[9px] uppercase tracking-wider text-white/30">RTP</div>
+                  <div className={`font-mono text-[12px] font-bold ${Math.abs(sim.rtp_pct - sim.theoretical_rtp_pct) > 12 ? "text-amber-300" : "text-cyan"}`}>
+                    {sim.rtp_pct}%
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[9px] uppercase tracking-wider text-white/30">{th ? "เจ้ามือ" : "Edge"}</div>
+                  <div className="font-mono text-[12px] font-bold text-gold">{sim.edge_pct}%</div>
+                </div>
+              </div>
+              <div className="mt-2 space-y-0.5">
+                {Object.entries(sim.by_multiplier)
+                  .sort((a, b) => Number(a[0]) - Number(b[0]))
+                  .map(([mult, row]) => (
+                    <div key={mult} className="flex items-center gap-2 text-[10px]">
+                      <span className="w-8 font-mono text-white/45">x{Number(mult).toFixed(1)}</span>
+                      <span className="w-10 text-right font-mono text-white/40">{row.chance}%</span>
+                      <div className="h-1 flex-1 overflow-hidden rounded-full bg-white/8">
+                        <div className="h-full rounded-full bg-linear-to-r from-violet-500 to-cyan-500" style={{ width: `${Math.min(100, row.win_rate)}%` }} />
+                      </div>
+                      <span className="w-9 text-right font-mono text-white/55">{row.win_rate}%</span>
+                      <span className="w-8 text-right font-mono text-white/25">{row.n}</span>
+                    </div>
+                  ))}
+              </div>
+              <p className="mt-2 text-[10px] leading-4 text-white/30">
+                {th
+                  ? `ผลจำลอง ${sim.runs} รอบ · ทฤษฎี RTP ${sim.theoretical_rtp_pct}% · แถวซ้าย = ราคาที่ระบบให้โอกาส แถวขวา = อัตราชนะจริง`
+                  : `${sim.runs} simulated rounds · theoretical RTP ${sim.theoretical_rtp_pct}% · left = odds the game grants, right = measured win rate.`}
+              </p>
+            </>
+          ) : (
+            <p className="text-[10px] leading-4 text-white/30">
+              {th
+                ? "จำลองด้วยคณิตศาสตร์เดียวกับที่ระบบจ่ายจริง ดูว่าแต่ละขั้นตัวคูณชนะกี่เปอร์เซ็นต์ และเจ้ามือเหลือเท่าไร ก่อนบันทึกค่าใหม่"
+                : "Runs the same maths the game pays with: win rate per multiplier tier and the house's real take, before you save anything."}
+            </p>
+          )}
+        </div>
+
+        <div className="rounded-xl border border-white/8 bg-black/25 p-3 lg:col-span-2">
           <div className="mb-2 flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-white/45">
               <TrendingDown className="h-3.5 w-3.5" /> {th ? "ซองที่จ่ายคืนสูงสุด" : "Highest-paying packs"}

@@ -22,9 +22,9 @@ const CENTER = SIZE / 2;
 const TICKS = 72;
 const RADIUS = CENTER - 15; // arc radius
 const RING_WIDTH = 11;
-const SPIN_MS = 3600;
+const SPIN_MS = 4200;
 
-export type DialOutcome = { success: boolean; chance: number; id: number } | null;
+export type DialOutcome = { success: boolean; chance: number; multiplier?: number; id: number } | null;
 
 /** Zone geometry for a percentage: 64% → 230.4° starting at 12 o'clock, clockwise. */
 export function zoneGeometry(chance: number) {
@@ -67,6 +67,8 @@ export function UpgradeDial({
   const [angle, setAngle] = useState(0);
   const [phase, setPhase] = useState<"idle" | "spinning" | "settled">("idle");
   const [landed, setLanded] = useState<boolean | null>(null);
+  // Multiplier of the round on screen, so the hub can read "x3.00" instead of a bare tick.
+  const [landedMultiplier, setLandedMultiplier] = useState<number | null>(null);
   const raf = useRef<number | null>(null);
   const angleRef = useRef(0);
   // Id of the outcome that has already been animated. It is deliberately NOT cleared when the
@@ -106,7 +108,8 @@ export function UpgradeDial({
   }, []);
 
   const spin = useCallback(
-    (success: boolean) => {
+    (success: boolean, multiplier?: number) => {
+      setLandedMultiplier(multiplier ?? null);
       if (spinningNow.current) return;
       spinningNow.current = true;
       stopAnimation();
@@ -119,8 +122,9 @@ export function UpgradeDial({
         ? normalize(sweep / 2 + jitter * sweep)
         : normalize(sweep + (360 - sweep) * (0.35 + Math.random() * 0.3));
       const from = angleRef.current;
-      // Always travel at least five full turns so every attempt looks like a real spin.
-      const delta = normalize(target - from) + 360 * 5;
+      // A satisfying throw: always several turns, more on a long shot.
+      const turns = 4 + Math.round((1 - sweep / 360) * 4);
+      const delta = normalize(target - from) + 360 * turns;
       const start = performance.now();
       setNeedleKey((k) => k + 1);
 
@@ -175,7 +179,7 @@ export function UpgradeDial({
     }
     if (handled.current === outcome.id) return;
     handled.current = outcome.id;
-    spin(outcome.success);
+    spin(outcome.success, outcome.multiplier);
   }, [clearPark, outcome, parkNeedle, spin]);
 
   // External reset (e.g. "play again") parks the needle immediately.
@@ -279,13 +283,15 @@ export function UpgradeDial({
           <div className="flex h-[118px] w-[118px] flex-col items-center justify-center rounded-full border border-white/[0.07] bg-[#0b0d14]/92 text-center backdrop-blur-sm">
             {landed !== null ? (
               <>
-                <span className={`text-[10px] font-bold uppercase tracking-[0.16em] ${landed ? "text-emerald-300" : "text-red-300"}`}>
+                <span className={`text-[9px] font-bold uppercase tracking-[0.16em] ${landed ? "text-emerald-300" : "text-red-300"}`}>
                   {landed ? "WIN" : "MISS"}
                 </span>
-                <span className="font-display text-[1.55rem] font-extrabold leading-none tabular-nums text-white">
-                  {landed ? "✓" : "✕"}
+                <span className={`font-display text-[1.45rem] font-extrabold leading-none tabular-nums ${landed ? "text-emerald-300" : "text-red-300"}`}>
+                  {landed && landedMultiplier ? `x${landedMultiplier.toFixed(landedMultiplier >= 10 ? 0 : 2)}` : "✕"}
                 </span>
-                <span className="mt-1 text-[9px] font-semibold tabular-nums text-white/40">{pct}%</span>
+                <span className="mt-1 text-[9px] font-semibold tabular-nums text-white/40">
+                  {pct}%{landedMultiplier ? ` · ${Math.round(pct)}% odds` : ""}
+                </span>
               </>
             ) : (
               <>
