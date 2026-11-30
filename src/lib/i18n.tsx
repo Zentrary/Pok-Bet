@@ -54,7 +54,7 @@ const dict = {
   "packs.sub": ["กรองตามยุค ซีรีส์ ราคา และค้นหาชื่อการ์ดที่อยากล่า", "Filter by era, series, price or chase card."],
   "games.hub.kicker": ["สนามเกม TCGBet", "TCGBet game room"],
   "games.hub.title": ["การ์ดของคุณ เกมของคุณ", "Your cards. Your next move."],
-  "games.hub.sub": ["มินิเกมที่สร้างจากคลังการ์ดของคุณ", "Mini-games built from your collection."],
+  "games.hub.sub": ["ใช้การ์ดหรือพอยต์ก็ได้", "Stake cards or points — your call."],
   "games.hub.play": ["เข้าเล่น", "Play"],
   "games.hub.allGames": ["เกมทั้งหมด", "ALL GAMES"],
   "games.upgrade.tag": ["เกมแรก · การ์ดอัปเกรด", "GAME 01 · CARD UPGRADE"],

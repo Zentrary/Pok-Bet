@@ -17,6 +17,26 @@ export function GameTile({ game, className }: { game: GameEntry; className?: str
 
   const labels: Record<string, { tag: string; title: string; blurb: string }> = {
     upgrade: { tag: t("games.upgrade.tag"), title: t("games.upgrade.title"), blurb: t("games.upgrade.sub") },
+    tradeup: {
+      tag: th ? "การ์ด + พอยต์ · แลกขั้น" : "CARDS + POINTS · TRADE-UP",
+      title: th ? "แลกขั้นการ์ด" : "Card trade-up",
+      blurb: th ? "5 ใบระดับเดียวกัน แลก 1 ใบระดับสูงกว่า" : "Five cards of one tier become one of the next.",
+    },
+    casebreak: {
+      tag: th ? "การ์ด + พอยต์ · ทุบกอง" : "CARDS + POINTS · CASE BREAK",
+      title: th ? "ทุบกองการ์ด" : "Case break",
+      blurb: th ? "รวมการ์ดทั้งกอง เปิดออกมาเป็นการ์ดใบเดียว" : "Melt a whole pile into one bigger card.",
+    },
+    crash: {
+      tag: th ? "พอยต์ · ตัวคูณวิ่ง" : "POINTS · MULTIPLIER",
+      title: th ? "Crash" : "Crash",
+      blurb: th ? "กดถอนก่อนตัวคูณแตก" : "Cash out before the multiplier busts.",
+    },
+    exchange: {
+      tag: th ? "การ์ด ↔ พอยต์" : "CARDS ↔ POINTS",
+      title: th ? "แลกการ์ด–พอยต์" : "Card ↔ point exchange",
+      blurb: th ? "การ์ดขยะเป็นพอยต์ หรือพอยต์เป็นการ์ด" : "Turn bulk cards into points, or points into cards.",
+    },
   };
   const label = labels[game.id] ?? {
     tag: th ? "เกม" : "GAME",
@@ -28,8 +48,9 @@ export function GameTile({ game, className }: { game: GameEntry; className?: str
     violet: "group-hover:shadow-[0_0_60px_-18px_#7c5cffaa]",
     gold: "group-hover:shadow-[0_0_60px_-18px_#f5c24baa]",
     cyan: "group-hover:shadow-[0_0_60px_-18px_#22d3eeaa]",
+    pink: "group-hover:shadow-[0_0_60px_-18px_#f472b6aa]",
   }[game.accent];
-  const dot = { violet: "bg-violet", gold: "bg-gold", cyan: "bg-cyan" }[game.accent];
+  const dot = { violet: "bg-violet", gold: "bg-gold", cyan: "bg-cyan", pink: "bg-pink-400" }[game.accent];
 
   return (
     <Link

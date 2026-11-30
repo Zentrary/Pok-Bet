@@ -1,0 +1,568 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Check, Coins, Layers, Search, Sparkles, X } from "lucide-react";
+import { CardImage } from "@/components/card-image";
+import { Button, Card, Input, Skeleton } from "@/components/ui";
+import { supabase } from "@/lib/supabase";
+import { useI18n } from "@/lib/i18n";
+import { fmt } from "@/lib/utils";
+import { sfx } from "@/lib/sound";
+
+/**
+ * Stake builder — the shared control for every game in this round.
+ *
+ * A stake is `cards + points`, valued by the server (`tcg_stake_quote`) so the number on screen is
+ * the number the round will be played for. Cards carry a bonus (default +5%), which is the whole
+ * reason to spend them instead of points: it is what keeps bulk vault cards moving.
+ *
+ * The component owns no game logic. It reports `{ vaultIds, points, stakeValue, ready }` upward and
+ * the game decides what to do with it.
+ */
+
+export type StakeValue = {
+  vaultIds: string[];
+  points: number;
+  /** card value after the bonus + points, straight from the server */
+  stakeValue: number;
+  /** card value before the bonus, for the "cards are worth more" hint */
+  cardValueRaw: number;
+  cardValue: number;
+  cards: number;
+  ready: boolean;
+  issues: string[];
+  /** the first few selected cards, so a game can animate what is actually being spent */
+  preview: { id: string; name: string; image_small: string | null; image_large: string | null; value: number }[];
+};
+
+type VaultRow = {
+  id: string;
+  card_id: string;
+  card_name: string;
+  image_small: string | null;
+  image_large: string | null;
+  rarity_tier: string | null;
+  buyback_points_snapshot: number;
+};
+
+export type StakeConfig = {
+  card_bonus_percent: number;
+  min_points: number;
+  max_value: number;
+  daily_rounds: number;
+  exchange_to_points_bonus: number;
+  exchange_to_card_fee: number;
+  tradeup_fee_percent: number;
+  tradeup_enabled: boolean;
+  casebreak_enabled: boolean;
+  casebreak_edge_percent: number;
+  casebreak_max_cards: number;
+  crash_enabled: boolean;
+  crash_edge_percent: number;
+  crash_max_multiplier: number;
+  crash_max_stake: number;
+  exchange_enabled: boolean;
+  adult_confirmed?: boolean;
+};
+
+export const DEFAULT_STAKE_CONFIG: StakeConfig = {
+  card_bonus_percent: 5,
+  min_points: 10,
+  max_value: 100000,
+  daily_rounds: 300,
+  exchange_to_points_bonus: 5,
+  exchange_to_card_fee: 8,
+  tradeup_fee_percent: 10,
+  tradeup_enabled: false,
+  casebreak_enabled: false,
+  casebreak_edge_percent: 12,
+  casebreak_max_cards: 50,
+  crash_enabled: false,
+  crash_edge_percent: 3,
+  crash_max_multiplier: 25,
+  crash_max_stake: 20000,
+  exchange_enabled: false,
+  adult_confirmed: false,
+};
+
+const EMPTY_STAKE: StakeValue = {
+  vaultIds: [],
+  points: 0,
+  stakeValue: 0,
+  cardValueRaw: 0,
+  cardValue: 0,
+  cards: 0,
+  ready: false,
+  issues: [],
+  preview: [],
+};
+
+const PAGE = 24;
+
+export function StakeBuilder({
+  userId,
+  config,
+  maxCards,
+  value,
+  onChange,
+  disabled,
+  label,
+  hint,
+  quickPoints = [100, 500, 1000, 5000],
+  active = true,
+}: {
+  userId: string | null;
+  config: StakeConfig;
+  maxCards: number;
+  value: StakeValue;
+  onChange: (next: StakeValue) => void;
+  disabled?: boolean;
+  label?: [string, string];
+  hint?: [string, string];
+  quickPoints?: number[];
+  /** the vault pane can be hidden (Crash only needs points) */
+  active?: boolean;
+}) {
+  const { lang } = useI18n();
+  const th = lang === "th";
+  const [rows, setRows] = useState<VaultRow[] | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [search, setSearch] = useState("");
+  const [query, setQuery] = useState("");
+  const [pointsText, setPointsText] = useState("");
+  const [wallet, setWallet] = useState<number | null>(null);
+  const [bonusFlash, setBonusFlash] = useState(0);
+  // id → { value, meta } for every card ever selected. Without this, paging or searching the
+  // vault silently dropped the value of the cards that scrolled out of the page.
+  const [known, setKnown] = useState<Record<string, { value: number; name: string; image_small: string | null; image_large: string | null }>>({});
+  const [tier, setTier] = useState("");
+  const [tiers, setTiers] = useState<{ code: string; name_th: string; name_en: string; color: string | null }[]>([]);
+  const requestId = useRef(0);
+
+  // serialise the selection into the URL-free state the games consume
+  const selected = useMemo(() => new Set(value.vaultIds), [value.vaultIds]);
+  const selectedRows = useMemo(
+    () => value.preview.map((card) => ({ ...card, card_name: card.name, buyback_points_snapshot: card.value })),
+    [value.preview],
+  );
+
+  const loadVault = useCallback(async () => {
+    if (!userId) {
+      setRows([]);
+      return;
+    }
+    const id = ++requestId.current;
+    setLoading(true);
+    let q = supabase
+      .from("tcg_v_vault")
+      .select("id,card_id,card_name,image_small,image_large,rarity_tier,buyback_points_snapshot")
+      .eq("user_id", userId)
+      .eq("status", "in_vault");
+    if (query.trim()) q = q.ilike("card_name", `%${query.replace(/[\\%_]/g, "\\$&")}%`);
+    if (tier) q = q.eq("rarity_tier", tier);
+    // cheapest first: the whole point of the bonus is to spend cards nobody wants
+    const { data, error } = await q
+      .order("buyback_points_snapshot", { ascending: true })
+      .order("card_name", { ascending: true })
+      .range(0, PAGE - 1);
+    if (id !== requestId.current) return;
+    setLoading(false);
+    setRows(error ? [] : ((data as VaultRow[] | null) ?? []));
+  }, [query, tier, userId]);
+
+  useEffect(() => {
+    const t = window.setTimeout(() => setQuery(search.trim()), 220);
+    return () => window.clearTimeout(t);
+  }, [search]);
+
+  useEffect(() => {
+    const t = window.setTimeout(() => void loadVault(), 60);
+    return () => window.clearTimeout(t);
+  }, [loadVault]);
+
+  useEffect(() => {
+    void Promise.all([
+      supabase.from("tcg_rarity_tiers").select("code,name_th,name_en,color").order("sort_order", { ascending: true }),
+      userId ? supabase.from("tcg_wallets").select("balance_points").eq("user_id", userId).maybeSingle() : Promise.resolve({ data: null }),
+    ]).then(([tierResult, walletResult]) => {
+      setTiers((tierResult.data as typeof tiers | null) ?? []);
+      const balance = (walletResult.data as { balance_points: number } | null)?.balance_points;
+      setWallet(balance === undefined || balance === null ? null : Number(balance));
+    });
+  }, [userId, bonusFlash]);
+
+  const emit = useCallback(
+    (nextIds: string[], nextPoints: number, registry: typeof known = known) => {
+      const picked = nextIds
+        .map((id) => ({ id, ...(registry[id] ?? { value: 0, name: "", image_small: null, image_large: null }) }))
+        .filter((row) => row.name !== "" || row.value > 0);
+      const cardValueRaw = picked.reduce((sum, row) => sum + row.value, 0);
+      const cardValue = Math.round(cardValueRaw * (1 + config.card_bonus_percent / 100));
+      const stakeValue = cardValue + Math.max(0, nextPoints);
+      const issues: string[] = [];
+      if (nextIds.length === 0 && nextPoints === 0) issues.push("EMPTY_STAKE");
+      if (nextPoints > 0 && nextPoints < config.min_points) issues.push("POINTS_BELOW_MIN");
+      if (stakeValue > config.max_value) issues.push("STAKE_ABOVE_MAX");
+      if (wallet !== null && nextPoints > wallet) issues.push("INSUFFICIENT_POINTS");
+      if (nextIds.length > maxCards) issues.push("TOO_MANY_CARDS");
+      onChange({
+        vaultIds: nextIds,
+        points: nextPoints,
+        stakeValue,
+        cardValueRaw,
+        cardValue,
+        cards: nextIds.length,
+        ready: issues.length === 0,
+        issues,
+        preview: picked.slice(0, 8).map((row) => ({
+          id: row.id,
+          name: row.name,
+          image_small: row.image_small,
+          image_large: row.image_large,
+          value: row.value,
+        })),
+      });
+    },
+    [config.card_bonus_percent, config.max_value, config.min_points, known, maxCards, onChange, wallet],
+  );
+
+  // Learn the value of every card that appears, then re-price the current selection with it.
+  useEffect(() => {
+    if (!rows?.length) return;
+    void Promise.resolve().then(() => {
+      setKnown((previous) => {
+        const next = { ...previous };
+        rows.forEach((row) => {
+          next[row.id] = {
+            value: Number(row.buyback_points_snapshot || 0),
+            name: row.card_name,
+            image_small: row.image_small,
+            image_large: row.image_large,
+          };
+        });
+        return next;
+      });
+    });
+  }, [rows]);
+
+  // re-price whenever the registry grows (a card selected earlier finally has a value)
+  const selectionKey = value.vaultIds.join(",");
+  useEffect(() => {
+    if (!selectionKey) return;
+    emit(value.vaultIds, value.points);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on the selection and registry size
+  }, [selectionKey, Object.keys(known).length]);
+
+  const toggle = (row: VaultRow) => {
+    if (disabled) return;
+    const has = selected.has(row.id);
+    if (!has && value.vaultIds.length >= maxCards) {
+      sfx.error();
+      return;
+    }
+    const nextIds = has ? value.vaultIds.filter((id) => id !== row.id) : [...value.vaultIds, row.id];
+    if (!has) sfx.flip();
+    const registry = {
+      ...known,
+      [row.id]: {
+        value: Number(row.buyback_points_snapshot || 0),
+        name: row.card_name,
+        image_small: row.image_small,
+        image_large: row.image_large,
+      },
+    };
+    setKnown(registry);
+    emit(nextIds, value.points, registry);
+  };
+
+  const setPoints = (next: number) => {
+    if (disabled) return;
+    const clamped = Number.isFinite(next) ? Math.max(0, Math.floor(next)) : 0;
+    setPointsText(clamped ? String(clamped) : "");
+    emit(value.vaultIds, clamped);
+  };
+
+  const addPoints = (delta: number) => {
+    const next = Math.max(0, value.points + delta);
+    if (delta > 0) {
+      sfx.coin();
+      setBonusFlash((n) => n + 1);
+    }
+    setPoints(next);
+  };
+
+  const tierName = (code: string | null | undefined) => {
+    if (!code) return th ? "ไม่ระบุ" : "—";
+    const row = tiers.find((t) => t.code === code);
+    return row ? (th ? row.name_th : row.name_en) : code;
+  };
+
+  if (!active) return null;
+
+  const overBudget = value.stakeValue > config.max_value;
+
+  return (
+    <div className="flex min-h-0 flex-col gap-3">
+      {/* ── summary ─────────────────────────────────────────────────────── */}
+      <div className="relative overflow-hidden rounded-xl border border-white/[0.08] bg-gradient-to-br from-violet/[0.09] via-transparent to-cyan/[0.06] p-3">
+        <div className="pointer-events-none absolute -right-10 -top-10 h-28 w-28 rounded-full bg-violet/20 blur-2xl" />
+        <div className="flex items-end justify-between gap-3">
+          <div>
+            <div className="text-[9.5px] font-semibold uppercase tracking-[0.16em] text-white/55">
+              {label ? label[th ? 0 : 1] : th ? "เดิมพันรวม" : "Total stake"}
+            </div>
+            <div className="mt-0.5 flex items-baseline gap-1.5">
+              <span className="font-display text-2xl font-extrabold leading-none tabular-nums text-white">
+                {fmt(value.stakeValue)}
+              </span>
+              <span className="text-[11px] font-medium text-white/55">{th ? "พอยต์" : "pts"}</span>
+            </div>
+          </div>
+          <div className="text-right text-[10px] leading-4">
+            <div className="text-white/55">
+              {th ? "การ์ด" : "cards"}{" "}
+              <span className="font-semibold tabular-nums text-white/75">{value.cards}</span>
+              {value.cardValue > 0 && (
+                <span className="ml-1 text-emerald-300/80">
+                  → {fmt(value.cardValue)}
+                  <span className="ml-0.5 text-[9px] text-emerald-300/60">
+                    (+{config.card_bonus_percent}%)
+                  </span>
+                </span>
+              )}
+            </div>
+            <div className="text-white/55">
+              {th ? "พอยต์" : "points"}{" "}
+              <span className="font-semibold tabular-nums text-gold">{fmt(value.points)}</span>
+            </div>
+          </div>
+        </div>
+
+        {value.cardValue > 0 && (
+          <div className="mt-2 flex items-center gap-1.5 rounded-lg bg-emerald-400/[0.07] px-2 py-1 text-[9.5px] leading-3 text-emerald-200/70">
+            <Sparkles className="h-2.5 w-2.5 shrink-0" />
+            {th
+              ? `ใช้การ์ดได้โบนัส +${config.card_bonus_percent}% (${fmt(value.cardValueRaw)} → ${fmt(value.cardValue)})`
+              : `Cards earn +${config.card_bonus_percent}% (${fmt(value.cardValueRaw)} → ${fmt(value.cardValue)})`}
+          </div>
+        )}
+
+        {overBudget && (
+          <div className="mt-2 flex items-center gap-1.5 text-[9.5px] text-amber-200/80">
+            <X className="h-2.5 w-2.5" />
+            {th ? `เกินเพดาน ${fmt(config.max_value)}` : `Over the ${fmt(config.max_value)} limit`}
+          </div>
+        )}
+      </div>
+
+      {/* ── points row ──────────────────────────────────────────────────── */}
+      <div>
+        <div className="mb-1.5 flex items-center justify-between">
+          <span className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-white/55">
+            <Coins className="h-3 w-3 text-gold" /> {th ? "เติมพอยต์" : "Top up with points"}
+          </span>
+          {wallet !== null && (
+            <span className="text-[10px] tabular-nums text-white/55">
+              {th ? "มี" : "have"} {fmt(wallet)}
+            </span>
+          )}
+        </div>
+        <div className="flex gap-1.5">
+          <Input
+            className="h-9 flex-1 text-xs tabular-nums"
+            inputMode="numeric"
+            value={pointsText}
+            disabled={disabled}
+            onChange={(e) => setPoints(Number(e.target.value.replace(/[^0-9]/g, "")) || 0)}
+            placeholder={th ? `ขั้นต่ำ ${config.min_points}` : `min ${config.min_points}`}
+            aria-label={th ? "จำนวนพอยต์" : "Points"}
+          />
+          <div className="flex gap-1">
+            {quickPoints.map((amount) => (
+              <button
+                key={amount}
+                type="button"
+                disabled={disabled}
+                onClick={() => addPoints(amount)}
+                className="h-9 rounded-lg border border-white/10 bg-white/[0.03] px-2 text-[10px] font-semibold tabular-nums text-white/55 transition hover:border-gold/40 hover:text-gold disabled:opacity-40"
+              >
+                +{amount >= 1000 ? `${amount / 1000}k` : amount}
+              </button>
+            ))}
+            {value.points > 0 && (
+              <button
+                type="button"
+                disabled={disabled}
+                onClick={() => setPoints(0)}
+                aria-label={th ? "ล้างพอยต์" : "Clear points"}
+                className="h-9 rounded-lg border border-white/10 px-2 text-white/55 transition hover:border-red-400/40 hover:text-red-300"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* ── vault picker ────────────────────────────────────────────────── */}
+      <div className="min-h-0">
+        <div className="mb-1.5 flex items-center justify-between gap-2">
+          <span className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-white/55">
+            <Layers className="h-3 w-3 text-violet-200" /> {th ? "เลือกการ์ด" : "Pick cards"}{" "}
+            <span className="tabular-nums text-white/55">
+              {value.cards}/{maxCards}
+            </span>
+          </span>
+          {hint && <span className="text-[9.5px] text-white/55">{hint[th ? 0 : 1]}</span>}
+        </div>
+
+        <div className="flex gap-1.5">
+          <label className="relative block flex-1">
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3 w-3 -translate-y-1/2 text-white/55" />
+            <Input
+              className="h-8 pl-7 text-[11px]"
+              value={search}
+              disabled={disabled}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder={th ? "ค้นหาการ์ด…" : "Search cards…"}
+            />
+          </label>
+          <select
+            value={tier}
+            disabled={disabled}
+            onChange={(e) => setTier(e.target.value)}
+            aria-label={th ? "ระดับ" : "Tier"}
+            className="h-8 max-w-[8.5rem] rounded-lg border border-white/12 bg-black/30 px-2 text-[11px] text-white/70 outline-none focus:border-violet/70"
+          >
+            <option value="">{th ? "ทุกระดับ" : "All tiers"}</option>
+            {tiers.map((t) => (
+              <option key={t.code} value={t.code}>
+                {th ? t.name_th : t.name_en}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        <div className="mt-1.5 max-h-[15.5rem] min-h-[6rem] overflow-y-auto overscroll-contain rounded-lg border border-white/[0.06] bg-black/20 p-1.5">
+          {!userId ? (
+            <p className="px-2 py-6 text-center text-[11px] text-white/55">
+              {th ? "เข้าสู่ระบบเพื่อใช้การ์ดของคุณ" : "Sign in to use your cards"}
+            </p>
+          ) : loading && !rows?.length ? (
+            <div className="grid grid-cols-4 gap-1.5">
+              {Array.from({ length: 8 }).map((_, i) => (
+                <Skeleton key={i} className="h-24" />
+              ))}
+            </div>
+          ) : rows?.length ? (
+            <div className="grid grid-cols-4 gap-1.5">
+              {rows.map((row) => {
+                const on = selected.has(row.id);
+                return (
+                  <button
+                    key={row.id}
+                    type="button"
+                    aria-pressed={on}
+                    disabled={disabled}
+                    onClick={() => toggle(row)}
+                    className={`relative min-w-0 rounded-md border p-1 text-left transition ${
+                      on
+                        ? "border-violet/70 bg-violet/10 ring-1 ring-violet/40"
+                        : "border-white/[0.07] bg-white/[0.02] hover:border-white/20 hover:bg-white/[0.05]"
+                    }`}
+                  >
+                    {on && (
+                      <span className="absolute right-1 top-1 z-10 flex h-4 w-4 items-center justify-center rounded-full bg-violet text-white">
+                        <Check className="h-2.5 w-2.5" />
+                      </span>
+                    )}
+                    <CardImage
+                      src={row.image_small}
+                      fallbackSrc={row.image_large}
+                      alt={row.card_name}
+                      className="w-full rounded-md"
+                      sizes="90px"
+                    />
+                    <div className="mt-1 truncate text-[9px] font-medium leading-3 text-white/75">{row.card_name}</div>
+                    <div className="truncate text-[8px] leading-3 text-white/55">{tierName(row.rarity_tier)}</div>
+                    <div className="text-[9px] font-bold leading-3 tabular-nums text-gold">
+                      {fmt(Number(row.buyback_points_snapshot || 0))}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          ) : (
+            <p className="px-2 py-6 text-center text-[11px] text-white/55">
+              {query ? (th ? "ไม่พบการ์ดที่ค้นหา" : "No cards match") : th ? "ยังไม่มีการ์ดในคลัง" : "Your vault is empty"}
+            </p>
+          )}
+        </div>
+
+        {selectedRows.length > 0 && (
+          <div className="mt-1.5 flex items-center justify-between gap-2">
+            <div className="flex min-w-0 items-center -space-x-1.5">
+              {selectedRows.slice(0, 8).map((row) => (
+                <span
+                  key={row.id}
+                  className="slot-pop h-7 w-6 overflow-hidden rounded border border-[#141722] bg-[#0d1118]"
+                  title={row.card_name}
+                >
+                  <CardImage
+                    src={row.image_small}
+                    fallbackSrc={row.image_large}
+                    alt={row.card_name}
+                    className="rounded-none"
+                    sizes="24px"
+                  />
+                </span>
+              ))}
+              {value.cards > 8 && <span className="ml-2 text-[10px] text-white/55">+{value.cards - 8}</span>}
+            </div>
+            <button
+              type="button"
+              disabled={disabled}
+              onClick={() => emit([], 0)}
+              className="shrink-0 text-[10px] text-white/55 underline decoration-white/20 underline-offset-2 transition hover:text-white/70"
+            >
+              {th ? "ล้างทั้งหมด" : "Clear"}
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** Small shared "stake is ready to play" guard used by all three boards. */
+export function useStakeReady(value: StakeValue) {
+  return value.ready && value.stakeValue > 0;
+}
+
+/** Shared card-shaped empty slot for the games' "what you will receive" panels. */
+export function StakeHint({ children }: { children: React.ReactNode }) {
+  return (
+    <Card className="border-dashed bg-transparent p-3 text-[11px] leading-4 text-white/55">{children}</Card>
+  );
+}
+
+export { EMPTY_STAKE };
+export const stakeButtonLabel = (th: boolean) => (th ? "เริ่มรอบ" : "Play round");
+export const stakeSignInLabel = (th: boolean) => (th ? "เข้าสู่ระบบ" : "Sign in");
+export const StakeButton = Button;
+
+/** Shown when the public config read failed: the board runs on baked-in defaults. */
+export function ConfigWarning({ show, th }: { show: boolean; th: boolean }) {
+  if (!show) return null;
+  return (
+    <div
+      role="status"
+      className="mt-4 flex items-start gap-2 rounded-lg border border-amber-400/25 bg-amber-400/[0.06] px-3 py-2 text-[11px] leading-relaxed text-amber-200/85"
+    >
+      <span className="mt-[3px] h-1.5 w-1.5 shrink-0 rounded-full bg-amber-300" aria-hidden />
+      {th
+        ? "อ่านค่าตั้งต้นจากเซิร์ฟเวอร์ไม่ได้ กำลังใช้ค่ามาตรฐานชั่วคราว — ตัวเลขจริงจะยืนยันตอนเริ่มรอบ"
+        : "Could not read the live settings; using defaults for now. Real numbers are confirmed when the round starts."}
+    </div>
+  );
+}
