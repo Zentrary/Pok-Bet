@@ -22,13 +22,29 @@ The result is clamped to the administrator's configured cap. The browser display
 
 ## Admin controls and safe defaults
 
-After applying the migration, open **Admin → Settings**:
+Game tuning has its own page, **Admin → จัดการเกม / Games** (`/admin/games`); it is no longer
+part of *Store settings*:
 
 - `upgrade_enabled`: **on** (set to enabled so the game is playable). Switch it off at any time to block new attempts.
 - `upgrade_max_chance`: whole number from 1 to 70; values above 70 are rejected by the database.
 - `upgrade_difficulty`: 25–200%; higher values make upgrades easier, lower values make them harder.
 
-Only the safe public configuration (enabled, cap, difficulty) is returned to the game UI. The rest of `tcg_settings` remains protected by its existing policies.
+All three are committed atomically through `tcg_admin_save_upgrade_config`. Only the safe public
+configuration (enabled, cap, difficulty, adult confirmation flag) is returned to the game UI. The
+rest of `tcg_settings` remains protected by its existing policies.
+
+## Age gate
+
+The in-game checkbox was replaced by a one-time dialog shown when the game opens:
+
+- **ใช่ / Yes** → the answer is stored, the game becomes playable and the dialog never returns.
+- **ไม่ใช่ / No** → the player is sent back to the home page.
+
+Confirmations are persisted in `tcg_profiles.adult_confirmed_at` through `tcg_confirm_adult()`,
+which also writes an audit row, so the question does not reappear on another device or after
+clearing browser storage. A profile age of 18+ (set in *Account → Profile*) skips the dialog
+entirely, and `tcg_upgrade_cards` accepts a player who either has an 18+ profile age or a recorded
+confirmation. A player who cancels the dialog can reopen it with the Upgrade button.
 
 ## Filters and eligibility
 
