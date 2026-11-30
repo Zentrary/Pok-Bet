@@ -75,6 +75,10 @@ export function CrashGame() {
   const { config, loading: configLoading, usingDefaults: warnedDefaults } = useGameConfig();
   const { rows: history, reload: reloadHistory } = useRoundHistory("crash", profile?.id ?? null);
   const [wallet, setWallet] = useState<number | null>(null);
+  // CHANGED (suggestion 3): a round left alive from a previous visit. Starting a new round
+  // forfeits it server-side, so surface it and offer a cash-out instead of a silent loss.
+  const [stale, setStale] = useState<{ round_id: string; survives_to: number; edge_percent: number; stake_value: number } | null>(null);
+  const [staleBusy, setStaleBusy] = useState(false);
   const [pointsText, setPointsText] = useState("");
   const [phase, setPhase] = useState<Phase>("idle");
   const [round, setRound] = useState<CrashStart | null>(null);
@@ -122,6 +126,52 @@ export function CrashGame() {
         setWallet(balance === undefined || balance === null ? null : Number(balance));
       });
   }, [profile]);
+
+  // CHANGED (suggestion 3): look for a live round left over from a previous visit. death_step is
+  // not selected (and not readable) — only the public-safe columns needed to show the cash-out.
+  useDeferredEffect(() => {
+    if (!profile) {
+      setStale(null);
+      return;
+    }
+    void supabase
+      .from("tcg_crash_rounds")
+      .select("id,survives_to,edge_percent,stake_value")
+      .eq("user_id", profile.id)
+      .eq("status", "alive")
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (!data) {
+          setStale(null);
+          return;
+        }
+        const d = data as { id: string; survives_to: number; edge_percent: number; stake_value: number };
+        setStale({ round_id: d.id, survives_to: Number(d.survives_to), edge_percent: Number(d.edge_percent), stake_value: Number(d.stake_value) });
+      });
+  }, [profile]);
+
+  const cashStale = async () => {
+    if (!stale || staleBusy) return;
+    setStaleBusy(true);
+    const { data, error } = await supabase.rpc("tcg_crash_cashout", { p_round_id: stale.round_id });
+    setStaleBusy(false);
+    if (error) {
+      if (error.message.includes("NOTHING_TO_CASH")) {
+        push(th ? "รอบนี้ยังไม่มีตัวคูณ — เริ่มรอบใหม่จะทิ้งรอบนี้" : "No multiplier yet — starting a new round forfeits this one", "error");
+      } else {
+        push(th ? "ถอนรอบค้างไม่สำเร็จ" : "Could not cash out the unfinished round", "error");
+      }
+      return;
+    }
+    const payload = data as CrashCashout;
+    push(th ? `ถอนรอบค้าง +${fmt(payload.payout_points)} พอยต์` : `Cashed unfinished round +${fmt(payload.payout_points)} pts`, "success");
+    if (typeof payload.balance === "number") setWallet(payload.balance);
+    setStale(null);
+    void refresh();
+    void reloadHistory();
+  };
 
   const points = Math.max(0, Math.floor(Number(pointsText) || 0));
   const stakeValue = points;
@@ -264,6 +314,7 @@ export function CrashGame() {
 
     const payload = data as CrashStart;
     operationKey.current = null;
+    setStale(null); // CHANGED: the server just forfeited any previous live round
     setRound(payload);
     roundRef.current = { round_id: payload.round_id };
     aliveRef.current = true;
@@ -342,6 +393,22 @@ export function CrashGame() {
           </Badge>
         </div>
       </div>
+
+      {/* CHANGED (suggestion 3): unfinished-round banner — cash out before a new round forfeits it */}
+      {stale && phase === "idle" && (
+        <div className="relative mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-400/30 bg-amber-400/[0.07] px-3 py-2.5">
+          <div className="text-[11px] leading-4 text-amber-100/85">
+            {th ? "มีรอบค้างอยู่" : "Unfinished round"} ×{Math.pow(1 / (1 - stale.edge_percent / 100), stale.survives_to).toFixed(2)}
+            {" · "}{th ? "เดิมพัน" : "stake"} {fmt(stale.stake_value)}
+            <span className="block text-[10px] text-amber-200/60">
+              {th ? "เริ่มรอบใหม่จะทิ้งรอบนี้ — ถอนก่อนถ้ายังอยากได้" : "A new round forfeits this one — cash out first if you want it"}
+            </span>
+          </div>
+          <Button variant="gold" size="sm" loading={staleBusy} onClick={() => void cashStale()}>
+            {th ? "ถอนทันที" : "Cash out now"}
+          </Button>
+        </div>
+      )}
 
       <div className="relative mt-5 grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,300px)]">
         {/* ── the climb ─────────────────────────────────────────────────── */}

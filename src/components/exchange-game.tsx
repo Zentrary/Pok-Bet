@@ -132,7 +132,8 @@ export function ExchangeGame() {
       details: [
         { label: th ? "พอยต์ที่ใช้" : "Points spent", from: fmt(points), to: "" },
         { label: th ? "มูลค่าสุทธิ" : "Net value", from: fmt(netForCard), to: "" },
-        { label: th ? "การ์ดที่ได้" : "You receive", from: th ? "สุ่มในช่วง ±50%" : "Random in a ±50% window", to: "" },
+        // CHANGED: the draw window is 0.5×–2× the net value, not a symmetric ±50%
+        { label: th ? "การ์ดที่ได้" : "You receive", from: th ? "สุ่มในช่วง 0.5×–2× ของมูลค่าสุทธิ" : "Random card worth 0.5×–2× net value", to: "" },
       ],
       confirmText: th ? "แลกเลย" : "Exchange",
       tone: "danger",

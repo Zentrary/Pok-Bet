@@ -85,6 +85,11 @@ export function TradeUpGame() {
 
   const targetTier = pickedTier && pickedTier !== "mixed" ? nextTierOf(pickedTier) : null;
   const chance = Math.min(92, Math.max(5, 100 - Number(config.tradeup_fee_percent || 10)));
+  // CHANGED (item 3): the reward is one card of the next tier, so the stake cannot exceed the
+  // best card that tier holds. The server refuses it (STAKE_ABOVE_TIER); mirror the cap here so
+  // the player sees the limit and cannot burn points on a round that can only lose value.
+  const tierCap = pickedTier ? Number(config.tradeup_tier_caps?.[pickedTier] ?? 0) : 0;
+  const overCap = tierCap > 0 && stake.stakeValue > tierCap;
   const canPlay =
     Boolean(profile) &&
     config.tradeup_enabled &&
@@ -94,6 +99,7 @@ export function TradeUpGame() {
     stake.cards >= REQUIRED &&
     stake.cards <= 20 &&
     Boolean(targetTier) &&
+    !overCap &&
     stake.ready;
 
   const resetBoard = () => {
@@ -138,6 +144,13 @@ export function TradeUpGame() {
       else if (m.includes("LEGAL_CONFIRMATION_REQUIRED")) push(th ? "ต้องยืนยันเงื่อนไขก่อนเล่น" : "Legal confirmation required", "error");
       else if (m.includes("MIXED_TIERS")) push(th ? "ต้องเลือกการ์ดระดับเดียวกันทั้งหมด" : "All cards must be the same tier", "error");
       else if (m.includes("TOP_TIER")) push(th ? "ระดับสูงสุดแลกต่อไม่ได้แล้ว" : "The top tier cannot be traded up", "error");
+      // CHANGED (item 3): over-tier stake — explain the cap instead of a generic failure
+      else if (m.includes("STAKE_ABOVE_TIER")) push(
+        th
+          ? `เดิมพันเกินมูลค่าการ์ดระดับเป้าหมาย (สูงสุด ${fmt(tierCap)}) — ลดการ์ดหรือพอยต์ลง`
+          : `Stake exceeds the target tier's best card (max ${fmt(tierCap)}) — use fewer cards or points`,
+        "error",
+      );
       else if (m.includes("CARDS_UNAVAILABLE")) push(th ? "การ์ดที่เลือกไม่พร้อมแล้ว — รีเฟรชคลัง" : "Those cards are no longer available — refresh your vault", "error");
       else if (m.includes("DAILY_LIMIT_REACHED")) push(th ? "ถึงเพดานรอบต่อวันแล้ว" : "Daily round limit reached", "error");
       else if (m.includes("GAME_DISABLED")) push(th ? "เกมปิดชั่วคราว" : "Game is disabled", "error");
@@ -257,6 +270,29 @@ export function TradeUpGame() {
                   ? `เลือกอีก ${Math.max(0, REQUIRED - stake.cards)} ใบ (${tierName(pickedTier, th)})`
                   : `${Math.max(0, REQUIRED - stake.cards)} more card(s) from ${tierName(pickedTier, th)}`}
           </div>
+          {/* CHANGED (item 3): show the target tier's value ceiling, and warn before the player
+              commits a stake the reward cannot match. */}
+          {pickedTier && tierCap > 0 && (
+            <div
+              className={`mt-2 flex items-center justify-between gap-2 rounded-lg border px-2.5 py-2 text-[10px] leading-4 ${
+                overCap
+                  ? "border-amber-400/30 bg-amber-400/[0.07] text-amber-200/85"
+                  : "border-white/10 bg-white/[0.02] text-white/55"
+              }`}
+            >
+              <span>
+                {th ? "มูลค่าสูงสุดที่แลกได้" : "Max stake for this tier"}
+              </span>
+              <span className="font-mono font-bold tabular-nums">{fmt(tierCap)}</span>
+            </div>
+          )}
+          {overCap && (
+            <p className="mt-1.5 text-[10px] leading-4 text-amber-200/80">
+              {th
+                ? `เดิมพัน ${fmt(stake.stakeValue)} เกินเพดาน ${fmt(tierCap)} — การ์ดที่ออกมีค่าไม่เกินนี้ ลดการ์ดหรือพอยต์ลงเพื่อไม่ให้ขาดทุน`
+                : `Stake ${fmt(stake.stakeValue)} is over the ${fmt(tierCap)} ceiling — the reward card cannot be worth more, so reduce cards or points`}
+            </p>
+          )}
           <Button
             className="mt-2 w-full"
             variant="gold"

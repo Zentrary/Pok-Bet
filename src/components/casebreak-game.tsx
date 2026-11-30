@@ -201,6 +201,8 @@ export function CaseBreakGame() {
             disabled={busy || phase !== "idle"}
             label={[th ? "มูลค่ากอง" : "Case value", "Case value"]}
             hint={[th ? `สูงสุด ${config.casebreak_max_cards} ใบ` : `max ${config.casebreak_max_cards} cards`, ""]}
+            quickPick={config.casebreak_max_cards}
+            allowMixed
             refreshSignal={refreshSignal}
           />
           <div className="mt-2 flex items-center justify-between rounded-lg border border-white/10 bg-white/[0.02] px-2.5 py-2 text-[10px]">
