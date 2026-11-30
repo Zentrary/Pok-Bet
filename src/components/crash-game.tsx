@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowUpRight, Flame, Info, ShieldQuestion, TrendingUp } from "lucide-react";
-import { DEFAULT_STAKE_CONFIG, ConfigWarning, type StakeConfig } from "@/components/stake-builder";
+import { ConfigWarning } from "@/components/stake-builder";
 import { useConfirm } from "@/components/confirm";
 import { useAuth, useToast } from "@/components/providers";
 import { Badge, Button, Card, Input, Skeleton } from "@/components/ui";
@@ -12,6 +12,7 @@ import { useI18n } from "@/lib/i18n";
 import { supabase } from "@/lib/supabase";
 import { fmt, uid } from "@/lib/utils";
 import { sfx } from "@/lib/sound";
+import { useGameConfig, useRoundHistory } from "@/lib/use-game-config";
 
 /**
  * Crash.
@@ -71,9 +72,8 @@ export function CrashGame() {
   const { push } = useToast();
   const confirm = useConfirm();
 
-  const [config, setConfig] = useState<StakeConfig>(DEFAULT_STAKE_CONFIG);
-  const [configLoading, setConfigLoading] = useState(true);
-  const [warnedDefaults, setWarnedDefaults] = useState(false);
+  const { config, loading: configLoading, usingDefaults: warnedDefaults } = useGameConfig();
+  const { rows: history, reload: reloadHistory } = useRoundHistory("crash", profile?.id ?? null);
   const [wallet, setWallet] = useState<number | null>(null);
   const [pointsText, setPointsText] = useState("");
   const [phase, setPhase] = useState<Phase>("idle");
@@ -83,17 +83,24 @@ export function CrashGame() {
   const [nextMultiplier, setNextMultiplier] = useState(1);
   const [cashed, setCashed] = useState<CrashCashout | null>(null);
   const [busy, setBusy] = useState(false);
-  const [history, setHistory] = useState<{ created_at: string; won: boolean; stake_value: number; payout_value: number }[]>([]);
   const [peak, setPeak] = useState(1);
   const stepping = useRef(false);
   // reading the edge inside the interval callback must not restart the interval
   const edgeRef = useRef(3);
+  // The tick loop used to call a `useCallback` captured before the round existed, so `advance`
+  // always saw `round === null` and returned "error" — the multiplier never moved and only
+  // cash-out (a different callback) ever worked. The loop now reads the round from refs.
+  const roundRef = useRef<{ round_id: string } | null>(null);
+  const aliveRef = useRef(false);
+  // "take me out at x" — the server still decides each step, the client just presses cash-out
+  const [autoCashAt, setAutoCashAt] = useState<number | null>(null);
+  const autoCashRef = useRef<number | null>(null);
   const operationKey = useRef<string | null>(null);
   const timer = useRef<number | null>(null);
 
   const clearTimer = () => {
     if (timer.current !== null) {
-      window.clearInterval(timer.current);
+      window.clearTimeout(timer.current);
       timer.current = null;
     }
   };
@@ -101,36 +108,20 @@ export function CrashGame() {
   useEffect(() => () => clearTimer(), []);
 
   useDeferredEffect(() => {
-    void Promise.all([
-      supabase.rpc("tcg_games_public_config"),
-      profile ? supabase.from("tcg_wallets").select("balance_points").eq("user_id", profile.id).maybeSingle() : Promise.resolve({ data: null }),
-    ]).then(([cfg, walletRow]) => {
-      if (cfg.data) setConfig({ ...DEFAULT_STAKE_CONFIG, ...(cfg.data as Partial<StakeConfig>) });
-      const balance = (walletRow.data as { balance_points: number } | null)?.balance_points;
-      setWallet(balance === undefined || balance === null ? null : Number(balance));
-    })
-      .catch(() => {
-        // A failed read must not leave the board on skeletons forever: fall back to the
-        // baked-in defaults and let the individual round calls report real problems.
-        setWarnedDefaults(true);
-      })
-      .finally(() => {
-        setConfigLoading(false);
+    if (!profile) {
+      setWallet(null);
+      return;
+    }
+    void supabase
+      .from("tcg_wallets")
+      .select("balance_points")
+      .eq("user_id", profile.id)
+      .maybeSingle()
+      .then(({ data }) => {
+        const balance = (data as { balance_points: number } | null)?.balance_points;
+        setWallet(balance === undefined || balance === null ? null : Number(balance));
       });
   }, [profile]);
-
-  const loadHistory = useCallback(async () => {
-    if (!profile) return;
-    const { data } = await supabase
-      .from("tcg_game_rounds")
-      .select("created_at,won,stake_value,payout_value")
-      .eq("game", "crash")
-      .order("created_at", { ascending: false })
-      .limit(8);
-    setHistory((data as typeof history | null) ?? []);
-  }, [profile]);
-
-  useDeferredEffect(() => void loadHistory(), [loadHistory]);
 
   const points = Math.max(0, Math.floor(Number(pointsText) || 0));
   const stakeValue = points;
@@ -153,42 +144,13 @@ export function CrashGame() {
     points <= maxStake &&
     (wallet === null || points <= wallet);
 
-  /** One server step. Returns the new status so the loop can stop. */
-  const advance = useCallback(async (): Promise<"alive" | "busted" | "cashed" | "error"> => {
-    if (!round || stepping.current) return "error";
-    stepping.current = true;
-    const { data, error } = await supabase.rpc("tcg_crash_step", { p_round_id: round.round_id });
-    stepping.current = false;
-    if (error) return "error";
-    const payload = data as CrashStep;
-    if (payload.status === "busted") {
-      // the bust lands on the *next* multiplier, so show the round that killed it
-      setMultiplier(payload.multiplier * (1 / (1 - edgeRef.current / 100)));
-      setStep(payload.step);
-      setPhase("busted");
-      clearTimer();
-      sfx.land(false);
-      void loadHistory();
-      return "busted";
-    }
-    setStep(payload.step);
-    setMultiplier(payload.multiplier);
-    setPeak((p) => Math.max(p, payload.multiplier));
-    setNextMultiplier(payload.next_multiplier ?? payload.multiplier);
-    sfx.tick();
-    if (payload.step >= STEP_CAP) {
-      // safety valve: no round should ever need this many steps
-      clearTimer();
-      return "alive";
-    }
-    return "alive";
-  }, [loadHistory, round]);
-
   const cashOut = useCallback(async () => {
-    if (!round || phase !== "running" || busy) return;
+    const current = roundRef.current;
+    if (!current || !aliveRef.current || busy) return;
     clearTimer();
+    aliveRef.current = false;
     setBusy(true);
-    const { data, error } = await supabase.rpc("tcg_crash_cashout", { p_round_id: round.round_id });
+    const { data, error } = await supabase.rpc("tcg_crash_cashout", { p_round_id: current.round_id });
     setBusy(false);
     if (error) {
       push(th ? "ถอนไม่สำเร็จ กรุณาลองใหม่" : "Cash-out failed, try again", "error");
@@ -198,14 +160,69 @@ export function CrashGame() {
     }
     const payload = data as CrashCashout;
     setCashed(payload);
-    setStep(payload.step);
-    setMultiplier(payload.multiplier);
+    setStep(Number(payload.step) || 0);
+    setMultiplier(Number(payload.multiplier) || 1);
     setPhase("cashed");
     sfx.coin();
     void refresh();
-    void loadHistory();
+    void reloadHistory();
     if (typeof payload.balance === "number") setWallet(payload.balance);
-  }, [busy, loadHistory, phase, push, refresh, round, th]);
+  }, [busy, push, refresh, reloadHistory, th]);
+
+
+  /** One server step. Returns the new status so the loop can stop. */
+  const advance = useCallback(async (): Promise<"alive" | "busted" | "cashed" | "error"> => {
+    const current = roundRef.current;
+    if (!current || !aliveRef.current) return "error";
+    if (stepping.current) return "alive";
+    stepping.current = true;
+    const { data, error } = await supabase.rpc("tcg_crash_step", { p_round_id: current.round_id });
+    stepping.current = false;
+    if (error) {
+      // A dropped step means the client no longer knows the truth. Stop the ladder and let the
+      // player press cash-out, which asks the server to settle whatever state the round is in.
+      clearTimer();
+      push(th ? "สัญญาณขาด — กดถอนเพื่อปิดรอบ" : "Connection lost — press cash out to settle", "error");
+      return "error";
+    }
+    const payload = data as CrashStep;
+    if (payload.status === "busted") {
+      aliveRef.current = false;
+      setMultiplier(Number(payload.multiplier) || 1);
+      setStep(Number(payload.step) || 0);
+      // peak is a multiplier, not a step index — this used to store the step count and print
+      // nonsense like "peak ×24.00"
+      setPeak((p) => Math.max(p, payload.multiplier));
+      setPhase("busted");
+      clearTimer();
+      sfx.land(false);
+      void reloadHistory();
+      return "busted";
+    }
+    if (payload.status === "cashed") {
+      // the round was settled elsewhere (another tab, or the auto-cash-out below)
+      aliveRef.current = false;
+      clearTimer();
+      return "cashed";
+    }
+    setStep(Number(payload.step) || 0);
+    setMultiplier(Number(payload.multiplier) || 1);
+    setPeak((p) => Math.max(p, payload.multiplier));
+    setNextMultiplier(payload.next_multiplier ?? payload.multiplier);
+    sfx.tick();
+    // auto cash-out: the interval fires this again next tick, so a reachable target settles
+    const target = autoCashRef.current;
+    if (target !== null && payload.multiplier >= target) {
+      void cashOut();
+      return "cashed";
+    }
+    if (payload.step >= STEP_CAP) clearTimer();
+    return "alive";
+  }, [cashOut, push, reloadHistory, th]);
+
+  useEffect(() => {
+    autoCashRef.current = autoCashAt;
+  }, [autoCashAt]);
 
   const start = async () => {
     if (!canStart) return;
@@ -248,21 +265,37 @@ export function CrashGame() {
     const payload = data as CrashStart;
     operationKey.current = null;
     setRound(payload);
+    roundRef.current = { round_id: payload.round_id };
+    aliveRef.current = true;
     setStep(0);
     setMultiplier(1);
     setPeak(1);
     setNextMultiplier(Number(payload.next_multiplier ?? 1));
     setCashed(null);
+    setAutoCashAt(null);
     setPhase("running");
     setWallet((w) => (w === null ? w : w - points));
     sfx.open();
     clearTimer();
-    timer.current = window.setInterval(() => void advance(), STEP_MS);
+    // A timeout chain, not an interval: a slow round trip must never let two steps overlap
+    // (the old 1100 ms interval could fire a second step while the first was still in flight).
+    const tick = () => {
+      timer.current = null;
+      void advance().then((status) => {
+        if (status === "alive" && aliveRef.current) {
+          timer.current = window.setTimeout(tick, STEP_MS);
+        }
+      });
+    };
+    timer.current = window.setTimeout(tick, STEP_MS);
   };
 
-  // the loop lives on a ref-backed interval; make sure it stops with the phase
+  // the loop lives on a ref-backed timer; make sure it stops with the phase
   useEffect(() => {
-    if (phase !== "running") clearTimer();
+    if (phase !== "running") {
+      clearTimer();
+      aliveRef.current = false;
+    }
   }, [phase]);
 
   if (authLoading || configLoading) {
@@ -326,27 +359,41 @@ export function CrashGame() {
           />
 
           {/* A real chart, not a decorative arc: x = step, y = log(multiplier), so the curve is a
-              straight climb at a constant house edge. The last point is the live one. */}
+              straight climb at a constant house edge. The last point is the live one.
+              Hidden while idle: an empty plot with grid lines across it just reads as a glitch. */}
+          {phase !== "idle" && (
+          /* The wrapper owns the geometry. Given a width but no height, an <svg> takes its
+             height from the viewBox ratio (100:60) and grows far past the card, where
+             overflow-hidden clips the curve away — the plot then looks empty. */
+          <div className="pointer-events-none absolute inset-x-4 bottom-28 top-6">
           <svg
-            className="pointer-events-none absolute inset-x-4 bottom-28 top-6 w-[calc(100%-2rem)]"
+            className="h-full w-full"
             viewBox="0 0 100 60"
             preserveAspectRatio="none"
             aria-hidden
           >
             <defs>
               <linearGradient id="crash-fill" x1="0" y1="1" x2="0" y2="0">
-                <stop offset="0%" stopColor={phase === "busted" ? "#ef4444" : "#22d3ee"} stopOpacity="0.02" />
-                <stop offset="100%" stopColor={phase === "busted" ? "#ef4444" : "#22d3ee"} stopOpacity="0.28" />
+                <stop offset="0%" stopColor={phase === "busted" ? "#ef4444" : "#22d3ee"} stopOpacity="0.14" />
+                <stop offset="100%" stopColor={phase === "busted" ? "#ef4444" : "#22d3ee"} stopOpacity="0.42" />
               </linearGradient>
             </defs>
             {[15, 30, 45].map((y) => (
               <line key={y} x1="0" y1={y} x2="100" y2={y} stroke="#ffffff" strokeOpacity="0.05" strokeWidth="0.3" />
             ))}
             {(() => {
-              const max = Math.max(2, config.crash_max_multiplier);
-              const shown = Math.max(step, 1);
-              const x = Math.min(100, (step / Math.max(12, shown)) * 100);
-              const lift = (value: number) => Math.max(2, Math.min(58, (Math.log(value) / Math.log(max)) * 58));
+              // A fixed 24-step window: the point walks left→right over the first 24 steps and
+              // then pins to the right edge, so the line always reads as a climb instead of
+              // jumping back and forth as the step count grows.
+              const x = Math.min(100, (step / 24) * 100);
+              // Scale y to a ceiling just above the live multiplier rather than to the ×25 cap.
+              // Against the cap, every early round is a flat line pinned to the floor; here the
+              // curve always occupies the plot and visibly bends as the round heats up.
+              const ceiling = Math.max(1.35, multiplier * 1.15);
+              const lift = (value: number) => {
+                const share = Math.max(0, Math.min(1, (value - 1) / (ceiling - 1)));
+                return 2 + Math.pow(share, 0.8) * 54;
+              };
               const y = 60 - lift(multiplier);
               return (
                 <>
@@ -358,7 +405,10 @@ export function CrashGame() {
                     d={`M 0 60 L ${Math.max(0, x * 0.55)} ${60 - lift(1) * 0.55} L ${x} ${y}`}
                     fill="none"
                     stroke={phase === "busted" ? "#f87171" : "#22d3ee"}
-                    strokeWidth="0.8"
+                    strokeWidth="2.5"
+                    // non-scaling: the plot is stretched by preserveAspectRatio="none", which
+                    // would otherwise squash the line back down to a hairline
+                    vectorEffect="non-scaling-stroke"
                     strokeLinecap="round"
                     strokeLinejoin="round"
                   />
@@ -369,6 +419,8 @@ export function CrashGame() {
               );
             })()}
           </svg>
+          </div>
+          )}
 
           <div className="relative flex h-full min-h-[24rem] flex-col items-center justify-center px-6 text-center">
             {phase === "idle" && (
@@ -443,7 +495,7 @@ export function CrashGame() {
                       {th ? "เสียเดิมพัน" : "Stake lost"} {fmt(round?.stake_value ?? 0)} {th ? "พอยต์" : "pts"}
                     </p>
                     <div className="mt-4 flex justify-center gap-2">
-                      <Button variant="ghost" size="sm" onClick={() => { setPhase("idle"); setRound(null); setStep(0); setMultiplier(1); }}>
+                      <Button variant="ghost" size="sm" onClick={() => { setPhase("idle"); setRound(null); roundRef.current = null; setStep(0); setMultiplier(1); }}>
                         {th ? "เล่นใหม่" : "Play again"}
                       </Button>
                     </div>
@@ -465,7 +517,7 @@ export function CrashGame() {
                       )}
                     </p>
                     <div className="mt-4 flex justify-center gap-2">
-                      <Button variant="gold" size="sm" onClick={() => { setPhase("idle"); setRound(null); setStep(0); setMultiplier(1); setCashed(null); }}>
+                      <Button variant="gold" size="sm" onClick={() => { setPhase("idle"); setRound(null); roundRef.current = null; setStep(0); setMultiplier(1); setCashed(null); }}>
                         {th ? "เล่นอีกครั้ง" : "Play again"}
                       </Button>
                       <Link
@@ -520,6 +572,49 @@ export function CrashGame() {
                   +{amount >= 1000 ? `${amount / 1000}k` : amount}
                 </button>
               ))}
+            </div>
+            <div className="mt-2">
+              <div className="mb-1 flex items-center justify-between text-[10px]">
+                <span className="flex items-center gap-1 text-white/55">
+                  <Info className="h-2.5 w-2.5" /> {th ? "ถอนอัตโนมัติที่" : "Auto cash-out at"}
+                </span>
+                {autoCashAt !== null && (
+                  <button
+                    type="button"
+                    onClick={() => setAutoCashAt(null)}
+                    className="text-white/55 underline decoration-white/20 underline-offset-2 hover:text-white"
+                  >
+                    {th ? "ปิด" : "off"}
+                  </button>
+                )}
+              </div>
+              <div className="grid grid-cols-4 gap-1">
+                {[1.2, 1.5, 2, 3].map((at) => (
+                  <button
+                    key={at}
+                    type="button"
+                    disabled={phase === "running" || busy || at > Number(config.crash_max_multiplier || 25)}
+                    aria-pressed={autoCashAt === at}
+                    onClick={() => setAutoCashAt(autoCashAt === at ? null : at)}
+                    className={`h-8 rounded-lg border text-[10px] font-semibold tabular-nums transition disabled:opacity-30 ${
+                      autoCashAt === at
+                        ? "border-emerald-400/60 bg-emerald-500/15 text-emerald-300"
+                        : "border-white/10 bg-white/[0.03] text-white/55 hover:border-emerald-400/40 hover:text-emerald-300"
+                    }`}
+                  >
+                    ×{at}
+                  </button>
+                ))}
+              </div>
+              <p className="mt-1 text-[9px] leading-3 text-white/55">
+                {autoCashAt === null
+                  ? th
+                    ? "กดถอนเองเมื่อไหร่ก็ได้ — ใช้ปุ่มนี้ถ้าไม่ทัน"
+                    : "Press cash out yourself any time — use these if you cannot watch it"
+                  : th
+                    ? `จะถอนให้เองที่ ×${autoCashAt.toFixed(2)} ถ้าตัวคูณไปถึงก่อนแตก`
+                    : `Cashes out at ×${autoCashAt.toFixed(2)} if it gets there before the bust`}
+              </p>
             </div>
             {(tooSmall || tooBig) && (
               <p className="mt-1.5 text-[10px] text-amber-200/80">

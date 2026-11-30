@@ -1,17 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, Check, ShieldQuestion, Sparkles, X, Zap } from "lucide-react";
 import { CardImage } from "@/components/card-image";
-import {
-  StakeBuilder,
-  DEFAULT_STAKE_CONFIG,
-  EMPTY_STAKE,
-  ConfigWarning,
-  type StakeConfig,
-  type StakeValue,
-} from "@/components/stake-builder";
+import { StakeBuilder, EMPTY_STAKE, ConfigWarning, type StakeValue } from "@/components/stake-builder";
 import { useConfirm } from "@/components/confirm";
 import { useAuth, useToast } from "@/components/providers";
 import { Badge, Button, Card, Skeleton } from "@/components/ui";
@@ -19,6 +12,7 @@ import { useI18n } from "@/lib/i18n";
 import { supabase } from "@/lib/supabase";
 import { fmt, uid } from "@/lib/utils";
 import { sfx } from "@/lib/sound";
+import { useGameConfig, useRoundHistory } from "@/lib/use-game-config";
 
 /**
  * Trade-Up.
@@ -56,17 +50,12 @@ export function TradeUpGame() {
   const { push } = useToast();
   const confirm = useConfirm();
 
-  const [config, setConfig] = useState<StakeConfig>(DEFAULT_STAKE_CONFIG);
-  const [configLoading, setConfigLoading] = useState(true);
-  const [warnedDefaults, setWarnedDefaults] = useState(false);
+  const { config, loading: configLoading, usingDefaults: warnedDefaults, tierName, tierColor } = useGameConfig();
+  const { rows: history, reload: reloadHistory } = useRoundHistory("tradeup", profile?.id ?? null);
   const [stake, setStake] = useState<StakeValue>(EMPTY_STAKE);
-  const [tiers, setTiers] = useState<Record<string, { name_th: string; name_en: string; color: string | null }>>({});
   const [phase, setPhase] = useState<Phase>("idle");
   const [result, setResult] = useState<TradeUpResult | null>(null);
   const [busy, setBusy] = useState(false);
-  const [history, setHistory] = useState<
-    { created_at: string; won: boolean; tier_from: string | null; tier_to: string | null; payout_value: number; stake_value: number }[]
-  >([]);
   const operationKey = useRef<string | null>(null);
   const timers = useRef<number[]>([]);
 
@@ -76,98 +65,23 @@ export function TradeUpGame() {
     };
   }, []);
 
-  useEffect(() => {
-    let mounted = true;
-    void Promise.all([
-      supabase.rpc("tcg_games_public_config"),
-      supabase.from("tcg_rarity_tiers").select("code,name_th,name_en,color"),
-    ]).then(([cfg, tierRows]) => {
-      if (!mounted) return;
-      if (cfg.data) setConfig({ ...DEFAULT_STAKE_CONFIG, ...(cfg.data as Partial<StakeConfig>) });
-      const map: typeof tiers = {};
-      ((tierRows.data as { code: string; name_th: string; name_en: string; color: string | null }[] | null) ?? []).forEach(
-        (row) => {
-          map[row.code] = { name_th: row.name_th, name_en: row.name_en, color: row.color };
-        },
-      );
-      setTiers(map);
-    })
-      .catch(() => {
-        // A failed read must not leave the board on skeletons forever: fall back to the
-        // baked-in defaults and let the individual round calls report real problems.
-        if (mounted) setWarnedDefaults(true);
-      })
-      .finally(() => {
-        if (mounted) setConfigLoading(false);
-      });
-    return () => {
-      mounted = false;
-    };
-  }, []);
-
-  const loadHistory = useCallback(async () => {
-    if (!profile) return;
-    const { data } = await supabase
-      .from("tcg_game_rounds")
-      .select("created_at,won,stake_value,payout_value,detail")
-      .eq("game", "tradeup")
-      .order("created_at", { ascending: false })
-      .limit(6);
-    const rows = ((data as { created_at: string; won: boolean; stake_value: number; payout_value: number; detail: TradeUpResult }[] | null) ?? []).map(
-      (row) => ({
-        created_at: row.created_at,
-        won: row.won,
-        stake_value: Number(row.stake_value),
-        payout_value: Number(row.payout_value),
-        tier_from: row.detail?.tier_from ?? null,
-        tier_to: row.detail?.tier_to ?? null,
-      }),
-    );
-    setHistory(rows);
-  }, [profile]);
-
-  useEffect(() => {
-    void Promise.resolve().then(loadHistory);
-  }, [loadHistory]);
-
-  const tierName = (code: string | null | undefined) => {
-    if (!code) return "—";
-    const row = tiers[code];
-    return row ? (th ? row.name_th : row.name_en) : code;
-  };
-  const tierColor = (code: string | null | undefined) => (code && tiers[code]?.color) || "#8b93a7";
   const nextTierOf = (code: string) => TIER_ORDER[TIER_ORDER.indexOf(code as (typeof TIER_ORDER)[number]) + 1] ?? null;
 
   const enoughCards = stake.cards >= REQUIRED;
 
-  // The stake builder is tier-agnostic, so the tier of the current selection is read from the
-  // vault rows themselves. A selection that spans two tiers is refused here, before the round
-  // trip, because the server would reject it anyway.
+  /**
+   * The tier is chosen first, then the cards. It used to be the other way round — you picked five
+   * cards and only afterwards found out they were different tiers and the round was refused. Now
+   * the picker is locked to one tier, so that mistake cannot be made.
+   */
   const [pickedTier, setPickedTier] = useState<string | null>(null);
-  const [selectionTier, setSelectionTier] = useState<string | null>(null);
+  const [refreshSignal, setRefreshSignal] = useState(0);
   useEffect(() => {
-    if (!stake.vaultIds.length || !profile) {
-      void Promise.resolve().then(() => setSelectionTier(null));
-      return;
+    // A selection that has emptied out releases the lock, so the ladder is usable again.
+    if (!stake.vaultIds.length && !stake.points) {
+      void Promise.resolve().then(() => setPickedTier(null));
     }
-    let cancelled = false;
-    void supabase
-      .from("tcg_vault_items")
-      .select("rarity_tier")
-      .in("id", stake.vaultIds)
-      .then(({ data }) => {
-        if (cancelled) return;
-        const uniq = new Set(((data as { rarity_tier: string | null }[] | null) ?? []).map((r) => r.rarity_tier ?? "common"));
-        setSelectionTier(uniq.size === 1 ? Array.from(uniq)[0] : uniq.size > 1 ? "mixed" : null);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [profile, stake.vaultIds]);
-
-  useEffect(() => {
-    void Promise.resolve().then(() => setPickedTier(selectionTier));
-  }, [selectionTier]);
+  }, [stake.vaultIds.length, stake.points]);
 
   const targetTier = pickedTier && pickedTier !== "mixed" ? nextTierOf(pickedTier) : null;
   const chance = Math.min(92, Math.max(5, 100 - Number(config.tradeup_fee_percent || 10)));
@@ -179,7 +93,6 @@ export function TradeUpGame() {
     phase === "idle" &&
     stake.cards >= REQUIRED &&
     stake.cards <= 20 &&
-    pickedTier !== "mixed" &&
     Boolean(targetTier) &&
     stake.ready;
 
@@ -201,7 +114,7 @@ export function TradeUpGame() {
       details: [
         { label: th ? "เดิมพันรวม" : "Total stake", from: `${fmt(stake.stakeValue)}`, to: "" },
         { label: th ? "โอกาสสำเร็จ" : "Chance", from: `${chance.toFixed(2)}%`, to: "" },
-        { label: th ? "ถ้าสำเร็จได้" : "If it lands", from: tierName(targetTier), to: "" },
+        { label: th ? "ถ้าสำเร็จได้" : "If it lands", from: tierName(targetTier, th), to: "" },
       ],
       confirmText: th ? "เริ่มแลก" : "Start trade-up",
       tone: "danger",
@@ -246,11 +159,12 @@ export function TradeUpGame() {
     timers.current.push(
       window.setTimeout(() => {
         setPhase("done");
-        void loadHistory();
+        void reloadHistory();
         void refresh();
       }, ANIM_MS + 900),
     );
     setStake(EMPTY_STAKE);
+    setRefreshSignal((n) => n + 1);
   };
 
   // Both reads always settle (the config promise has a `.finally`), so this cannot hang;
@@ -267,7 +181,13 @@ export function TradeUpGame() {
     );
   }
 
-  const ladder = TIER_ORDER.map((code) => ({ code, active: code === pickedTier, next: code === targetTier }));
+  const ladder = TIER_ORDER.map((code) => ({
+    code,
+    active: code === pickedTier,
+    next: code === targetTier,
+    // the top tier has nothing above it, so it cannot start a round
+    selectable: nextTierOf(code) !== null,
+  }));
 
   return (
     <div className="relative mx-auto w-full px-3 py-4 sm:px-4">
@@ -311,23 +231,31 @@ export function TradeUpGame() {
             disabled={busy || phase !== "idle"}
             label={[th ? "เดิมพันรวม" : "Total stake", "Total stake"]}
             hint={[th ? "ต้องครบ 5 ใบ" : "5+ required", "5+ required"]}
+            tier={pickedTier ?? undefined}
+            onTierChange={(next) => {
+              // Changing the tier starts a new selection: the old cards belong to the old tier.
+              setPickedTier(next || null);
+              setStake(EMPTY_STAKE);
+            }}
+            quickPick={REQUIRED}
+            refreshSignal={refreshSignal}
           />
           <div className={`mt-2 rounded-lg border px-2.5 py-2 text-[10px] leading-4 ${
-            pickedTier === "mixed"
-              ? "border-amber-300/25 bg-amber-300/[0.06] text-amber-100/80"
-              : enoughCards
-                ? "border-emerald-400/20 bg-emerald-400/[0.05] text-emerald-200/70"
-                : "border-white/10 bg-white/[0.02] text-white/55"
+            enoughCards
+              ? "border-emerald-400/20 bg-emerald-400/[0.05] text-emerald-200/70"
+              : "border-white/10 bg-white/[0.02] text-white/55"
           }`}>
-            {pickedTier === "mixed"
-              ? th ? "เลือกการ์ดต่างระดับปนกัน — ต้องเป็นระดับเดียวกัน" : "Mixed tiers — pick one tier only"
+            {!pickedTier
+              ? th
+                ? "แตะระดับบนบันไดเพื่อเริ่มเลือกการ์ดระดับนั้น"
+                : "Tap a tier on the ladder to start picking from it"
               : enoughCards
                 ? th
-                  ? `พร้อมแลก: ${tierName(pickedTier)} → ${tierName(targetTier)}`
-                  : `Ready: ${tierName(pickedTier)} → ${tierName(targetTier)}`
+                  ? `พร้อมแลก: ${tierName(pickedTier, th)} → ${tierName(targetTier, th)}`
+                  : `Ready: ${tierName(pickedTier, th)} → ${tierName(targetTier, th)}`
                 : th
-                  ? `เลือกอีก ${Math.max(0, REQUIRED - stake.cards)} ใบ`
-                  : `${Math.max(0, REQUIRED - stake.cards)} more card(s)`}
+                  ? `เลือกอีก ${Math.max(0, REQUIRED - stake.cards)} ใบ (${tierName(pickedTier, th)})`
+                  : `${Math.max(0, REQUIRED - stake.cards)} more card(s) from ${tierName(pickedTier, th)}`}
           </div>
           <Button
             className="mt-2 w-full"
@@ -361,19 +289,38 @@ export function TradeUpGame() {
                 {th ? "โอกาสสำเร็จ" : "Chance"} <span className="font-mono font-bold text-emerald-300">{chance.toFixed(2)}%</span>
               </span>
             </div>
-            <div className="mt-2.5 flex items-stretch gap-1">
-              {ladder.map((step, index) => {
+            <div className="mt-2.5 grid grid-cols-3 gap-1.5 sm:grid-cols-[repeat(6,minmax(0,1fr))]">
+              {ladder.map((step) => {
                 const isFrom = step.active;
                 const isTo = step.next;
                 return (
-                  <div key={step.code} className="flex min-w-0 flex-1 items-center gap-1">
-                    <div
-                      className={`relative flex min-w-0 flex-1 flex-col items-center justify-center rounded-lg border px-1 py-2 transition ${
+                  <div key={step.code} className="flex min-w-0 items-center">
+                    <button
+                      type="button"
+                      disabled={!step.selectable || busy || phase !== "idle"}
+                      aria-pressed={isFrom}
+                      title={
+                        step.selectable
+                          ? th
+                            ? `เลือกการ์ดระดับ ${tierName(step.code, th)}`
+                            : `Pick ${tierName(step.code, th)} cards`
+                          : th
+                            ? "ระดับสูงสุดแลกต่อไม่ได้"
+                            : "The top tier cannot be traded up"
+                      }
+                      onClick={() => {
+                        if (!step.selectable || busy || phase !== "idle") return;
+                        // Tapping a tier starts a new selection locked to that tier.
+                        setPickedTier(isFrom ? null : step.code);
+                        setStake(EMPTY_STAKE);
+                        sfx.flip();
+                      }}
+                      className={`relative flex min-w-0 w-full flex-col items-center justify-center rounded-lg border px-1 py-2 transition disabled:cursor-not-allowed disabled:opacity-40 ${
                         isFrom
                           ? "border-violet/60 bg-violet/15 shadow-[0_0_24px_-8px_#7c5cffaa]"
                           : isTo
                             ? "border-gold/60 bg-gold/15 shadow-[0_0_24px_-8px_#f5c24baa]"
-                            : "border-white/[0.07] bg-white/[0.02]"
+                            : "border-white/[0.07] bg-white/[0.02] hover:border-white/25 hover:bg-white/[0.05]"
                       }`}
                       style={isFrom || isTo ? { borderColor: `${tierColor(step.code)}99` } : undefined}
                     >
@@ -387,7 +334,7 @@ export function TradeUpGame() {
                         }`}
                         style={isFrom || isTo ? { color: tierColor(step.code) } : undefined}
                       >
-                        {th ? tiers[step.code]?.name_th ?? step.code : step.code}
+                        {tierName(step.code, th)}
                       </span>
                       {isFrom && (
                         <span className="mt-0.5 text-[8px] font-bold uppercase tracking-wide text-white/55">
@@ -399,10 +346,14 @@ export function TradeUpGame() {
                           {th ? "เป้าหมาย" : "target"}
                         </span>
                       )}
-                    </div>
-                    {index < ladder.length - 1 && (
-                      <ArrowRight className={`h-3 w-3 shrink-0 ${isTo ? "text-gold" : "text-white/55"}`} />
-                    )}
+                      {/* A dimmed tier with no explanation reads as a bug on touch, where the
+                          title tooltip never shows. Say why it cannot be picked. */}
+                      {!step.selectable && !isFrom && (
+                        <span className="mt-0.5 text-[8px] font-bold uppercase tracking-wide text-white/55">
+                          {th ? "สูงสุด" : "max"}
+                        </span>
+                      )}
+                    </button>
                   </div>
                 );
               })}
@@ -492,7 +443,7 @@ export function TradeUpGame() {
                         </div>
                         <div className="mt-3 text-center">
                           <div className="text-[10px] font-semibold uppercase tracking-[0.18em]" style={{ color: tierColor(result.card.tier) }}>
-                            {tierName(result.card.tier)}
+                            {tierName(result.card.tier, th)}
                           </div>
                           <div className="mt-0.5 font-display text-sm font-bold text-white">{result.card.card_name}</div>
                           <div className="mt-1 inline-flex items-center gap-1 rounded-md chip-value px-2 py-0.5 text-[11px] font-bold tabular-nums">
@@ -546,7 +497,8 @@ export function TradeUpGame() {
                     <span className="flex min-w-0 items-center gap-1.5">
                       <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${row.won ? "bg-emerald-400" : "bg-red-400/70"}`} />
                       <span className="truncate text-white/50">
-                        {tierName(row.tier_from)} → {tierName(row.tier_to)}
+                        {tierName((row.detail?.tier_from as string) ?? null, th)} →{" "}
+                        {tierName((row.detail?.tier_to as string) ?? null, th)}
                       </span>
                     </span>
                     <span className="flex shrink-0 items-center gap-2 tabular-nums">

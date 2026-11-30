@@ -4,14 +4,7 @@ import Link from "next/link";
 import { useCallback, useRef, useState } from "react";
 import { ArrowLeft, ArrowLeftRight, ArrowRight, Coins, Layers, RefreshCw, ShieldQuestion, Sparkles } from "lucide-react";
 import { CardImage } from "@/components/card-image";
-import {
-  DEFAULT_STAKE_CONFIG,
-  EMPTY_STAKE,
-  StakeBuilder,
-  type StakeConfig,
-  type StakeValue,
-  ConfigWarning,
-} from "@/components/stake-builder";
+import { EMPTY_STAKE, StakeBuilder, ConfigWarning, type StakeValue } from "@/components/stake-builder";
 import { useConfirm } from "@/components/confirm";
 import { useAuth, useToast } from "@/components/providers";
 import { Badge, Button, Card, Input, Skeleton } from "@/components/ui";
@@ -20,6 +13,7 @@ import { useI18n } from "@/lib/i18n";
 import { supabase } from "@/lib/supabase";
 import { fmt, uid } from "@/lib/utils";
 import { sfx } from "@/lib/sound";
+import { useGameConfig } from "@/lib/use-game-config";
 
 /**
  * Card ↔ point exchange.
@@ -71,12 +65,12 @@ export function ExchangeGame() {
   const { push } = useToast();
   const confirm = useConfirm();
 
-  const [config, setConfig] = useState<StakeConfig>(DEFAULT_STAKE_CONFIG);
-  const [configLoading, setConfigLoading] = useState(true);
-  const [warnedDefaults, setWarnedDefaults] = useState(false);
-  const [mode, setMode] = useState<Mode>("to-points");
+  const { config, loading: configLoading, usingDefaults: warnedDefaults } = useGameConfig();
   const [stake, setStake] = useState<StakeValue>(EMPTY_STAKE);
+  // which direction the panel is set to; the tabs below switch it
+  const [mode, setMode] = useState<Mode>("to-card");
   const [pointsText, setPointsText] = useState("");
+  const [refreshSignal, setRefreshSignal] = useState(0);
   const [wallet, setWallet] = useState<number | null>(null);
   const [busy, setBusy] = useState(false);
   const [granted, setGranted] = useState<GrantedCard | null>(null);
@@ -85,21 +79,18 @@ export function ExchangeGame() {
   const operationKey = useRef<string | null>(null);
 
   useDeferredEffect(() => {
-    void Promise.all([
-      supabase.rpc("tcg_games_public_config"),
-      profile ? supabase.from("tcg_wallets").select("balance_points").eq("user_id", profile.id).maybeSingle() : Promise.resolve({ data: null }),
-    ]).then(([cfg, walletRow]) => {
-      if (cfg.data) setConfig({ ...DEFAULT_STAKE_CONFIG, ...(cfg.data as Partial<StakeConfig>) });
-      const balance = (walletRow.data as { balance_points: number } | null)?.balance_points;
-      setWallet(balance === undefined || balance === null ? null : Number(balance));
-    })
-      .catch(() => {
-        // A failed read must not leave the board on skeletons forever: fall back to the
-        // baked-in defaults and let the individual round calls report real problems.
-        setWarnedDefaults(true);
-      })
-      .finally(() => {
-        setConfigLoading(false);
+    if (!profile) {
+      setWallet(null);
+      return;
+    }
+    void supabase
+      .from("tcg_wallets")
+      .select("balance_points")
+      .eq("user_id", profile.id)
+      .maybeSingle()
+      .then(({ data }) => {
+        const balance = (data as { balance_points: number } | null)?.balance_points;
+        setWallet(balance === undefined || balance === null ? null : Number(balance));
       });
   }, [profile]);
 
@@ -208,6 +199,8 @@ export function ExchangeGame() {
     setBurned(payload);
     setGranted(null);
     setStake(EMPTY_STAKE);
+    // every card in the selection was burned; re-read the vault so they leave the grid
+    setRefreshSignal((n) => n + 1);
     if (typeof payload.balance === "number") setWallet(payload.balance);
     sfx.coin();
     void refresh();
@@ -311,6 +304,7 @@ export function ExchangeGame() {
                 value={stake}
                 onChange={setStake}
                 disabled={busy}
+                refreshSignal={refreshSignal}
                 label={[th ? "มูลค่าการ์ดที่เลือก" : "Selected card value", ""]}
               />
               <div className="mt-2 flex items-center justify-between rounded-lg border border-emerald-400/20 bg-emerald-400/[0.05] px-2.5 py-2">
