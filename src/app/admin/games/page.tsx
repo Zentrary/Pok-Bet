@@ -6,6 +6,7 @@ import { supabase } from "@/lib/supabase";
 import { useI18n } from "@/lib/i18n";
 import { Card } from "@/components/ui";
 import { SettingsForm, type SettingField, type SettingSection } from "@/components/settings-form";
+import { AdminEconomyPanel } from "@/components/admin-economy-panel";
 
 /**
  * Admin → Games.
@@ -183,6 +184,7 @@ export default function AdminGames() {
       </div>
 
       <div className="mt-4 space-y-5">
+        <AdminEconomyPanel />
         {GAMES.map((game) => {
           const sections: SettingSection[] = [{ id: `${game.id}-main`, label: game.label, keys: game.keys }];
           const Icon = game.icon;

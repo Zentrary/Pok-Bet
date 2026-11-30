@@ -151,19 +151,24 @@ export function SettingsForm({
   const renderToggle = (f: SettingField) => (
     <div key={f.key} className="text-xs text-white/50">
       {lang === "th" ? f.label[0] : f.label[1]}
-      <div className="mt-1 flex rounded-[10px] border border-white/10 bg-black/30 p-1">
+      {/* Both choices keep a visible colour; the selected one is filled, the other stays tinted
+          so the control never looks like plain text before it is touched. */}
+      <div className="mt-1 flex gap-1">
         {(f.options ?? []).map((o) => {
           const active = (values[f.key] ?? "") === o.value;
+          const warm = o.value === "1";
           return (
             <button
               key={o.value}
               type="button"
               onClick={() => setValues((v) => ({ ...v, [f.key]: o.value }))}
               className={cn(
-                "flex-1 rounded-lg px-3 py-1.5 text-[12px] font-semibold transition",
+                "flex-1 rounded-[10px] border px-3 py-1.5 text-[12px] font-semibold transition",
                 active
-                  ? "bg-gradient-to-r from-violet-500/40 to-cyan-500/30 text-white shadow-[0_0_16px_-4px_rgba(124,92,255,0.6)] ring-1 ring-violet-400/40"
-                  : "text-white/45 hover:text-white/80",
+                  ? "border-transparent bg-linear-to-r from-violet-500 to-cyan-500 text-white shadow-[0_0_16px_-4px_rgba(124,92,255,0.75)] ring-1 ring-violet-300/50"
+                  : warm
+                    ? "border-emerald-400/25 bg-emerald-500/10 text-emerald-200/80 hover:bg-emerald-500/15 hover:text-emerald-100"
+                    : "border-rose-400/25 bg-rose-500/10 text-rose-200/80 hover:bg-rose-500/15 hover:text-rose-100",
               )}
             >
               {lang === "th" ? o.label[0] : o.label[1]}
