@@ -149,6 +149,13 @@ h1, h2, h3, h4, .font-display {
 }
 .animate-up { animation: float-up 480ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
 
+/* CHANGED: auto-reset countdown bar (Trade-Up / Crash boards reset themselves in ~3.5s) */
+@keyframes reset-drain {
+  from { width: 100%; }
+  to { width: 0%; }
+}
+.reset-drain { animation: reset-drain 3.5s linear forwards; }
+
 @keyframes burst {
   0% { opacity: 0; transform: scale(0.6); }
   35% { opacity: 1; }
@@ -195,7 +202,7 @@ h1, h2, h3, h4, .font-display {
 .pack-scan { animation: pack-scan 1.5s ease-in-out infinite; }
 
 @media (prefers-reduced-motion: reduce) {
-  .rip-flash, .rip-burst, .rip-rays, .rip-shard, .pack-scan, .spin-slow, .opening-card { animation: none !important; }
+  .rip-flash, .rip-burst, .rip-rays, .rip-shard, .pack-scan, .spin-slow, .opening-card, .reset-drain { animation: none !important; }
 }
 
 @keyframes cover-sheen {

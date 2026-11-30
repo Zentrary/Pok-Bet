@@ -118,7 +118,8 @@ function maxWinMultiplier(difficulty: number, minChance: number) {
 }
 
 /** Stake tiers a card-upgrade site would offer (x1.5 … x16 stairs). */
-const STAKE_TIERS = [1.3, 1.5, 2, 3, 5, 10, 16] as const;
+// CHANGED: the stake/multiplier ladder was removed by owner request — the target card is picked
+// directly from the grid (or auto-chosen), so no multiplier shortcut constant is needed.
 type UpgradeResult = { attempt: UpgradeResponse; target: TargetCard };
 type HistoryItem = {
   created_at: string;
@@ -216,7 +217,8 @@ export function CardUpgradeGame() {
   // The multiplier the player asked for: null = "whatever is closest above my value".
   // `autoTarget` caches the card that multiplier resolved to, so the label and the selection
   // cannot disagree while a new page is loading.
-  const [autoTier, setAutoTier] = useState<number | null>(null);
+  // CHANGED: autoTier removed with the ladder; the auto-picker now always aims at the cheapest
+  // card above the stake, and the player overrides it by clicking a target card.
   const [autoTarget, setAutoTarget] = useState<TargetCard | null>(null);
   const [autoMiss, setAutoMiss] = useState(false);
   const autoKey = useRef("");
@@ -243,23 +245,7 @@ export function CardUpgradeGame() {
     [safeDifficulty, safeMaxChance, safeMinChance, selectedTarget, submittedValue],
   );
   const estimatedChance = odds.chance;
-  // Stake shortcuts: pick a target worth `tier × stake`. Targets are limited to x_maxWin.
-  // The ladder used to be disabled whenever the *visible page* held no card near the wanted
-  // price, so half the steps were dead for no visible reason. The price is now resolved by
-  // findTarget against the whole catalog, so a step is only dead when it is outside the
-  // house edge ceiling.
-  const tierTargets = useMemo(() => {
-    if (submittedValue <= 0) return [];
-    return STAKE_TIERS.filter((tier) => tier <= maxWin).map((tier) => {
-      const want = Math.round(submittedValue * tier);
-      return {
-        tier,
-        want,
-        chance: upgradeOdds(submittedValue, want, safeMaxChance, safeDifficulty, safeMinChance).chance,
-        available: want <= submittedValue * maxWin,
-      };
-    });
-  }, [safeDifficulty, safeMaxChance, safeMinChance, submittedValue, maxWin]);
+  // CHANGED: tierTargets (the multiplier ladder data) removed with the ladder UI.
   // ── automatic target finding ────────────────────────────────────────────
   // A page of 8 cards is useless when the one you want is 40 pages away, and the grid used to
   // refuse every card worth less than the stake without saying so. This asks the database for
@@ -341,15 +327,14 @@ export function CardUpgradeGame() {
   // requested multiplier changes it is re-run. It never fights a card the player picked by hand.
   useEffect(() => {
     if (submittedValue <= 0 || configLoading || !config.enabled) return;
-    const key = `${submittedValue}:${autoTier ?? "auto"}`;
+    const key = `${submittedValue}:auto`;
     if (autoKey.current === key && autoChosen.current) return;
-    // A new stake, or a change of mind about the multiplier, hands the board back to the picker;
+    // CHANGED: a new stake hands the board back to the auto-picker (cheapest card above stake);
     // a card the player clicked while the stake stayed put is never overwritten.
     autoKey.current = key;
     autoChosen.current = true;
-    const want = autoTier === null ? null : Math.round(submittedValue * autoTier);
-    void findTarget(want);
-  }, [submittedValue, autoTier, configLoading, config.enabled, findTarget]);
+    void findTarget(null);
+  }, [submittedValue, configLoading, config.enabled, findTarget]);
 
   const targetTooHigh = Boolean(
     selectedTarget && submittedValue > 0 && selectedTarget.buyback_points > submittedValue * maxWin,
@@ -1013,7 +998,9 @@ export function CardUpgradeGame() {
             </div>
           </div>
 
-          <div className="px-4 pb-4 pt-5">
+          {/* CHANGED: the middle content scrolls inside the column; the CTA below is a fixed
+              footer so the yellow button is always on screen (it used to be clipped). */}
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4 pt-5">
             <UpgradeDial
               chance={pending ? pending.attempt.chance : estimatedChance}
               spinning={Boolean(pending)}
@@ -1039,49 +1026,8 @@ export function CardUpgradeGame() {
               )}
             </div>
 
-            {/* Stake ladder: the most used control on every card-upgrade site. Pick the
-                multiplier you are playing for; the target card is then chosen from the grid. */}
-            <div className="mt-3">
-              <div className="mb-1.5 flex items-center justify-between text-[9px] font-semibold uppercase tracking-wider text-white/30">
-                <span>{t("games.upgrade.stakeLadder")}</span>
-                <span className="font-mono text-white/20">≤ x{maxWin.toFixed(0)}</span>
-              </div>
-              <div className="grid grid-cols-4 gap-1">
-                {tierTargets.map((step) => {
-                  const hit = autoTier === step.tier;
-                  return (
-                    <button
-                      key={step.tier}
-                      type="button"
-                      aria-pressed={hit}
-                      disabled={busy || Boolean(pending) || !step.available}
-                      onClick={() => {
-                        if (busy || pending) return;
-                        // Re-selecting the same step falls back to "closest above my value".
-                        if (autoTier === step.tier) {
-                          setAutoTier(null);
-                          setAutoTarget(null);
-                          void findTarget(null);
-                          return;
-                        }
-                        setAutoTier(step.tier);
-                        setAutoTarget(null);
-                        void findTarget(Math.round(submittedValue * step.tier));
-                      }}
-                      title={`${fmt(step.want)} ${t("common.points")} · ${step.chance}%`}
-                      className={`rounded-lg border px-1 py-1.5 text-center transition disabled:opacity-25 ${
-                        hit
-                          ? "border-gold/60 bg-gold/15 text-gold"
-                          : "border-white/10 bg-white/[0.03] text-white/60 hover:border-white/25 hover:text-white"
-                      }`}
-                    >
-                      <div className="font-mono text-[11px] font-bold leading-3">x{step.tier}</div>
-                      <div className={`text-[9px] leading-3 tabular-nums ${hit ? "text-gold/80" : "text-white/55"}`}>{step.chance}%</div>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
+            {/* CHANGED: multiplier/stake ladder removed by owner request. The target is chosen
+                from the grid on the right (or auto-picked); no extra betting step here. */}
 
             {selectedTarget ? (
               <div className="mt-4 flex items-center gap-2.5 rounded-xl border border-white/[0.07] bg-black/25 p-2">
@@ -1170,8 +1116,12 @@ export function CardUpgradeGame() {
               </Link>
             )}
 
+          </div>
+
+          {/* CHANGED: CTA pinned as a column footer — always visible, never clipped below fold */}
+          <div className="shrink-0 border-t border-white/[0.07] p-3">
             <Button
-              className="mt-3 w-full"
+              className="w-full"
               variant="gold"
               size="lg"
               loading={busy}
@@ -1201,7 +1151,7 @@ export function CardUpgradeGame() {
                 type="button"
                 disabled={submittedValue <= 0 || busy || Boolean(pending)}
                 onClick={() => {
-                  setAutoTier(null);
+                  // CHANGED: no ladder tier to clear any more — just re-run the auto-pick
                   setAutoTarget(null);
                   void findTarget(null);
                 }}

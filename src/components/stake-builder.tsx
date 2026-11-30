@@ -31,6 +31,8 @@ export type StakeValue = {
   cards: number;
   ready: boolean;
   issues: string[];
+  // CHANGED: tier auto-detected from the selected cards (trade-up no longer needs a ladder click)
+  tier?: string | null;
   /** the first few selected cards, so a game can animate what is actually being spent */
   preview: { id: string; name: string; image_small: string | null; image_large: string | null; value: number }[];
 };
@@ -117,6 +119,8 @@ export function StakeBuilder({
   quickPick,
   allowMixed = false,
   refreshSignal = 0,
+  cardsOnly = false,
+  autoTier = false,
 }: {
   userId: string | null;
   config: StakeConfig;
@@ -138,6 +142,10 @@ export function StakeBuilder({
   allowMixed?: boolean;
   /** bump this after a round: the cards just spent must leave the grid */
   refreshSignal?: number;
+  /** CHANGED: cards-only play — hide the points top-up entirely and force points to 0 (trade-up) */
+  cardsOnly?: boolean;
+  /** CHANGED: auto-detect the tier from the first picked card and lock the rest to it (trade-up) */
+  autoTier?: boolean;
 }) {
   const { lang } = useI18n();
   const th = lang === "th";
@@ -151,7 +159,7 @@ export function StakeBuilder({
   const [bonusFlash, setBonusFlash] = useState(0);
   // id → { value, meta } for every card ever selected. Without this, paging or searching the
   // vault silently dropped the value of the cards that scrolled out of the page.
-  const [known, setKnown] = useState<Record<string, { value: number; name: string; image_small: string | null; image_large: string | null }>>({});
+  const [known, setKnown] = useState<Record<string, { value: number; name: string; image_small: string | null; image_large: string | null; tier?: string | null }>>({});
   const [tierState, setTierState] = useState("");
   const tier = tierProp ?? tierState;
   const setTier = (next: string) => {
@@ -229,10 +237,14 @@ export function StakeBuilder({
   }, [userId, bonusFlash]);
 
   const emit = useCallback(
-    (nextIds: string[], nextPoints: number, registry: typeof known = known) => {
+    (nextIds: string[], rawPoints: number, registry: typeof known = known) => {
+      // CHANGED: cards-only games never spend points, whatever the caller passes.
+      const nextPoints = cardsOnly ? 0 : rawPoints;
       const picked = nextIds
         .map((id) => ({ id, ...(registry[id] ?? { value: 0, name: "", image_small: null, image_large: null }) }))
         .filter((row) => row.name !== "" || row.value > 0);
+      // CHANGED: the tier of the selection is whatever tier the picked cards share (auto-detected).
+      const detectedTier = picked.find((row) => row.tier)?.tier ?? null;
       const cardValueRaw = picked.reduce((sum, row) => sum + row.value, 0);
       const cardValue = Math.round(cardValueRaw * (1 + config.card_bonus_percent / 100));
       const stakeValue = cardValue + Math.max(0, nextPoints);
@@ -251,6 +263,7 @@ export function StakeBuilder({
         cards: nextIds.length,
         ready: issues.length === 0,
         issues,
+        tier: detectedTier,
         preview: picked.slice(0, 8).map((row) => ({
           id: row.id,
           name: row.name,
@@ -260,7 +273,7 @@ export function StakeBuilder({
         })),
       });
     },
-    [config.card_bonus_percent, config.max_value, config.min_points, known, maxCards, onChange, wallet],
+    [cardsOnly, config.card_bonus_percent, config.max_value, config.min_points, known, maxCards, onChange, wallet],
   );
 
   // Learn the value of every card that appears, then re-price the current selection with it.
@@ -293,6 +306,12 @@ export function StakeBuilder({
   const toggle = (row: VaultRow) => {
     if (disabled) return;
     const has = selected.has(row.id);
+    // CHANGED: in autoTier mode the first card picked locks the round to its tier — tapping a
+    // card of another tier is refused here (the server would reject MIXED_TIERS anyway).
+    if (!has && autoTier && value.tier && row.rarity_tier && row.rarity_tier !== value.tier) {
+      sfx.error();
+      return;
+    }
     if (!has && value.vaultIds.length >= maxCards) {
       sfx.error();
       return;
@@ -306,6 +325,7 @@ export function StakeBuilder({
         name: row.card_name,
         image_small: row.image_small,
         image_large: row.image_large,
+        tier: row.rarity_tier,
       },
     };
     setKnown(registry);
@@ -429,6 +449,8 @@ export function StakeBuilder({
       </div>
 
       {/* ── points row ──────────────────────────────────────────────────── */}
+      {/* CHANGED: hidden entirely in cards-only mode (trade-up plays with cards alone) */}
+      {!cardsOnly && (
       <div>
         <div className="mb-1.5 flex items-center justify-between">
           <span className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-white/55">
@@ -476,6 +498,7 @@ export function StakeBuilder({
           </div>
         </div>
       </div>
+      )}
 
       {/* ── vault picker ────────────────────────────────────────────────── */}
       <div className="min-h-0">
