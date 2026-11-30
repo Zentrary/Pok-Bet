@@ -142,6 +142,7 @@ export function StakeBuilder({
   const { lang } = useI18n();
   const th = lang === "th";
   const [rows, setRows] = useState<VaultRow[] | null>(null);
+  const [hasMore, setHasMore] = useState(false);
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState("");
@@ -167,9 +168,12 @@ export function StakeBuilder({
     [value.preview],
   );
 
-  const loadVault = useCallback(async () => {
+  // CHANGED (suggestion 5): `from` lets the picker page past the first 60 cards. from=0 replaces
+  // (a fresh search/tier/round), from>0 appends the next page ("load more").
+  const loadVault = useCallback(async (from = 0) => {
     if (!userId) {
       setRows([]);
+      setHasMore(false);
       return;
     }
     const id = ++requestId.current;
@@ -185,10 +189,12 @@ export function StakeBuilder({
     const { data, error } = await q
       .order("buyback_points_snapshot", { ascending: true })
       .order("card_name", { ascending: true })
-      .range(0, PAGE - 1);
+      .range(from, from + PAGE - 1);
     if (id !== requestId.current) return;
     setLoading(false);
-    setRows(error ? [] : ((data as VaultRow[] | null) ?? []));
+    const list = error ? [] : ((data as VaultRow[] | null) ?? []);
+    setHasMore(!error && list.length === PAGE);
+    setRows((prev) => (from > 0 ? [...(prev ?? []), ...list] : list));
   }, [query, tier, userId]);
 
   useEffect(() => {
@@ -575,6 +581,17 @@ export function StakeBuilder({
             <p className="px-2 py-6 text-center text-[11px] text-white/55">
               {query ? (th ? "ไม่พบการ์ดที่ค้นหา" : "No cards match") : th ? "ยังไม่มีการ์ดในคลัง" : "Your vault is empty"}
             </p>
+          )}
+          {/* CHANGED (suggestion 5): page past the first 60 cards instead of hiding the rest */}
+          {hasMore && (
+            <button
+              type="button"
+              disabled={disabled || loading}
+              onClick={() => void loadVault(rows?.length ?? 0)}
+              className="mt-1.5 flex h-8 w-full items-center justify-center rounded-lg border border-white/10 bg-white/[0.03] text-[10px] font-semibold text-white/60 transition hover:border-violet/40 hover:text-violet-100 disabled:opacity-40"
+            >
+              {loading ? (th ? "กำลังโหลด…" : "Loading…") : th ? "โหลดการ์ดเพิ่ม" : "Load more cards"}
+            </button>
           )}
         </div>
 
