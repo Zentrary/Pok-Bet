@@ -58,30 +58,31 @@ surface a target that would be rejected by the server.
 
 ## Lobby (`/games`)
 
-The lobby is a static catalogue of tiles, defined in `src/lib/games.ts`:
+The lobby is a static list of tiles, defined in `src/lib/games.ts`:
 
 ```ts
-{ id: "upgrade", href: "/games/upgrade", image: "/games/upgrade.webp", focus: "center 45%",
-  status: "live", accent: "violet" }
+{ id: "upgrade", href: "/games/upgrade", image: "/games/upgrade.webp",
+  focus: "center 45%", accent: "violet" }
 ```
 
-- `status: "live"` needs an `href` and renders a link with the **เข้าเล่น** button;
-  `"dev"` / `"concept"` render a lock badge (เร็ว ๆ นี้ / กำลังพัฒนา) and are **not** links.
-- `focus` is the `background-position` for the banner crop, so a 2.35:1 banner keeps the subject
-  of each cover in frame. Cover art lives in `public/games/*.webp` (2048×1280, ~130–205 KB each).
-- Layout: one featured banner (4:3 → 16:9 → 2.35:1) over a 3-up shelf that fills the `max-w-7xl`
-  content width. Text sits on the dark left side of each cover, which is why every cover is
-  generated with left-side negative space; contrast measured at 19.6:1 for the title and 7.5:1 for
-  the blurb.
+- **Only games with a real route are listed.** Pack opening lives in the main site navigation
+  (`/packs`) and is intentionally not a game tile; unfinished ideas are not listed at all (no
+  "coming soon" placeholders).
+- `focus` is the `background-position` for the banner crop, so a wide crop keeps the subject of the
+  cover in frame. Cover art lives in `public/games/*.webp` (2048×1280).
+- Layout: the first entry is the wide featured banner (4:3 → 16:9 → 2.35:1); any further entries
+  fall into a 3-up shelf. With a single game no shelf row is rendered. Text sits on the dark left
+  side of the cover, which is why covers are generated with left-side negative space; contrast
+  measured at 19.6:1 for the title and 7.5:1 for the blurb.
 - The page is server-rendered with no data fetch; the featured cover is preloaded, and whether the
   upgrade game is actually *playable* is still decided by `tcg_upgrade_public_config()` on the game
   page. A tile never grants access.
 
 ### Adding the next game
 
-1. Drop its cover in `public/games/<id>.webp` and add the entry to `games` in `src/lib/games.ts`
-   (copy the label block in `src/components/game-tile.tsx`).
-2. Point `href` at the route once it exists and flip `status` to `"live"` — nothing else changes.
+1. Drop its cover in `public/games/<id>.webp`, add the entry to `games` in `src/lib/games.ts` and a
+   label block in `src/components/game-tile.tsx`.
+2. Point `href` at the route — the shelf appears by itself once there are two entries.
 
 ## Admin → Games page
 
