@@ -113,7 +113,7 @@ const dict = {
   "games.upgrade.riskBody": ["การ์ดที่เลือกทั้งหมดจะถูกนำออกจากคลังไม่ว่าผลจะเป็นอย่างไร หากสำเร็จจะได้รับการ์ดเป้าหมาย หากไม่สำเร็จการ์ดที่ส่งจะหายไป", "Every selected card leaves your vault on every outcome. Win to receive the target; on a loss, all submitted cards are gone."],
   "games.upgrade.confirmTitle": ["ยืนยันการอัปเกรด?", "Confirm this upgrade?"],
   "games.upgrade.confirmBody": ["การส่งการ์ดเป็นการกระทำที่ย้อนกลับไม่ได้ ตรวจสอบการ์ดเป้าหมายและมูลค่าก่อนยืนยัน", "Submitting cards cannot be undone. Double-check the target and values before you continue."],
-  "games.upgrade.confirmAction": ["ยืนยันและเสี่ยงการ์ด", "Confirm and submit cards"],
+  "games.upgrade.confirmAction": ["ยืนยัน", "Confirm"],
   "games.upgrade.success": ["อัปเกรดสำเร็จ", "UPGRADE SUCCESSFUL"],
   "games.upgrade.failure": ["อัปเกรดไม่สำเร็จ", "UPGRADE FAILED"],
   "games.upgrade.resultChance": ["โอกาส ณ เวลาที่สุ่ม", "Odds at time of roll"],
