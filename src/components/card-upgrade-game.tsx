@@ -42,7 +42,7 @@ const TARGET_SORTS: { value: PriceSort; label: [string, string] }[] = [
   { value: "name-asc", label: ["ชื่อ ก → ฮ", "Name A → Z"] },
 ];
 
-const PAGE_SIZE = 36;
+const PAGE_SIZE = 9; // exactly one 3x3 grid stays on screen
 /** How long the landed needle stays on screen before the board zeroes itself. */
 const ROUND_CLEAR_MS = 2200;
 /** Mirror of the dial animation length, used by the watchdog below. */
@@ -311,7 +311,7 @@ export function CardUpgradeGame() {
         return;
       }
       const rows = (data as VaultCard[] | null) ?? [];
-      setInventory((previous) => (page === 0 ? rows : [...previous, ...rows]));
+      setInventory(rows);
       setInventoryPage(page);
       setInventoryHasMore(rows.length === PAGE_SIZE);
     },
@@ -366,7 +366,7 @@ export function CardUpgradeGame() {
         ...card,
         buyback_points: Number(card.buyback_points ?? 0),
       }));
-      setTargets((previous) => (page === 0 ? rows : [...previous, ...rows]));
+      setTargets(rows);
       setTargetPage(page);
       setTargetHasMore(rows.length === PAGE_SIZE);
     },
@@ -735,11 +735,25 @@ export function CardUpgradeGame() {
                 </p>
               </div>
             )}
-            {inventoryHasMore && (
-              <Button className="mt-2 w-full" variant="ghost" size="sm" loading={inventoryLoading} onClick={() => void loadInventory(inventoryPage + 1)}>
-                {t("games.upgrade.loadMore")}
-              </Button>
-            )}
+            <div className="mt-2 flex items-center justify-between gap-2 border-t border-white/[0.06] pt-2">
+              <button
+                type="button"
+                disabled={inventoryPage === 0 || inventoryLoading}
+                onClick={() => void loadInventory(inventoryPage - 1)}
+                className="rounded-md border border-white/10 px-2 py-1 text-[10px] text-white/45 transition hover:border-white/25 hover:text-white/85 disabled:opacity-30"
+              >
+                {t("games.upgrade.prevPage")}
+              </button>
+              <span className="text-[10px] tabular-nums text-white/30">{inventoryPage + 1}</span>
+              <button
+                type="button"
+                disabled={!inventoryHasMore || inventoryLoading}
+                onClick={() => void loadInventory(inventoryPage + 1)}
+                className="rounded-md border border-white/10 px-2 py-1 text-[10px] text-white/45 transition hover:border-white/25 hover:text-white/85 disabled:opacity-30"
+              >
+                {t("games.upgrade.nextPage")}
+              </button>
+            </div>
           </div>
 
           <div className="border-t border-white/[0.07] px-4 py-2.5">
@@ -968,11 +982,25 @@ export function CardUpgradeGame() {
                 <p className="mt-3 text-xs leading-5 text-white/45">{t("games.upgrade.noTargets")}</p>
               </div>
             )}
-            {targetHasMore && (
-              <Button className="mt-2 w-full" variant="ghost" size="sm" loading={targetLoading} onClick={() => void loadTargets(targetPage + 1)}>
-                {t("games.upgrade.loadMore")}
-              </Button>
-            )}
+            <div className="mt-2 flex items-center justify-between gap-2 border-t border-white/[0.06] pt-2">
+              <button
+                type="button"
+                disabled={targetPage === 0 || targetLoading}
+                onClick={() => void loadTargets(targetPage - 1)}
+                className="rounded-md border border-white/10 px-2 py-1 text-[10px] text-white/45 transition hover:border-white/25 hover:text-white/85 disabled:opacity-30"
+              >
+                {t("games.upgrade.prevPage")}
+              </button>
+              <span className="text-[10px] tabular-nums text-white/30">{targetPage + 1}</span>
+              <button
+                type="button"
+                disabled={!targetHasMore || targetLoading}
+                onClick={() => void loadTargets(targetPage + 1)}
+                className="rounded-md border border-white/10 px-2 py-1 text-[10px] text-white/45 transition hover:border-white/25 hover:text-white/85 disabled:opacity-30"
+              >
+                {t("games.upgrade.nextPage")}
+              </button>
+            </div>
           </div>
 
           <div className="border-t border-white/[0.07] px-4 py-2.5">
