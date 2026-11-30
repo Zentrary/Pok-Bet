@@ -700,8 +700,11 @@ export function OpeningStudio({
       )}
 
       {phase === "summary" && result && (
-        <div className="relative z-10 w-full max-w-3xl px-4">
-          <div className="glass max-h-[86dvh] overflow-y-auto rounded-3xl p-5 sm:p-7">
+        <div className="relative z-10 flex w-full max-w-3xl justify-center px-4 py-[max(1rem,env(safe-area-inset-top))]">
+          {/* The scroll container clips to its own rounded frame so the scrollbar
+              can never paint outside the card (it used to float over the backdrop). */}
+          <div className="glass max-h-[min(86dvh,40rem)] w-full overflow-hidden rounded-3xl">
+            <div className="no-scrollbar max-h-[min(86dvh,40rem)] overflow-y-auto overscroll-contain rounded-3xl p-5 sm:p-7">
             <div className="text-center">
               <div className="text-[11px] uppercase tracking-[0.2em] text-white/40">{t("open.summary")}</div>
               <div className="mt-1 font-display text-2xl font-extrabold">
@@ -789,6 +792,7 @@ export function OpeningStudio({
               >
                 {t("open.again")}
               </Button>
+              </div>
             </div>
           </div>
         </div>
