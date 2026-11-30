@@ -69,8 +69,8 @@ const editable: Field[] = [
     label: ["เกมตีบวกการ์ด", "Card-upgrade game"],
     type: "toggle",
     hint: [
-      "ปิดไว้เป็นค่าเริ่มต้น — เปิดได้หลังตรวจสอบข้อกำหนดทางกฎหมายและความพร้อมของระบบแล้วเท่านั้น",
-      "Off by default. Enable only after reviewing legal requirements and operational readiness.",
+      "ปิดเกมชั่วคราวได้ทุกเมื่อ — ปิดแล้วผู้เล่นจะกดอัปเกรดไม่ได้",
+      "Toggle the game at any time. Disabled blocks every upgrade attempt.",
     ],
     options: [
       { value: "1", label: ["เปิดเกม", "Enabled"] },
@@ -107,7 +107,7 @@ const editable: Field[] = [
 ];
 
 const SETTINGS_DEFAULTS: Record<string, string> = {
-  upgrade_enabled: "0",
+  upgrade_enabled: "1",
   upgrade_max_chance: "70",
   upgrade_difficulty: "100",
 };
