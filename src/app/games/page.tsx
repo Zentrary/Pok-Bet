@@ -7,5 +7,11 @@ export const metadata: Metadata = {
 };
 
 export default function GamesPage() {
-  return <GamesHub />;
+  return (
+    <>
+      {/* the featured banner is the LCP element on this route: fetch it with the document */}
+      <link rel="preload" as="image" href="/games/upgrade.webp" fetchPriority="high" />
+      <GamesHub />
+    </>
+  );
 }
