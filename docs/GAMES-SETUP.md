@@ -66,6 +66,25 @@ Games are declared as entries in the `GAMES` registry in `src/app/admin/games/pa
   so adding a second game later is one object entry, not new layout or save-bar code;
 - the save bar is sticky, so the save button can never scroll out of reach on a long form.
 
+## Resale fee (card buyback)
+
+Selling cards back for points now charges a configurable fee, taken from the gross value:
+
+```
+gross = sum(buyback_points_snapshot of sold cards)
+fee   = floor(gross * fee_percent / 100)     -- fee_percent 0–50, 0 disables
+net   = gross - fee                          -- credited to the wallet
+```
+
+- Setting keys: `buyback_fee_percent` (default **7**) and `buyback_fee_enabled` (default on).
+- Admin: **Admin → Games → ขายคืนการ์ด · ค่าธรรมเนียม** saves both atomically through
+  `tcg_admin_save_buyback_fee(p_percent, p_enabled)` (admin-only, audited).
+- Applied inside `tcg_buyback_cards` and `tcg_buyback_all`, so the fee cannot be bypassed from the
+  client; every ledger row now stores `gross_points` and `fee_points` next to the net `delta_points`.
+- The vault page, its "sell everything" confirm and the pack-opening studio all show the fee line and
+  the net payout before the player commits (e.g. 200,000 gross at 7% → 14,000 fee → 186,000 paid).
+- Reading is public (`tcg_buyback_fee_percent()`) so the numbers shown in the UI always match the DB.
+
 ## Dial zones (chance → arc)
 
 The ring always represents a full circle (100%). The green success arc covers exactly the

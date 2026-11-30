@@ -570,7 +570,7 @@ export function CardUpgradeGame() {
 
   if (authLoading || configLoading) {
     return (
-      <div className="mx-auto flex max-w-7xl flex-col px-4 py-5 sm:px-6 lg:h-[calc(100dvh-4rem)] lg:overflow-hidden">
+      <div className="mx-auto flex w-full flex-col px-3 py-3 sm:px-4 lg:h-[calc(100dvh-4rem)] lg:overflow-hidden">
         <Skeleton className="h-10 w-56" />
         <div className="mt-5 grid gap-4 lg:grid-cols-3"><Skeleton className="h-[30rem]" /><Skeleton className="h-[30rem]" /><Skeleton className="h-[30rem]" /></div>
       </div>
@@ -578,7 +578,7 @@ export function CardUpgradeGame() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 sm:py-9">
+    <div className="mx-auto flex w-full flex-col px-3 py-3 sm:px-4 lg:h-[calc(100dvh-4rem)] lg:overflow-hidden">
       {/* One-time age gate: asked when entering the game, then remembered per account. */}
       {showAgeGate && (
         <div className="fixed inset-0 z-[93] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="age-gate-title">
@@ -627,8 +627,8 @@ export function CardUpgradeGame() {
             <ArrowLeft className="h-4 w-4" />
           </Link>
           <div className="min-w-0">
-            <h1 className="truncate font-display text-xl font-extrabold sm:text-2xl">{t("games.upgrade.title")}</h1>
-            <p className="line-clamp-1 text-xs text-white/40">{t("games.upgrade.sub")}</p>
+            <h1 className="truncate font-display text-lg font-extrabold sm:text-xl">{t("games.upgrade.title")}</h1>
+            <p className="hidden truncate text-[11px] text-white/40 sm:block">{t("games.upgrade.sub")}</p>
           </div>
         </div>
         <Badge className={config.enabled ? "border-emerald-400/25 bg-emerald-500/10 text-emerald-300" : "text-white/50"}>
@@ -644,7 +644,7 @@ export function CardUpgradeGame() {
         </div>
       )}
 
-      <div className="mt-4 grid min-h-0 flex-1 gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,360px)_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)] lg:gap-4">
+      <div className="mt-3 grid min-h-0 flex-1 gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,340px)_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)] lg:gap-3">
         {/* ---------- vault / submitted cards ---------- */}
         <Card className="order-2 flex min-h-0 flex-col overflow-hidden p-0 lg:order-1">
           <div className="flex items-center justify-between gap-2 border-b border-white/[0.07] px-4 py-3">

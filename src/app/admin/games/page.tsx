@@ -106,6 +106,58 @@ const GAMES: GameEntry[] = [
       return error ? { error } : null;
     },
   },
+  {
+    id: "buyback",
+    keys: ["buyback_fee_enabled", "buyback_fee_percent"],
+    label: ["ขายคืนการ์ด · ค่าธรรมเนียม", "Card buyback · resale fee"],
+    route: "/account/vault",
+    icon: Coins,
+    blurb: [
+      "ตั้งเปอร์เซ็นต์ที่หักจากการขายการ์ดคืนเป็นพอยต์ คิดจากมูลค่ารวมของการ์ดที่ขาย แล้วจ่ายส่วนที่เหลือให้ผู้เล่น",
+      "A percentage withheld when cards are sold back for points, taken from the gross value; the rest is paid out.",
+    ],
+    facts: [
+      { icon: Coins, text: ["เต็มเพดาน 50% · 0% = ปิดการเก็บ", "Capped at 50% · 0% disables the fee"] },
+      { icon: Target, text: ["ตัวอย่าง: ขาย 200,000 หัก 7% → ได้ 186,000", "Example: sell 200,000 with 7% → 186,000"] },
+      { icon: ShieldCheck, text: ["ทุกยอดบันทึกค่าธรรมเนียมไว้ใน ledger", "Fees are recorded on every ledger row"] },
+    ],
+    fields: [
+      {
+        key: "buyback_fee_enabled",
+        label: ["เก็บค่าธรรมเนียมการขายคืน", "Charge a resale fee"],
+        type: "toggle",
+        hint: ["ปิดไว้ = ผู้เล่นได้รับเต็มมูลค่าการ์ด", "Off = players receive the full card value."],
+        options: [
+          { value: "1", label: ["เก็บค่าธรรมเนียม", "Fee on"] },
+          { value: "0", label: ["ไม่เก็บ", "Fee off"] },
+        ],
+      },
+      {
+        key: "buyback_fee_percent",
+        label: ["เปอร์เซ็นต์ค่าธรรมเนียม (%)", "Fee percentage (%)"],
+        type: "number",
+        min: 0,
+        max: 50,
+        step: 1,
+        hint: ["0–50% · หักจากมูลค่ารวมของการ์ดที่ขายคืน", "0–50% · taken from the gross buyback value."],
+      },
+    ],
+    defaults: { buyback_fee_enabled: "1", buyback_fee_percent: "7" },
+    validate: (values) => {
+      const percent = Number(values.buyback_fee_percent);
+      if (!Number.isInteger(percent) || percent < 0 || percent > 50) {
+        return { ok: false, message: ["ค่าธรรมเนียมต้องเป็นจำนวนเต็ม 0–50", "The fee must be a whole number from 0 to 50."] };
+      }
+      return { ok: true };
+    },
+    groupSave: async (_changed, values) => {
+      const { error } = await supabase.rpc("tcg_admin_save_buyback_fee", {
+        p_percent: Number(values.buyback_fee_percent || 0),
+        p_enabled: values.buyback_fee_enabled === "1",
+      });
+      return error ? { error } : null;
+    },
+  },
 ];
 
 export default function AdminGames() {

@@ -67,6 +67,8 @@ export function OpeningStudio({
   const [flipped, setFlipped] = useState<Record<string, boolean>>({});
   const [busy, setBusy] = useState(false);
   const [sold, setSold] = useState(false);
+  // Resale fee (admin setting) so the "sell back" button shows the real payout.
+  const [fee, setFee] = useState<{ percent: number; enabled: boolean }>({ percent: 0, enabled: false });
   const [jackpot, setJackpot] = useState<PullCard | null>(null);
   const [sound, setSound] = useState(true);
   const [ripping, setRipping] = useState(false);
@@ -319,6 +321,18 @@ export function OpeningStudio({
   }, [pulls]);
 
   const totalValue = pulls.reduce((s, p) => s + (p.buyback_points ?? 0), 0);
+  const feePercent = fee.enabled ? Math.min(50, Math.max(0, fee.percent)) : 0;
+  const feeAmount = Math.floor((totalValue * feePercent) / 100);
+  const netValue = totalValue - feeAmount;
+
+  useEffect(() => {
+    void Promise.resolve()
+      .then(() => supabase.rpc("tcg_buyback_fee_percent"))
+      .then(({ data }) => {
+        const row = data as { percent?: number; enabled?: boolean } | null;
+        if (row) setFee({ percent: Number(row.percent ?? 0), enabled: row.enabled !== false });
+      });
+  }, []);
 
   const sellAll = async () => {
     if (!pulls.length) return;
@@ -712,7 +726,12 @@ export function OpeningStudio({
               </div>
               <div className="mt-1 flex items-center justify-center gap-3 text-sm text-white/60">
                 <span>
-                  {lang === "th" ? "มูลค่าขายคืน" : "Buyback value"}: <span className="font-semibold text-gold">{fmt(totalValue)} {t("common.points")}</span>
+                  {lang === "th" ? "มูลค่าขายคืน" : "Buyback value"}: <span className="font-semibold text-gold">{fmt(netValue)} {t("common.points")}</span>
+                {feePercent > 0 && (
+                  <span className="ml-1 text-[11px] text-white/35">
+                    ({lang === "th" ? "หัก" : "after"} {feePercent}% {lang === "th" ? "ค่าธรรมเนียม" : "fee"} -{fmt(feeAmount)})
+                  </span>
+                )}
                 </span>
                 <span className="text-white/20">|</span>
                 <span>
@@ -762,7 +781,7 @@ export function OpeningStudio({
               </Button>
               <Button variant="gold" onClick={sellAll} loading={busy} disabled={sold}>
                 <Coins className="h-4 w-4" />
-                {sold ? t("open.sold") : `${t("open.sell")} (+${fmt(totalValue)})`}
+                {sold ? t("open.sold") : `${t("open.sell")} (+${fmt(netValue)})`}
               </Button>
               <Button
                 onClick={async () => {
