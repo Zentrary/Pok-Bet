@@ -89,14 +89,15 @@ export default function AdminSync() {
         </div>
       )}
 
-      {/* Both panels are grid items with h-full so the frames always match height. */}
-      <div className="mt-4 grid items-stretch gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
-        <Card className="flex h-full flex-col p-5">
-          <div className="flex items-center justify-between gap-3">
+      {/* Equal-height columns: the pipeline card scrolls internally when it has more steps than
+          the queue list, so neither panel can push the other one taller. */}
+      <div className="mt-4 grid items-start gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
+        <Card className="flex h-[600px] min-h-0 flex-col p-5">
+          <div className="flex shrink-0 items-center justify-between gap-3">
             <div className="font-display text-sm font-semibold">{lang === "th" ? "ขั้นตอนซิงก์" : "Sync pipeline"}</div>
             <Badge>{steps.length}</Badge>
           </div>
-          <div className="mt-3 space-y-2">
+          <div className="mt-3 min-h-0 flex-1 space-y-2 overflow-y-auto overscroll-contain pr-0.5">
             {steps.map((s, idx) => (
               <div key={s.key} className="flex items-center justify-between gap-2 rounded-xl border border-white/8 bg-black/20 px-3 py-2.5">
                 <div className="flex min-w-0 items-center gap-2 text-xs">
@@ -110,15 +111,15 @@ export default function AdminSync() {
               </div>
             ))}
           </div>
-          <p className="mt-auto pt-3 text-[11px] leading-relaxed text-white/30">
+          <p className="mt-3 shrink-0 border-t border-white/6 pt-2 text-[11px] leading-relaxed text-white/30">
             {lang === "th"
               ? "ระบบใช้ pg_net ยิง request แบบ async — กดขั้นถัดไปหลังผ่านไป ~5 วินาที ถ้าคิวค้างให้กด “ดึงผลลัพธ์จากคิว” ซ้ำ"
               : "pg_net is async — wait ~5s between steps. If a job stalls, press “Pull responses” again."}
           </p>
         </Card>
 
-        <Card className="flex h-full min-h-0 flex-col p-5">
-          <div className="flex items-center justify-between gap-3">
+        <Card className="flex h-[600px] min-h-0 flex-col p-5">
+          <div className="flex shrink-0 items-center justify-between gap-3">
             <div className="font-display text-sm font-semibold">{lang === "th" ? "คิวคำขอ (ล่าสุด)" : "Request queue"}</div>
             <Badge>{jobs.length}</Badge>
           </div>

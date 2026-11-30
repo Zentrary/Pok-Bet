@@ -66,7 +66,8 @@ export default function AdminSettings() {
     return [
       { id: "images", label: ["รูปภาพ", "Images"], keys: keysOf((f) => f.type === "image") },
       { id: "money", label: ["การเงิน · เติม/ถอน", "Money · top-up and withdrawal"], keys: keysOf((f) => /_thb$|_points$|exchange_rate|topup|withdrawal|promptpay_/.test(f.key)) },
-      { id: "store", label: ["ข้อมูลร้าน · ช่องทางติดต่อ", "Store profile and contact"], keys: keysOf((f) => !/_thb$|_points$|exchange_rate|topup|withdrawal|promptpay_/.test(f.key)) },
+      // images are their own section above — the store section must not repeat them
+      { id: "store", label: ["ข้อมูลร้าน · ช่องทางติดต่อ", "Store profile and contact"], keys: keysOf((f) => f.type !== "image" && !/_thb$|_points$|exchange_rate|topup|withdrawal|promptpay_/.test(f.key)) },
     ];
   }, []);
 

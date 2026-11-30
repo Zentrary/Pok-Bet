@@ -85,7 +85,68 @@ net   = gross - fee                          -- credited to the wallet
   the net payout before the player commits (e.g. 200,000 gross at 7% → 14,000 fee → 186,000 paid).
 - Reading is public (`tcg_buyback_fee_percent()`) so the numbers shown in the UI always match the DB.
 
-## Dial zones (chance → arc)
+## Economy: house edge, price curve and pack pricing
+
+The store is meant to behave like a betting product, not a shop: the house keeps a fixed edge on
+every pack and every upgrade, and prizes follow a realistic heavy-tail price curve instead of a
+compressed band. All of it lives in `supabase/migrations/20261130000100_economy_rebalance.sql`.
+
+### Card prices (`tcg_card_curve`, `tcg_reprice_cards`)
+
+`price = min(cap, base × (1 / (1 − u))^k)` per rarity tier, where `u` is a deterministic uniform
+hash of the card id (so re-pricing is reproducible), then `buyback = round(price × tier_pct)`:
+
+| tier | base | cap | k | buyback % of market |
+| --- | --- | --- | --- | --- |
+| common | 2 | 12 | 0.70 | 40% |
+| uncommon | 4 | 30 | 0.75 | 45% |
+| rare | 12 | 350 | 0.80 | 55% |
+| ultra | 120 | 2,500 | 0.85 | 65% |
+| illustration | 600 | 18,000 | 0.90 | 70% |
+| secret | 1,800 | 250,000 | 1.10 | 80% |
+
+Result: median common ≈ 1 pt, median rare ≈ 11 pts, and the top secret rares reach **200,000 pts**
+with only ~89 cards above 20,000 pts — jackpots exist but are rare. Cards with
+`buyback_override = true` are never touched by a bulk re-price.
+
+### Pack pricing (`tcg_reprice_packs_core`)
+
+```
+EV(pack)  = Σ (tier_weight / Σweights) × avg_buyback(tier in that pack's pool) × cards_per_pack
+price     = round(EV / RTP)          -- RTP = pack_payout_target_percent / 100
+```
+
+- The EV ignores tiers that have **no cards in the pack pool**, because `tcg_open_pack` can only pay
+  tiers the pool actually contains (a small set with only secret rares used to be listed at 6,000 pts
+  while paying out 123,000 → that pack is now `draft`).
+- Price is clamped to `[20, 6000]`. A pack whose EV would need more than 6,000 pts has its tier
+  weights tilted (`w ← w·e^(−α·value)`, bisection on α) until the payout fits, then re-normalised to
+  100%.
+- Live state: **217 packs, average payout 79.1%**, every pack ≤ 90% except the one drafted mini-set,
+  median price 239 pts, range 20–6,000 pts.
+
+### Admin surface
+
+**Admin → Games** opens with the economy panel (`src/components/admin-economy-panel.tsx`):
+
+- pack payout average vs target, house edge, price range, top card value, upgrade odds;
+- the highest-paying packs with red flags for anything above 90%;
+- one form that applies *everything at once* through `tcg_admin_economy_tune(pack_target,
+  upgrade_cap, upgrade_difficulty)` — it stores `pack_payout_target_percent`, saves the upgrade
+  config, re-prices every pack and writes one audit row;
+- a separate, confirm-gated “re-price cards” action (`tcg_reprice_cards`).
+
+Read-only helpers: `tcg_pack_ev_table()` (per-pack EV/payout) and `tcg_economy_report(limit)` (the
+JSON the panel renders). `/admin/rates` still has the per-pack weight editor and simulator for
+single-pack tuning.
+
+### Upgrade odds (house edge on upgrades)
+
+`chance = clamp(floor(submitted ÷ target × difficulty), 1, cap)`. To give the house a real edge the
+defaults are now **cap 25%, difficulty 50%**: an even-value trade (submitted = 50% of the target)
+lands at ~25%, and only a near-equal-value stake reaches the cap. Expected value of an attempt is
+always `p × target < submitted`, so upgrading is never free money.
+
 
 The ring always represents a full circle (100%). The green success arc covers exactly the
 success chance — a 64% attempt is 230.4° of green starting at 12 o'clock and running clockwise,
