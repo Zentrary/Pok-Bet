@@ -1,4 +1,5 @@
 "use client";
+import { useDeferredEffect } from "@/lib/use-deferred-effect";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
@@ -93,9 +94,7 @@ export default function HistoryPage() {
     setTotal(count ?? 0);
   }, [profile, page, kind, dir, q, from, to, asc]);
 
-  useEffect(() => {
-    void load();
-  }, [load]);
+  useDeferredEffect(() => load(), [load]);
 
   /** every filter change restarts from the first page (no stale-page fetch) */
   const setKindF = (v: string) => { setPage(0); setKind(v); };

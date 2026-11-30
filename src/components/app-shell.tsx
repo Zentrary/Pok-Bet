@@ -1,7 +1,8 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useDeferredEffect } from "@/lib/use-deferred-effect";
+import { useEffect, useRef, useState } from "react";
 import { Banknote, ChevronRight, Coins, History, Layers, LayoutDashboard, LogOut, Mail, Menu, Shield, UserRound, Volume2, VolumeX, Wallet, X } from "lucide-react";
 import { FacebookIcon, InstagramIcon, TikTokIcon } from "@/components/social-icons";
 import { useAuth } from "@/components/providers";
@@ -13,7 +14,7 @@ import { Button, useBodyScrollLock } from "@/components/ui";
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const { t, lang, setLang } = useI18n();
-  const { profile, balance, isAdmin, isStaff, signOut, loading } = useAuth();
+  const { profile, balance, isStaff, signOut } = useAuth();
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const [sound, setSound] = useState(true);
@@ -24,8 +25,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [contacts, setContacts] = useState<{ key: string; label: string; url: string }[]>([]);
   const [menuOpen, setMenuOpen] = useState(false);
 
-  useEffect(() => setSound(isSoundEnabled()), []);
+  useDeferredEffect(() => setSound(isSoundEnabled()), []);
+  // The drawer is keyed by route. Closing it when the route changes is derived state, so it is
+  // applied once per navigation through a guard ref inside the effect (no render-time write).
+  const prevPath = useRef(pathname);
   useEffect(() => {
+    if (prevPath.current === pathname) return;
+    prevPath.current = pathname;
     setOpen(false);
     setMenuOpen(false);
   }, [pathname]);

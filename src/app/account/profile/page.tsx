@@ -1,5 +1,6 @@
 "use client";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useDeferredEffect } from "@/lib/use-deferred-effect";
+import { useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { ArrowLeft, Coins, ImagePlus, Link2, Phone, Save, ShieldCheck, Trash2, Upload, UserRound } from "lucide-react";
 import { supabase } from "@/lib/supabase";
@@ -41,7 +42,7 @@ export default function ProfilePage() {
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => {
+  useDeferredEffect(() => {
     if (!profile) return;
     void supabase
       .from("tcg_profiles")
@@ -61,7 +62,7 @@ export default function ProfilePage() {
       });
   }, [profile]);
 
-  useEffect(() => setAvatarBroken(false), [avatar]);
+  useDeferredEffect(() => setAvatarBroken(false), [avatar]);
 
   if (!loading && !profile)
     return (

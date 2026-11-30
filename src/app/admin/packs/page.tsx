@@ -1,4 +1,5 @@
 "use client";
+import { useDeferredEffect } from "@/lib/use-deferred-effect";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { ChevronLeft, ChevronRight, Gauge, Pause, Play, Power, Search, Star } from "lucide-react";
@@ -75,10 +76,16 @@ export default function AdminPacks() {
     );
   }, [status, push]);
 
+  useDeferredEffect(() => load(), [load]);
+
   useEffect(() => {
-    void load();
-    void supabase.from("tcg_settings").select("value").eq("key", "store_status").maybeSingle().then(({ data }) => setStore(String(data?.value ?? "open").replace(/"/g, "")));
-  }, [load]);
+    void supabase
+      .from("tcg_settings")
+      .select("value")
+      .eq("key", "store_status")
+      .maybeSingle()
+      .then(({ data }) => setStore(String(data?.value ?? "open").replace(/"/g, "")));
+  }, []);
 
   const filtered = useMemo(
     () => (q ? (rows ?? []).filter((r) => `${r.name} ${r.name_en} ${r.set_name}`.toLowerCase().includes(q.toLowerCase())) : rows ?? []),

@@ -1,4 +1,5 @@
 "use client";
+import { useDeferredEffect } from "@/lib/use-deferred-effect";
 import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { FlaskConical, RotateCcw, Save, Search, Wand2 } from "lucide-react";
@@ -82,9 +83,7 @@ function RatesInner() {
     setSim(null);
   }, [packId]);
 
-  useEffect(() => {
-    void loadRates();
-  }, [loadRates]);
+  useDeferredEffect(() => loadRates(), [loadRates]);
 
   const total = useMemo(() => Object.values(weights).reduce((s, x) => s + (Number(x) || 0), 0), [weights]);
   const pack = packs.find((p) => p.id === packId);

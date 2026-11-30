@@ -1,5 +1,6 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
+import { useDeferredEffect } from "@/lib/use-deferred-effect";
+import { useCallback, useState } from "react";
 import {
   BadgeCheck,
   Banknote,
@@ -123,9 +124,7 @@ export default function AdminWithdrawals() {
     setRows(list);
   }, [status, push]);
 
-  useEffect(() => {
-    void load();
-  }, [load]);
+  useDeferredEffect(() => load(), [load]);
 
   const shown = (rows ?? []).filter((r) => {
     if (!q.trim()) return true;

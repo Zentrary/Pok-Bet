@@ -1,5 +1,6 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
+import { useDeferredEffect } from "@/lib/use-deferred-effect";
+import { useCallback, useState } from "react";
 import { CheckCircle2, Database, DownloadCloud, Layers, Loader2, RefreshCw, TriangleAlert, Wand2 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { useToast } from "@/components/providers";
@@ -43,30 +44,31 @@ export default function AdminSync() {
     setLoading(false);
   }, []);
 
-  useEffect(() => {
-    void load();
-  }, [load]);
+  useDeferredEffect(() => load(), [load]);
 
-  const run = async (label: string, fn: string, args?: Record<string, unknown>) => {
+  /** every pipeline step goes through one staff-guarded RPC (the individual sync
+   *  functions are no longer callable by a player account at all) */
+  const run = async (label: string, fn: string) => {
     setBusy(fn);
-    const { data, error } = await supabase.rpc(fn, args ?? {});
+    const { data, error } = await supabase.rpc("tcg_admin_sync", { p_step: fn });
     setBusy(null);
     if (error) {
-      push(error.message, "error");
+      push(error.message.replace(/_/g, " "), "error");
       return;
     }
-    push(`${label}: ${lang === "th" ? "เริ่มทำงานแล้ว" : "started"} ${JSON.stringify(data ?? {}).slice(0, 120)}`, "success");
+    const result = (data as { result?: unknown } | null)?.result;
+    push(`${label}: ${lang === "th" ? "เสร็จแล้ว" : "done"} ${JSON.stringify(result ?? {}).slice(0, 120)}`, "success");
     void load();
   };
 
   const steps = [
-    { key: "tcg_sync_pull", label: lang === "th" ? "ดึงผลลัพธ์จากคิว" : "Pull responses", icon: DownloadCloud },
-    { key: "tcg_sync_series_and_sets", label: lang === "th" ? "ดึงรายชื่อซีรีส์/ชุด" : "Fetch series & sets", icon: Layers },
-    { key: "tcg_sync_ingest_sets", label: lang === "th" ? "บันทึกชุด + โลโก้" : "Ingest sets & logos", icon: Database },
-    { key: "tcg_sync_ingest_details", label: lang === "th" ? "บันทึกการ์ด + รูป" : "Ingest cards & art", icon: Database },
-    { key: "tcg_sync_ingest_rarity", label: lang === "th" ? "อัปเดต rarity" : "Enrich rarity", icon: Wand2 },
-    { key: "tcg_sync_finalize_cards", label: lang === "th" ? "จัด tier + ราคาขายคืน" : "Finalize tiers & buyback", icon: Wand2 },
-    { key: "tcg_sync_build_packs", label: lang === "th" ? "สร้างซองจากชุดใหม่" : "Build packs", icon: Layers },
+    { key: "pull", label: lang === "th" ? "ดึงผลลัพธ์จากคิว" : "Pull responses", icon: DownloadCloud },
+    { key: "series_and_sets", label: lang === "th" ? "ดึงรายชื่อซีรีส์/ชุด" : "Fetch series & sets", icon: Layers },
+    { key: "ingest_sets", label: lang === "th" ? "บันทึกชุด + โลโก้" : "Ingest sets & logos", icon: Database },
+    { key: "ingest_details", label: lang === "th" ? "บันทึกการ์ด + รูป" : "Ingest cards & art", icon: Database },
+    { key: "ingest_rarity", label: lang === "th" ? "อัปเดต rarity" : "Enrich rarity", icon: Wand2 },
+    { key: "finalize_cards", label: lang === "th" ? "จัด tier + ราคาขายคืน" : "Finalize tiers & buyback", icon: Wand2 },
+    { key: "build_packs", label: lang === "th" ? "สร้างซองจากชุดใหม่" : "Build packs", icon: Layers },
   ];
 
   return (

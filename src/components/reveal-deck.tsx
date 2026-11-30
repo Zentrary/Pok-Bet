@@ -47,9 +47,13 @@ export function RevealDeck({
     void preloadImages(ahead, { timeout: 6000 });
   }, [cursor, pulls]);
 
-  useEffect(() => {
-    setFlipping(false);
-  }, [card?.vault_item_id]);
+  // A new card always starts face-down. Reset during render (React's documented
+  // "adjust state when a prop changes" pattern) instead of an effect that renders twice.
+  const [flippedFor, setFlippedFor] = useState(card?.vault_item_id ?? null);
+  if (flippedFor !== (card?.vault_item_id ?? null)) {
+    setFlippedFor(card?.vault_item_id ?? null);
+    if (flipping) setFlipping(false);
+  }
 
   const tap = () => {
     if (!card) return;

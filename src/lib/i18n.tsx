@@ -1,5 +1,6 @@
 "use client";
-import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { useDeferredEffect } from "@/lib/use-deferred-effect";
+import { createContext, useContext, useMemo, useState } from "react";
 
 export type Lang = "th" | "en";
 
@@ -246,8 +247,11 @@ const Ctx = createContext<{ lang: Lang; setLang: (l: Lang) => void; t: (k: Key) 
 export function I18nProvider({ children }: { children: React.ReactNode }) {
   const [lang, setLangState] = useState<Lang>("th");
 
-  useEffect(() => {
-    const saved = localStorage.getItem("tcg_lang") as Lang | null;
+  // The saved locale lives in localStorage, which the server cannot read. Reading it in a
+  // deferred effect keeps the first paint identical to the server HTML (no hydration mismatch)
+  // and still applies the saved language on the very next frame.
+  useDeferredEffect(() => {
+    const saved = window.localStorage.getItem("tcg_lang") as Lang | null;
     if (saved === "th" || saved === "en") setLangState(saved);
   }, []);
 

@@ -1,5 +1,6 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
+import { useDeferredEffect } from "@/lib/use-deferred-effect";
+import { useCallback, useState } from "react";
 import { Check, ExternalLink, RefreshCw, X } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { useToast } from "@/components/providers";
@@ -56,9 +57,7 @@ export default function AdminTopups() {
     setRows(list);
   }, [status, push]);
 
-  useEffect(() => {
-    void load();
-  }, [load]);
+  useDeferredEffect(() => load(), [load]);
 
   const openSlip = async (row: Topup) => {
     setViewing(row);

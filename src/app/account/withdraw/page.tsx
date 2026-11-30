@@ -1,5 +1,6 @@
 "use client";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useDeferredEffect } from "@/lib/use-deferred-effect";
+import { useCallback, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   BadgeCheck,
@@ -122,13 +123,15 @@ export default function WithdrawPage() {
     setRows((list as Row[]) ?? []);
   }, [profile]);
 
-  useEffect(() => {
-    void load();
-  }, [load]);
+  useDeferredEffect(() => load(), [load]);
 
-  useEffect(() => {
+  // prefill the account holder name once the profile loads (never overwrites typing)
+  const prefilledName = useRef(false);
+  useDeferredEffect(() => {
+    if (prefilledName.current) return;
     if (profile?.first_name || profile?.last_name) {
-      setAccName((v) => v || [profile.first_name, profile.last_name].filter(Boolean).join(" "));
+      prefilledName.current = true;
+      setAccName([profile.first_name, profile.last_name].filter(Boolean).join(" "));
     }
   }, [profile]);
 
