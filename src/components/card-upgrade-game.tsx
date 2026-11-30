@@ -10,10 +10,12 @@ import {
   ChevronRight,
   Coins,
   ShieldQuestion,
+  Scale,
   Layers,
   LockKeyhole,
   RotateCcw,
   Search,
+  History,
   ShieldCheck,
   Target,
   X,
@@ -68,6 +70,27 @@ type UpgradeResponse = {
   reward_vault_id: string | null;
 };
 type UpgradeResult = { attempt: UpgradeResponse; target: TargetCard };
+type HistoryItem = {
+  created_at: string;
+  success: boolean;
+  chance: number;
+  roll: number;
+  submitted_value: number;
+  target_value: number;
+  reward_name: string | null;
+  reward_image: string | null;
+};
+type History = {
+  me: {
+    attempts: number;
+    wins: number;
+    chance_sum: number;
+    submitted_sum: number;
+    won_sum: number;
+    best_multiplier: number;
+  } | null;
+  items: HistoryItem[];
+};
 
 const DEFAULT_CONFIG: UpgradeConfig = { enabled: false, maxChance: 70, difficultyPercent: 100, adultConfirmed: false };
 
@@ -95,6 +118,9 @@ export function CardUpgradeGame() {
   // The attempt is only announced once the needle has come to rest.
   const [pending, setPending] = useState<UpgradeResult | null>(null);
   const [dialOutcome, setDialOutcome] = useState<DialOutcome>(null);
+  // Reset nonce: bumping it parks the needle without clearing the result panel.
+  const [dialReset, setDialReset] = useState(0);
+  const [history, setHistory] = useState<History | null>(null);
   const [busy, setBusy] = useState(false);
   // Age gate: asked once per browser once an adult age is on the profile; the profile
   // age itself is the authority, so a stored gate answer keeps the popup away.
@@ -347,6 +373,24 @@ export function CardUpgradeGame() {
     });
   };
 
+  /** Clear the result panel and park the needle back to the live odds preview. */
+  const dismissResult = useCallback(() => {
+    setResult(null);
+    setPending(null);
+    setDialOutcome(null);
+    setDialReset((n) => n + 1);
+  }, []);
+
+  const loadHistory = useCallback(async () => {
+    if (!profile) return;
+    const { data } = await supabase.rpc("tcg_upgrade_history", { p_limit: 8 });
+    setHistory((data as History | null) ?? null);
+  }, [profile]);
+
+  useEffect(() => {
+    void Promise.resolve().then(loadHistory);
+  }, [loadHistory]);
+
   const attemptUpgrade = async () => {
     if (!profile || !selectedTarget || !targetIsEligible || selectedInputs.length === 0) return;
     if (!isAdult) {
@@ -430,9 +474,10 @@ export function CardUpgradeGame() {
       if (!held) return null;
       setResult(held);
       push(success ? t("games.upgrade.success") : t("games.upgrade.failure"), success ? "success" : "info");
+      void loadHistory();
       return null;
     });
-  }, [push, t]);
+  }, [loadHistory, push, t]);
 
   const filterSelect = (value: string, onChange: (value: string) => void, label: string, options: { value: string; label: string }[], placeholder: string) => (
     <Select
@@ -668,6 +713,7 @@ export function CardUpgradeGame() {
               outcome={dialOutcome}
               value={t("games.upgrade.chance")}
               onSettled={settleAttempt}
+              resetSignal={dialReset}
             />
             <div className={`mt-1 text-center text-[11px] font-medium ${pending ? "text-gold/70" : "text-white/45"}`}>
               {pending ? t("games.upgrade.spinning") : t("games.upgrade.landingZone")}
@@ -714,7 +760,7 @@ export function CardUpgradeGame() {
                 </p>
                 <button
                   type="button"
-                  onClick={() => setResult(null)}
+                  onClick={dismissResult}
                   className="mt-2 inline-flex items-center gap-1 text-[10px] font-semibold text-white/60 underline decoration-white/20 underline-offset-2 hover:text-white"
                 >
                   <RotateCcw className="h-3 w-3" /> {t("games.upgrade.playAgain")}
@@ -844,6 +890,65 @@ export function CardUpgradeGame() {
           </div>
         </Card>
       </div>
+
+      {profile && history && history.me && history.me.attempts > 0 && (
+        <Card className="mt-4 p-4">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 text-sm font-semibold text-white/85">
+              <History className="h-4 w-4 text-gold" />
+              {t("games.upgrade.historyTitle")}
+            </div>
+            <Link
+              href="/games/upgrade/fairness"
+              className="inline-flex items-center gap-1 text-[10px] font-semibold text-white/40 underline decoration-white/15 underline-offset-2 transition hover:text-white/80"
+            >
+              <Scale className="h-3 w-3" /> {t("games.upgrade.fairness")}
+            </Link>
+          </div>
+
+          <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {[
+              { label: t("games.upgrade.hAttempts"), value: fmt(history.me.attempts) },
+              { label: t("games.upgrade.hWins"), value: `${fmt(history.me.wins)} (${Math.round((history.me.wins / Math.max(1, history.me.attempts)) * 100)}%)` },
+              { label: t("games.upgrade.hAvgChance"), value: `${Math.round(history.me.chance_sum / Math.max(1, history.me.attempts))}%` },
+              { label: t("games.upgrade.hBest"), value: `x${Number(history.me.best_multiplier || 0).toFixed(2)}` },
+            ].map((stat) => (
+              <div key={stat.label} className="rounded-lg border border-white/[0.07] bg-black/25 px-2.5 py-2">
+                <div className="text-[9px] uppercase leading-3 tracking-wider text-white/35">{stat.label}</div>
+                <div className="mt-0.5 font-display text-sm font-bold tabular-nums text-white/85">{stat.value}</div>
+              </div>
+            ))}
+          </div>
+
+          {history.items.length > 0 && (
+            <div className="mt-3 space-y-1.5">
+              {history.items.slice(0, 5).map((item) => {
+                const when = new Date(item.created_at);
+                return (
+                  <div
+                    key={`${item.created_at}-${item.roll}`}
+                    className="flex items-center gap-2 rounded-lg border border-white/[0.05] bg-white/[0.02] px-2 py-1.5"
+                  >
+                    <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full ${item.success ? "bg-emerald-500/15 text-emerald-300" : "bg-red-500/10 text-red-300"}`}>
+                      {item.success ? <Check className="h-3 w-3" /> : <X className="h-3 w-3" />}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-[11px] font-medium text-white/75">{item.reward_name ?? t("games.upgrade.hUnknown")}</div>
+                      <div className="text-[9px] text-white/30">
+                        {t("games.upgrade.hRoll")} {item.roll}/{item.chance} · {fmt(item.submitted_value)} → {fmt(item.target_value)}
+                      </div>
+                    </div>
+                    <div className="shrink-0 text-right text-[9px] leading-3 text-white/25">
+                      <div>{when.toLocaleDateString(th ? "th-TH" : "en-GB", { day: "2-digit", month: "short" })}</div>
+                      <div>{when.toLocaleTimeString(th ? "th-TH" : "en-GB", { hour: "2-digit", minute: "2-digit" })}</div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </Card>
+      )}
 
       <div className="mt-4 grid gap-3 sm:grid-cols-2">
         <div className="flex items-start gap-2.5 rounded-xl border border-white/[0.07] bg-white/[0.02] px-4 py-3">
