@@ -33,6 +33,13 @@ All three are committed atomically through `tcg_admin_save_upgrade_config`. Only
 configuration (enabled, cap, difficulty, adult confirmation flag) is returned to the game UI. The
 rest of `tcg_settings` remains protected by its existing policies.
 
+## Dial zones (chance → arc)
+
+The ring always represents a full circle (100%). The green success arc covers exactly the
+success chance — a 64% attempt is 230.4° of green starting at 12 o'clock and running clockwise,
+the remaining 129.6° is the losing arc. The needle lands inside the green arc on a win and in the
+red remainder on a loss, so the size of the green band is the real probability, not a fixed marker.
+
 ## Spin animation
 
 The dial is a needle sweep, not an instant result. The red/green landing zone at the top of
@@ -46,9 +53,24 @@ The animation is derived from the server's answer, never the other way round:
    (opposite side) when it is false, with a small random jitter that stays inside/outside the zone;
 3. the result card and toast are only rendered by the dial's `onSettled` callback.
 
-Because a lost attempt lands in the opposite half of the dial, the needle can never sit in the
-green zone on a loss, and the visual result always matches the recorded `tcg_upgrade_attempts` row.
-Ticks play while the needle slows down and a chime/thud marks the landing.
+A lost attempt always lands in the red remainder, so the needle can never sit in the green zone on
+a loss and the visual result always matches the recorded `tcg_upgrade_attempts` row. Ticks play while
+the needle slows down and a chime/thud marks the landing.
+
+The needle parks itself ~2.6s after landing (and immediately on "play again"), returning the hub to
+the live odds preview so no leftover ✓/✕ sticks to the wheel between rounds.
+
+## Fairness / history
+
+- `tcg_upgrade_history(limit)` (self-scoped, `authenticated` only) returns the player's totals
+  (`attempts`, `wins`, `chance_sum`, `submitted_sum`, `won_sum`, `best_multiplier`) and the most
+  recent attempts with `roll`, `chance`, values and the reward card.
+- The game page shows a compact "your upgrade history" card (attempts / win rate / average chance /
+  best multiple + last five rolls).
+- `/games/upgrade/fairness` is the public verification page: it prints the exact odds formula, the
+  live `max_chance` and `difficulty_percent`, the player's observed win rate vs. the average chance
+  they played, and a roll-by-roll table (`roll / chance`, submitted, target, win/miss) that can be
+  checked against `tcg_upgrade_attempts`.
 
 ## Age gate
 

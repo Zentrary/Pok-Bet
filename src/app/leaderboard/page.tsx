@@ -95,6 +95,8 @@ export default function LeaderboardPage() {
   const [rows, setRows] = useState<Row[] | null>(null);
   const [meta, setMeta] = useState<Me | null>(null);
   const [tab, setTab] = useState<TabId>("value");
+  // Ranks 4–10 are always visible; the next ones are revealed on demand.
+  const [showMore, setShowMore] = useState(false);
 
   useEffect(() => {
     void supabase.rpc("tcg_leaderboard", { p_limit: 50 }).then(({ data }) => setRows((data as Row[]) ?? []));
@@ -112,6 +114,10 @@ export default function LeaderboardPage() {
 
   const podium = sorted.slice(0, 3);
   const rest = sorted.slice(3);
+  const restPrimary = rest.slice(0, 7); // ranks 4–10
+  const restExtra = rest.slice(7, 17); // ranks 11–20, revealed on demand
+  const restShown = showMore ? [...restPrimary, ...restExtra] : restPrimary;
+  const podiumOrder = ["sm:order-2", "sm:order-1", "sm:order-3"];
   const me = meta?.me ?? null;
   const meInList = profile ? sorted.findIndex((r) => r.username === profile.username) : -1;
 
@@ -198,7 +204,10 @@ export default function LeaderboardPage() {
         {TABS.map((x) => (
           <button
             key={x.id}
-            onClick={() => setTab(x.id)}
+            onClick={() => {
+              setTab(x.id);
+              setShowMore(false);
+            }}
             className={cn(
               "flex items-center gap-1.5 rounded-lg border px-3.5 py-1.5 text-xs font-medium transition",
               tab === x.id ? "border-violet/50 bg-violet/15 text-white" : "border-white/10 bg-white/5 text-white/55 hover:text-white",
@@ -219,19 +228,18 @@ export default function LeaderboardPage() {
       ) : (
         <>
           {/* ── podium ───────────────────────────────────────────── */}
+          {/* DOM order is rank order (1,2,3) so phones read top-down; the sm+ order
+              utilities rebuild the podium look (2 · 1 · 3). Only real ranks are rendered —
+              an empty placeholder would shift everyone by one column. */}
           <div className="mt-5 grid gap-3 sm:grid-cols-3">
-            {/* DOM order = rank order (1,2,3) so phones read top-down correctly;
-                on sm+ the order utilities rebuild the podium look (2,1,3) */}
-            {[0, 1, 2].map((slot) => {
-              const r = podium[slot];
-              if (!r) return <div key={slot} />;
+            {podium.map((r, slot) => {
               const first = slot === 0;
               return (
                 <Card
                   key={r.username}
                   className={cn(
                     "relative overflow-hidden p-4 text-center",
-                    slot === 0 ? "order-1 sm:order-2" : slot === 1 ? "order-2 sm:order-1" : "order-3",
+                    podiumOrder[slot],
                     podiumTone[slot],
                     first && "sm:-mt-3 sm:pb-6",
                     profile?.username === r.username && "ring-2 ring-gold/40",
@@ -277,13 +285,13 @@ export default function LeaderboardPage() {
 
           {/* ── rest of the board ────────────────────────────────── */}
           <div className="mt-4 space-y-2">
-            {rest.map((r, i) => {
+            {restShown.map((r, i) => {
               const isMe = profile?.username === r.username;
               return (
                 <Card key={r.username} className={cn("p-3", isMe && "border-gold/40 bg-gold/[0.06]")}>
                   <div className="flex items-center gap-3">
                     <div className="flex w-9 shrink-0 flex-col items-center">
-                      <span className="font-display text-sm font-black text-white/55">{i + 4}</span>
+                      <span className="font-display text-sm font-black text-white/55">{r.rank ?? i + 4}</span>
                     </div>
                     <Avatar row={r} size={38} />
                     <div className="min-w-0 flex-1">
@@ -318,6 +326,18 @@ export default function LeaderboardPage() {
               );
             })}
           </div>
+
+          {restExtra.length > 0 && (
+            <div className="mt-3 flex justify-center">
+              <Button variant="ghost" size="sm" onClick={() => setShowMore((v) => !v)}>
+                {showMore
+                  ? th ? "ย่อรายการ" : "Show less"
+                  : th
+                    ? `ดูอันดับ 4–${3 + restShown.length + restExtra.length} ต่อ`
+                    : `Show ranks 4–${3 + restShown.length + restExtra.length}`}
+              </Button>
+            </div>
+          )}
 
           <p className="mt-6 text-center text-[11px] text-white/30">
             {th
