@@ -33,6 +33,33 @@ All three are committed atomically through `tcg_admin_save_upgrade_config`. Only
 configuration (enabled, cap, difficulty, adult confirmation flag) is returned to the game UI. The
 rest of `tcg_settings` remains protected by its existing policies.
 
+## Card browsing (both sides)
+
+Your vault list and the target picker share `src/components/price-filter-bar.tsx`:
+
+- **Price range boxes** (min / max) — the catalogue repeats buyback values hundreds of times, so a
+  window such as 5500–6500 is the practical way to find a card. Values are digits-only, swapped
+  automatically when typed backwards, and committed to the query after a 300 ms debounce.
+- **Quick buckets** tuned to the real distribution (23,912 cards: ~19.2k under 50 pts, almost all
+  the rest between 5 and 1,000): <5 · 5–50 · 50–150 · 150–500 · 500–1K · 1K–2.5K · 2.5K–5.5K · 5.5K+.
+- **Sort**: vault defaults to **price high → low** (the cards worth upgrading are on top), targets
+  default to **low → high** (the reachable upgrades first); both also offer name A→Z and, for the
+  vault, newest first. Sorting and filtering happen in the query, not in the browser.
+- A "ทั้งหมด / All" chip clears the range, search, tier and set filters at once.
+
+The target query also keeps the hard rule `buyback_points > submitted value`, so a range can never
+surface a target that would be rejected by the server.
+
+## Admin → Games page
+
+Games are declared as entries in the `GAMES` registry in `src/app/admin/games/page.tsx`:
+
+- each entry owns its setting **keys**, `fields`, `defaults`, an optional `validate` and an optional
+  atomic `groupSave` RPC;
+- the page renders one section per game (header card + the shared `SettingsForm` with `stickySave`),
+  so adding a second game later is one object entry, not new layout or save-bar code;
+- the save bar is sticky, so the save button can never scroll out of reach on a long form.
+
 ## Dial zones (chance → arc)
 
 The ring always represents a full circle (100%). The green success arc covers exactly the

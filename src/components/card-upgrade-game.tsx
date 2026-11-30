@@ -21,12 +21,25 @@ import {
 } from "lucide-react";
 import { CardImage } from "@/components/card-image";
 import { UpgradeDial, type DialOutcome } from "@/components/upgrade-dial";
+import { PriceFilterBar, type PriceRange, type PriceSort } from "@/components/price-filter-bar";
 import { useConfirm } from "@/components/confirm";
 import { useAuth, useToast } from "@/components/providers";
 import { Badge, Button, Card, Input, Select, Skeleton } from "@/components/ui";
 import { useI18n } from "@/lib/i18n";
 import { supabase } from "@/lib/supabase";
 import { fmt, uid } from "@/lib/utils";
+
+const INVENTORY_SORTS: { value: PriceSort; label: [string, string] }[] = [
+  { value: "price-desc", label: ["ราคามาก → น้อย", "Price: high → low"] },
+  { value: "price-asc", label: ["ราคาน้อย → มาก", "Price: low → high"] },
+  { value: "name-asc", label: ["ชื่อ ก → ฮ", "Name A → Z"] },
+  { value: "newest", label: ["เพิ่งได้มา", "Newest first"] },
+];
+const TARGET_SORTS: { value: PriceSort; label: [string, string] }[] = [
+  { value: "price-asc", label: ["ราคาน้อย → มาก", "Price: low → high"] },
+  { value: "price-desc", label: ["ราคามาก → น้อย", "Price: high → low"] },
+  { value: "name-asc", label: ["ชื่อ ก → ฮ", "Name A → Z"] },
+];
 
 const PAGE_SIZE = 36;
 /** How long the landed needle stays on screen before the board zeroes itself. */
@@ -111,7 +124,6 @@ export function CardUpgradeGame() {
 
   const [config, setConfig] = useState<UpgradeConfig>(DEFAULT_CONFIG);
   const [configLoading, setConfigLoading] = useState(true);
-  const [setupMissing, setSetupMissing] = useState(false);
   const [tiers, setTiers] = useState<TierOption[]>([]);
   const [sets, setSets] = useState<SetOption[]>([]);
   const [selectedInputs, setSelectedInputs] = useState<VaultCard[]>([]);
@@ -135,6 +147,9 @@ export function CardUpgradeGame() {
   const [inventorySearch, setInventorySearch] = useState("");
   const [inventoryTier, setInventoryTier] = useState("");
   const [inventorySet, setInventorySet] = useState("");
+  const [inventoryRange, setInventoryRange] = useState<PriceRange>({ min: "", max: "" });
+  const [inventoryRangeQuery, setInventoryRangeQuery] = useState<PriceRange>({ min: "", max: "" });
+  const [inventorySort, setInventorySort] = useState<PriceSort>("price-desc");
   const [inventoryPage, setInventoryPage] = useState(0);
   const [inventoryHasMore, setInventoryHasMore] = useState(false);
   const [inventoryLoading, setInventoryLoading] = useState(false);
@@ -145,6 +160,9 @@ export function CardUpgradeGame() {
   const [targetSearch, setTargetSearch] = useState("");
   const [targetTier, setTargetTier] = useState("");
   const [targetSet, setTargetSet] = useState("");
+  const [targetRange, setTargetRange] = useState<PriceRange>({ min: "", max: "" });
+  const [targetRangeQuery, setTargetRangeQuery] = useState<PriceRange>({ min: "", max: "" });
+  const [targetSort, setTargetSort] = useState<PriceSort>("price-asc");
   const [targetPage, setTargetPage] = useState(0);
   const [targetHasMore, setTargetHasMore] = useState(false);
   const [targetLoading, setTargetLoading] = useState(false);
@@ -203,14 +221,14 @@ export function CardUpgradeGame() {
   };
 
   // The gate shows on entry and again if a player dismisses it without answering "yes".
-  const showAgeGate = Boolean(profile && config.enabled && !setupMissing && ageGate.ready && !ageGate.confirmed);
+  const showAgeGate = Boolean(profile && config.enabled && ageGate.ready && !ageGate.confirmed);
 
   const canPlay = Boolean(
     profile &&
       isAdult &&
       ageGate.confirmed &&
       config.enabled &&
-      !setupMissing &&
+
       !configLoading &&
       !busy &&
       selectedInputs.length > 0 &&
@@ -229,8 +247,9 @@ export function CardUpgradeGame() {
       if (!mounted) return;
 
       if (configResult.error || !configResult.data) {
-        setSetupMissing(true);
-        setConfig(DEFAULT_CONFIG);
+        // The optional config read failing must not take the whole game down: the server clamps
+        // every value anyway, so fall back to the documented defaults and keep playing.
+        setConfig({ ...DEFAULT_CONFIG, enabled: true });
       } else {
         const row = configResult.data as { enabled?: boolean; max_chance?: number; difficulty_percent?: number; adult_confirmed?: boolean };
         const cap = Number(row.max_chance);
@@ -270,9 +289,17 @@ export function CardUpgradeGame() {
       if (inventoryQuery.trim()) query = query.ilike("card_name", `%${escapeLike(inventoryQuery.trim())}%`);
       if (inventoryTier) query = query.eq("rarity_tier", inventoryTier);
       if (inventorySet) query = query.eq("set_id", inventorySet);
-      const { data, error } = await query
-        .order("acquired_at", { ascending: false })
-        .range(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE - 1);
+      if (inventoryRangeQuery.min) query = query.gte("buyback_points_snapshot", Number(inventoryRangeQuery.min));
+      if (inventoryRangeQuery.max) query = query.lte("buyback_points_snapshot", Number(inventoryRangeQuery.max));
+      // Highest value first by default: the cards worth upgrading are at the top.
+      query = inventorySort === "price-asc"
+        ? query.order("buyback_points_snapshot", { ascending: true })
+        : inventorySort === "name-asc"
+          ? query.order("card_name", { ascending: true })
+          : inventorySort === "newest"
+            ? query.order("acquired_at", { ascending: false })
+            : query.order("buyback_points_snapshot", { ascending: false });
+      const { data, error } = await query.range(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE - 1);
       if (requestId !== inventoryRequest.current) return;
       setInventoryLoading(false);
       if (error) {
@@ -285,7 +312,7 @@ export function CardUpgradeGame() {
       setInventoryPage(page);
       setInventoryHasMore(rows.length === PAGE_SIZE);
     },
-    [inventoryQuery, inventorySet, inventoryTier, profile, push, th],
+    [inventoryQuery, inventoryRangeQuery, inventorySet, inventorySort, inventoryTier, profile, push, th],
   );
 
   useEffect(() => {
@@ -301,6 +328,11 @@ export function CardUpgradeGame() {
     return () => window.clearTimeout(timer);
   }, [inventorySearch]);
 
+  useEffect(() => {
+    const timer = window.setTimeout(() => setInventoryRangeQuery(inventoryRange), 300);
+    return () => window.clearTimeout(timer);
+  }, [inventoryRange]);
+
   const loadTargets = useCallback(
     async (page = 0) => {
       const requestId = page === 0 ? ++targetRequest.current : targetRequest.current;
@@ -312,10 +344,14 @@ export function CardUpgradeGame() {
       if (targetQuery.trim()) query = query.ilike("name", `%${escapeLike(targetQuery.trim())}%`);
       if (targetTier) query = query.eq("rarity_tier", targetTier);
       if (targetSet) query = query.eq("set_id", targetSet);
-      const { data, error } = await query
-        .order("buyback_points", { ascending: true })
-        .order("name", { ascending: true })
-        .range(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE - 1);
+      if (targetRangeQuery.min) query = query.gte("buyback_points", Number(targetRangeQuery.min));
+      if (targetRangeQuery.max) query = query.lte("buyback_points", Number(targetRangeQuery.max));
+      query = targetSort === "price-desc"
+        ? query.order("buyback_points", { ascending: false })
+        : targetSort === "name-asc"
+          ? query.order("name", { ascending: true })
+          : query.order("buyback_points", { ascending: true }).order("name", { ascending: true });
+      const { data, error } = await query.range(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE - 1);
       if (requestId !== targetRequest.current) return;
       setTargetLoading(false);
       if (error) {
@@ -331,7 +367,7 @@ export function CardUpgradeGame() {
       setTargetPage(page);
       setTargetHasMore(rows.length === PAGE_SIZE);
     },
-    [push, submittedValue, targetQuery, targetSet, targetTier, th],
+    [push, submittedValue, targetQuery, targetRangeQuery, targetSet, targetSort, targetTier, th],
   );
 
   useEffect(() => {
@@ -346,6 +382,11 @@ export function CardUpgradeGame() {
     const timer = window.setTimeout(() => setTargetQuery(targetSearch.trim()), 220);
     return () => window.clearTimeout(timer);
   }, [targetSearch]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setTargetRangeQuery(targetRange), 300);
+    return () => window.clearTimeout(timer);
+  }, [targetRange]);
 
   const tierName = useCallback(
     (code: string | null | undefined) => {
@@ -593,13 +634,7 @@ export function CardUpgradeGame() {
         </Badge>
       </div>
 
-      {setupMissing && (
-        <div role="status" className="mt-4 flex items-center gap-2.5 rounded-xl border border-amber-300/20 bg-amber-300/[0.06] px-4 py-3 text-xs text-amber-100/80">
-          <AlertTriangle className="h-4 w-4 shrink-0" />
-          <span>{t("games.upgrade.setupRequired")}</span>
-        </div>
-      )}
-      {!setupMissing && !config.enabled && (
+      {!config.enabled && (
         <div role="status" className="mt-4 flex items-center gap-2.5 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3 text-xs text-white/55">
           <LockKeyhole className="h-4 w-4 shrink-0" />
           <span>{t("games.upgrade.disabled")}</span>
@@ -628,6 +663,20 @@ export function CardUpgradeGame() {
               {filterSelect(inventoryTier, setInventoryTier, t("games.upgrade.category"), tierOptions, t("games.upgrade.allCategories"))}
               {filterSelect(inventorySet, setInventorySet, t("games.upgrade.set"), setOptions, t("games.upgrade.allSets"))}
             </div>
+            <PriceFilterBar
+              range={inventoryRange}
+              onRangeChange={setInventoryRange}
+              sort={inventorySort}
+              onSortChange={setInventorySort}
+              sorts={INVENTORY_SORTS}
+              unitLabel={th ? "พอยต์" : "pts"}
+              onReset={() => {
+                setInventoryRange({ min: "", max: "" });
+                setInventorySearch("");
+                setInventoryTier("");
+                setInventorySet("");
+              }}
+            />
           </div>
 
           <div className="max-h-[430px] min-h-[240px] overflow-y-auto overscroll-contain p-3">
@@ -790,7 +839,7 @@ export function CardUpgradeGame() {
               </p>
             )}
 
-            {profile && config.enabled && !setupMissing && isAdult && (
+            {profile && config.enabled && isAdult && (
               <p className="mt-3 flex items-center gap-1.5 text-[10px] leading-4 text-emerald-200/60">
                 <ShieldCheck className="h-3 w-3 shrink-0" /> {t("games.upgrade.ageVerified")}
               </p>
@@ -816,7 +865,7 @@ export function CardUpgradeGame() {
               loading={busy}
               disabled={!canPlay}
               onClick={() => {
-                if (profile && config.enabled && !setupMissing && ageGate.ready && !ageGate.confirmed) {
+                if (profile && config.enabled && ageGate.ready && !ageGate.confirmed) {
                   setAgeGate({ ready: true, confirmed: false });
                   return;
                 }
@@ -847,6 +896,20 @@ export function CardUpgradeGame() {
               {filterSelect(targetTier, setTargetTier, t("games.upgrade.category"), tierOptions, t("games.upgrade.allCategories"))}
               {filterSelect(targetSet, setTargetSet, t("games.upgrade.set"), setOptions, t("games.upgrade.allSets"))}
             </div>
+            <PriceFilterBar
+              range={targetRange}
+              onRangeChange={setTargetRange}
+              sort={targetSort}
+              onSortChange={setTargetSort}
+              sorts={TARGET_SORTS}
+              unitLabel={th ? "พอยต์" : "pts"}
+              onReset={() => {
+                setTargetRange({ min: "", max: "" });
+                setTargetSearch("");
+                setTargetTier("");
+                setTargetSet("");
+              }}
+            />
           </div>
 
           <div className="max-h-[430px] min-h-[240px] overflow-y-auto overscroll-contain p-3">

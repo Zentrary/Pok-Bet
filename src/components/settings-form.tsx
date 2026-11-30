@@ -36,12 +36,18 @@ export function SettingsForm({
   defaults,
   groupSave,
   footer,
+  validate,
+  stickySave = false,
 }: {
   fields: SettingField[];
   sections?: SettingSection[];
   defaults?: Record<string, string>;
   groupSave?: (changed: SettingField[], values: Record<string, string>) => Promise<{ error: { message: string } | null } | null>;
   footer?: React.ReactNode;
+  /** Per-form validation run before the confirm dialog; keeps game-specific rules out of this file. */
+  validate?: (values: Record<string, string>) => { ok: false; message: [string, string] } | { ok: true };
+  /** Keep the save bar pinned while scrolling so it is always reachable on tall forms. */
+  stickySave?: boolean;
 }) {
   const { t, lang } = useI18n();
   const { push } = useToast();
@@ -85,19 +91,10 @@ export function SettingsForm({
       push(lang === "th" ? "ยังไม่มีการเปลี่ยนแปลง" : "Nothing changed yet", "info");
       return;
     }
-    const capField = changed.find((f) => f.key === "upgrade_max_chance");
-    if (capField) {
-      const cap = Number(values.upgrade_max_chance);
-      if (!Number.isInteger(cap) || cap < 1 || cap > 70) {
-        push(lang === "th" ? "เพดานโอกาสต้องเป็นจำนวนเต็มตั้งแต่ 1 ถึง 70 เท่านั้น" : "Maximum success chance must be a whole number from 1 to 70.", "error");
-        return;
-      }
-    }
-    const difficultyField = changed.find((f) => f.key === "upgrade_difficulty");
-    if (difficultyField) {
-      const difficulty = Number(values.upgrade_difficulty);
-      if (!Number.isInteger(difficulty) || difficulty < 25 || difficulty > 200) {
-        push(lang === "th" ? "ตัวปรับความยากต้องอยู่ระหว่าง 25 ถึง 200" : "Difficulty multiplier must be from 25 to 200.", "error");
+    if (validate) {
+      const result = validate(values);
+      if (!result.ok) {
+        push(lang === "th" ? result.message[0] : result.message[1], "error");
         return;
       }
     }
@@ -212,7 +209,12 @@ export function SettingsForm({
 
   return (
     <div>
-      <div className="flex flex-wrap items-center justify-end gap-2">
+      <div
+        className={cn(
+          "z-20 flex flex-wrap items-center justify-end gap-2",
+          stickySave && "sticky top-[68px] -mx-1 rounded-xl border border-white/[0.07] bg-[#0a0c13]/85 px-2 py-2 backdrop-blur-md",
+        )}
+      >
         <Button onClick={save} loading={busy} disabled={!changed.length}>
           <Save className="h-4 w-4" /> {t("common.save")}
           {changed.length > 0 && <span className="ml-1 rounded-full bg-black/20 px-1.5 text-[10px] font-bold">{changed.length}</span>}
