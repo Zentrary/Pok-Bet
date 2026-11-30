@@ -40,12 +40,15 @@ Your vault list and the target picker share `src/components/price-filter-bar.tsx
 - **Price range boxes** (min / max) — the catalogue repeats buyback values hundreds of times, so a
   window such as 5500–6500 is the practical way to find a card. Values are digits-only, swapped
   automatically when typed backwards, and committed to the query after a 300 ms debounce.
-- **Quick buckets** tuned to the real distribution (23,912 cards: ~19.2k under 50 pts, almost all
-  the rest between 5 and 1,000): <5 · 5–50 · 50–150 · 150–500 · 500–1K · 1K–2.5K · 2.5K–5.5K · 5.5K+.
+- No preset bucket chips: the min/max boxes are the only price filter (the chips made the panel feel
+  crowded and duplicated what the range already does).
 - **Sort**: vault defaults to **price high → low** (the cards worth upgrading are on top), targets
   default to **low → high** (the reachable upgrades first); both also offer name A→Z and, for the
   vault, newest first. Sorting and filtering happen in the query, not in the browser.
 - A "ทั้งหมด / All" chip clears the range, search, tier and set filters at once.
+- **Both card lists are a fixed 460 px tall frame** (`h-[460px] overflow-y-auto`): filtering or a
+  shorter result set changes the contents only, never the size of the column, so the layout no longer
+  jumps when a range is picked.
 
 The target query also keeps the hard rule `buyback_points > submitted value`, so a range can never
 surface a target that would be rejected by the server.

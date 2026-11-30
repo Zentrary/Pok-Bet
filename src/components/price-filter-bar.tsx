@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowDownNarrowWide, ArrowUpNarrowWide, Minus } from "lucide-react";
 import { Input, Select } from "@/components/ui";
 import { useI18n } from "@/lib/i18n";
@@ -10,30 +10,15 @@ import { fmt } from "@/lib/utils";
  * Card-browser filter bar shared by both sides of the upgrade game (your vault and the
  * target picker): price range boxes, quick price buckets and a sort control.
  *
- * The range boxes are the important part: the catalogue repeats the same buyback value
- * hundreds of times, so "scroll until you find 5,500" was hopeless. Typing a min/max pins
- * the list to a window such as 5,500–6,500 before it is fetched.
+ * The min/max boxes are the only price filter: the catalogue repeats the same buyback value
+ * hundreds of times, so "scroll until you find 5,500" was hopeless. Typing a window such as
+ * 5,500–6,500 pins the list before it is fetched. There are deliberately no preset bucket
+ * chips — the range boxes already cover it and the chips made the panel feel busy.
  */
 
 export type PriceSort = "price-desc" | "price-asc" | "name-asc" | "newest";
 
 export type PriceRange = { min: string; max: string };
-
-/**
- * Buckets follow the real catalogue shape: 23,912 cards, ~19.2k under 50 pts and almost all of
- * the rest between 5 and 1,000 — so the useful ranges are fine-grained at the low end.
- * `max: 0` means "no upper bound".
- */
-const BUCKETS: { id: string; min: number; max: number; label: [string, string] }[] = [
-  { id: "b1", min: 0, max: 5, label: ["ต่ำกว่า 5", "Under 5"] },
-  { id: "b2", min: 5, max: 50, label: ["5 – 50", "5 – 50"] },
-  { id: "b3", min: 50, max: 150, label: ["50 – 150", "50 – 150"] },
-  { id: "b4", min: 150, max: 500, label: ["150 – 500", "150 – 500"] },
-  { id: "b5", min: 500, max: 1000, label: ["500 – 1K", "500 – 1K"] },
-  { id: "b6", min: 1000, max: 2500, label: ["1K – 2.5K", "1K – 2.5K"] },
-  { id: "b7", min: 2500, max: 5500, label: ["2.5K – 5.5K", "2.5K – 5.5K"] },
-  { id: "b8", min: 5500, max: 0, label: ["5.5K ขึ้นไป", "5.5K and up"] },
-];
 
 /**
  * Draft state lives here so typing "5" then "5" then "0" does not fire three fetches; the
@@ -70,11 +55,6 @@ export function PriceFilterBar({
     return () => cancelAnimationFrame(frame);
   }, [range]);
 
-  const activeBucket = useMemo(
-    () => BUCKETS.find((b) => String(b.min) === range.min && String(b.max || "") === range.max)?.id ?? "",
-    [range],
-  );
-
   const commit = (next: PriceRange) => {
     setDraft(next);
     const clean: PriceRange = {
@@ -87,18 +67,6 @@ export function PriceFilterBar({
       return;
     }
     onRangeChange(clean);
-  };
-
-  const pickBucket = (id: string) => {
-    const bucket = BUCKETS.find((b) => b.id === id);
-    if (!bucket) {
-      onRangeChange({ min: "", max: "" });
-      setDraft({ min: "", max: "" });
-      return;
-    }
-    const next = { min: String(bucket.min), max: bucket.max ? String(bucket.max) : "" };
-    setDraft(next);
-    onRangeChange(next);
   };
 
   const hasRange = Boolean(range.min || range.max);
@@ -148,27 +116,6 @@ export function PriceFilterBar({
               ? `ทุกช่วงราคา · ${unitLabel}`
               : `All prices · ${unitLabel}`}
         </div>
-      </div>
-
-      {/* quick buckets */}
-      <div className="flex flex-wrap gap-1">
-        {BUCKETS.map((bucket) => {
-          const active = activeBucket === bucket.id;
-          return (
-            <button
-              key={bucket.id}
-              type="button"
-              onClick={() => pickBucket(active ? "" : bucket.id)}
-              className={`rounded-md border px-1.5 py-1 text-[10px] font-medium tabular-nums transition ${
-                active
-                  ? "border-violet/60 bg-violet/20 text-white"
-                  : "border-white/[0.08] bg-white/[0.02] text-white/45 hover:border-white/20 hover:text-white/80"
-              }`}
-            >
-              {th ? bucket.label[0] : bucket.label[1]}
-            </button>
-          );
-        })}
       </div>
 
       {/* sort */}
