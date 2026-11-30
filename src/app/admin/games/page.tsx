@@ -34,7 +34,7 @@ type GameEntry = {
   validate?: (values: Record<string, string>) => { ok: false; message: [string, string] } | { ok: true };
 };
 
-const UPGRADE_KEYS = ["upgrade_enabled", "upgrade_max_chance", "upgrade_difficulty"];
+const UPGRADE_KEYS = ["upgrade_enabled", "upgrade_max_chance", "upgrade_min_chance", "upgrade_difficulty"];
 
 const GAMES: GameEntry[] = [
   {
@@ -76,16 +76,31 @@ const GAMES: GameEntry[] = [
         hint: ["กำหนดได้ 1–70% เท่านั้น ฐานข้อมูลจะปฏิเสธค่าที่เกิน 70%", "Set from 1–70% only. The database rejects anything above 70%."],
       },
       {
+        key: "upgrade_min_chance",
+        label: ["โอกาสขั้นต่ำ / ไม้ตายเดิมพัน (%)", "Minimum chance / floor (%)"],
+        type: "number",
+        min: 1,
+        max: 20,
+        step: 1,
+        hint: [
+          "1–20% · การ์ดที่ส่งน้อยกว่าเป้าหมายมากแค่ไหนก็ยังมีโอกาสเท่านี้ และตัวคูณสูงสุด = ตัวปรับความยาก ÷ ค่านี้ (เช่น 82 ÷ 5 = x16.4)",
+          "1–20% · Even a tiny stake keeps this chance, and the max multiplier = difficulty ÷ this value (82 ÷ 5 = x16.4).",
+        ],
+      },
+      {
         key: "upgrade_difficulty",
-        label: ["ตัวปรับความยาก (%)", "Difficulty multiplier (%)"],
+        label: ["ตัวปรับความยาก = RTP ของเกม (%)", "Difficulty = game RTP (%)"],
         type: "number",
         min: 25,
         max: 200,
         step: 1,
-        hint: ["25–200% · ค่าสูงขึ้นทำให้โอกาสมากขึ้น ค่าต่ำลงทำให้ยากขึ้น", "25–200% · Higher makes upgrades easier; lower makes them harder."],
+        hint: [
+          "25–200% · ค่านี้คือผลตอบแทนคาดหวัง: 82 = ผู้เล่นได้คืน 82% เจ้ามือได้ 18% ทุกครั้ง",
+          "25–200% · This is the expected return: 82 = players get 82% back, the house keeps 18%.",
+        ],
       },
     ],
-    defaults: { upgrade_enabled: "1", upgrade_max_chance: "70", upgrade_difficulty: "100" },
+    defaults: { upgrade_enabled: "1", upgrade_max_chance: "50", upgrade_min_chance: "5", upgrade_difficulty: "82" },
     validate: (values) => {
       const cap = Number(values.upgrade_max_chance);
       if (!Number.isInteger(cap) || cap < 1 || cap > 70) {
@@ -95,14 +110,19 @@ const GAMES: GameEntry[] = [
       if (!Number.isInteger(difficulty) || difficulty < 25 || difficulty > 200) {
         return { ok: false, message: ["ตัวปรับความยากต้องอยู่ระหว่าง 25–200", "Difficulty must be between 25 and 200."] };
       }
+      const minChance = Number(values.upgrade_min_chance);
+      if (!Number.isInteger(minChance) || minChance < 1 || minChance > Math.min(20, cap)) {
+        return { ok: false, message: ["โอกาสขั้นต่ำต้องเป็นจำนวนเต็ม 1–20 และไม่เกินเพดานโอกาส", "Minimum chance must be 1–20 and no higher than the odds cap."] };
+      }
       return { ok: true };
     },
     groupSave: async (_changed, values) => {
-      // All three values commit together so the server never reads a half-saved config.
+      // All four values commit together so the server never reads a half-saved config.
       const { error } = await supabase.rpc("tcg_admin_save_upgrade_config", {
         p_enabled: values.upgrade_enabled === "1",
-        p_max_chance: Number(values.upgrade_max_chance || 70),
-        p_difficulty: Number(values.upgrade_difficulty || 100),
+        p_max_chance: Number(values.upgrade_max_chance || 50),
+        p_difficulty: Number(values.upgrade_difficulty || 82),
+        p_min_chance: Number(values.upgrade_min_chance || 5),
       });
       return error ? { error } : null;
     },
