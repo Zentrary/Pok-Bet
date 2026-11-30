@@ -7,6 +7,7 @@ import {
   AlertTriangle,
   ArrowLeft,
   Check,
+  ChevronLeft,
   ChevronRight,
   ShieldQuestion,
   Layers,
@@ -42,7 +43,7 @@ const TARGET_SORTS: { value: PriceSort; label: [string, string] }[] = [
   { value: "name-asc", label: ["ชื่อ ก → ฮ", "Name A → Z"] },
 ];
 
-const PAGE_SIZE = 9; // 3 x 3, sized to fit the fixed frame without scrolling
+const PAGE_SIZE = 8; // 4 per row x 2 rows: smaller tiles, denser board
 /** How long the landed needle stays on screen before the board zeroes itself. */
 const ROUND_CLEAR_MS = 2200;
 /** Mirror of the dial animation length, used by the watchdog below. */
@@ -696,9 +697,9 @@ export function CardUpgradeGame() {
                 </Link>
               </div>
             ) : inventoryLoading && inventory.length === 0 ? (
-              <div className="grid grid-cols-3 gap-2">{Array.from({ length: 9 }).map((_, i) => <Skeleton key={i} className="h-28" />)}</div>
+              <div className="grid grid-cols-4 gap-1.5">{Array.from({ length: 8 }).map((_, i) => <Skeleton key={i} className="h-24" />)}</div>
             ) : inventory.length ? (
-              <div className="grid grid-cols-3 content-start gap-1.5">
+              <div className="grid grid-cols-4 content-start gap-1.5">
                 {inventory.map((card) => {
                   const active = selectedInputs.some((item) => item.id === card.id);
                   const price = Number(card.buyback_points_snapshot || 0);
@@ -708,7 +709,7 @@ export function CardUpgradeGame() {
                       type="button"
                       aria-pressed={active}
                       onClick={() => toggleInput(card)}
-                      className={`group relative min-w-0 rounded-lg border p-1.5 text-left transition ${
+                      className={`group relative min-w-0 rounded-md border p-1 text-left transition ${
                         active
                           ? "border-violet/70 bg-violet/10 ring-1 ring-violet/40"
                           : "border-white/[0.07] bg-white/[0.02] hover:border-white/20 hover:bg-white/[0.05]"
@@ -720,9 +721,9 @@ export function CardUpgradeGame() {
                         </span>
                       )}
                       <CardImage src={card.image_small} fallbackSrc={card.image_large} alt={card.card_name} className="w-full rounded-md" sizes="110px" />
-                      <div className="mt-1.5 truncate text-[10px] font-medium text-white/75">{card.card_name}</div>
-                      <div className="mt-0.5 truncate text-[9px] text-white/35">{tierName(card.rarity_tier)}</div>
-                      <div className="text-[10px] font-bold tabular-nums text-gold">{fmt(price)}</div>
+                      <div className="mt-1 truncate text-[9.5px] font-medium leading-3 text-white/75">{card.card_name}</div>
+                      <div className="truncate text-[8.5px] leading-3 text-white/35">{tierName(card.rarity_tier)}</div>
+                      <div className="text-[9.5px] font-bold leading-3 tabular-nums text-gold">{fmt(price)}</div>
                     </button>
                   );
                 })}
@@ -735,25 +736,26 @@ export function CardUpgradeGame() {
                 </p>
               </div>
             )}
-            <div className="mt-2 flex items-center justify-between gap-2 border-t border-white/[0.06] pt-2">
-              <button
-                type="button"
-                disabled={inventoryPage === 0 || inventoryLoading}
-                onClick={() => void loadInventory(inventoryPage - 1)}
-                className="rounded-md border border-white/10 px-2 py-1 text-[10px] text-white/45 transition hover:border-white/25 hover:text-white/85 disabled:opacity-30"
-              >
-                {t("games.upgrade.prevPage")}
-              </button>
-              <span className="text-[10px] tabular-nums text-white/30">{inventoryPage + 1}</span>
-              <button
-                type="button"
-                disabled={!inventoryHasMore || inventoryLoading}
-                onClick={() => void loadInventory(inventoryPage + 1)}
-                className="rounded-md border border-white/10 px-2 py-1 text-[10px] text-white/45 transition hover:border-white/25 hover:text-white/85 disabled:opacity-30"
-              >
-                {t("games.upgrade.nextPage")}
-              </button>
-            </div>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-2 border-t border-white/[0.07] px-3 py-2">
+            <button
+              type="button"
+              disabled={inventoryPage === 0 || inventoryLoading}
+              onClick={() => void loadInventory(inventoryPage - 1)}
+              className="flex h-7 items-center gap-1 rounded-md border border-white/10 px-2 text-[10px] font-medium text-white/50 transition hover:border-white/25 hover:text-white disabled:opacity-25"
+            >
+              <ChevronLeft className="h-3 w-3" /> {t("games.upgrade.prevPage")}
+            </button>
+            <span className="flex-1 text-center text-[10px] font-semibold tabular-nums text-white/35">{inventoryPage + 1}</span>
+            <button
+              type="button"
+              disabled={!inventoryHasMore || inventoryLoading}
+              onClick={() => void loadInventory(inventoryPage + 1)}
+              className="flex h-7 items-center gap-1 rounded-md border border-white/10 px-2 text-[10px] font-medium text-white/50 transition hover:border-white/25 hover:text-white disabled:opacity-25"
+            >
+              {t("games.upgrade.nextPage")} <ChevronRight className="h-3 w-3" />
+            </button>
           </div>
 
           <div className="border-t border-white/[0.07] px-4 py-2.5">
@@ -939,9 +941,9 @@ export function CardUpgradeGame() {
 
           <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3">
             {targetLoading && targets.length === 0 ? (
-              <div className="grid grid-cols-3 gap-2">{Array.from({ length: 9 }).map((_, i) => <Skeleton key={i} className="h-28" />)}</div>
+              <div className="grid grid-cols-4 gap-1.5">{Array.from({ length: 8 }).map((_, i) => <Skeleton key={i} className="h-24" />)}</div>
             ) : targets.length ? (
-              <div className="grid grid-cols-3 content-start gap-1.5">
+              <div className="grid grid-cols-4 content-start gap-1.5">
                 {targets.map((card) => {
                   const active = selectedTarget?.id === card.id;
                   const stale = submittedValue > 0 && card.buyback_points <= submittedValue;
@@ -957,7 +959,7 @@ export function CardUpgradeGame() {
                         setSelectedTarget(card);
                         setPending(null);
                       }}
-                      className={`group relative min-w-0 rounded-lg border p-1.5 text-left transition ${
+                      className={`group relative min-w-0 rounded-md border p-1 text-left transition ${
                         active
                           ? "border-cyan/70 bg-cyan/10 ring-1 ring-cyan/40"
                           : "border-white/[0.07] bg-white/[0.02] hover:border-white/20 hover:bg-white/[0.05]"
@@ -969,9 +971,9 @@ export function CardUpgradeGame() {
                         </span>
                       )}
                       <CardImage src={card.image_small} fallbackSrc={card.image_large} alt={card.name} className="w-full rounded-md" sizes="110px" />
-                      <div className="mt-1.5 truncate text-[10px] font-medium text-white/75">{card.name}</div>
-                      <div className="mt-0.5 truncate text-[9px] text-white/35">{tierName(card.rarity_tier)}</div>
-                      <div className="text-[10px] font-bold tabular-nums text-cyan">{fmt(card.buyback_points)}</div>
+                      <div className="mt-1 truncate text-[9.5px] font-medium leading-3 text-white/75">{card.name}</div>
+                      <div className="truncate text-[8.5px] leading-3 text-white/35">{tierName(card.rarity_tier)}</div>
+                      <div className="text-[9.5px] font-bold leading-3 tabular-nums text-cyan">{fmt(card.buyback_points)}</div>
                     </button>
                   );
                 })}
@@ -982,25 +984,6 @@ export function CardUpgradeGame() {
                 <p className="mt-3 text-xs leading-5 text-white/45">{t("games.upgrade.noTargets")}</p>
               </div>
             )}
-            <div className="mt-2 flex items-center justify-between gap-2 border-t border-white/[0.06] pt-2">
-              <button
-                type="button"
-                disabled={targetPage === 0 || targetLoading}
-                onClick={() => void loadTargets(targetPage - 1)}
-                className="rounded-md border border-white/10 px-2 py-1 text-[10px] text-white/45 transition hover:border-white/25 hover:text-white/85 disabled:opacity-30"
-              >
-                {t("games.upgrade.prevPage")}
-              </button>
-              <span className="text-[10px] tabular-nums text-white/30">{targetPage + 1}</span>
-              <button
-                type="button"
-                disabled={!targetHasMore || targetLoading}
-                onClick={() => void loadTargets(targetPage + 1)}
-                className="rounded-md border border-white/10 px-2 py-1 text-[10px] text-white/45 transition hover:border-white/25 hover:text-white/85 disabled:opacity-30"
-              >
-                {t("games.upgrade.nextPage")}
-              </button>
-            </div>
           </div>
 
 
@@ -1034,6 +1017,26 @@ export function CardUpgradeGame() {
               )}
             </div>
           )}
+          <div className="flex shrink-0 items-center gap-2 border-t border-white/[0.07] px-3 py-2">
+            <button
+              type="button"
+              disabled={targetPage === 0 || targetLoading}
+              onClick={() => void loadTargets(targetPage - 1)}
+              className="flex h-7 items-center gap-1 rounded-md border border-white/10 px-2 text-[10px] font-medium text-white/50 transition hover:border-white/25 hover:text-white disabled:opacity-25"
+            >
+              <ChevronLeft className="h-3 w-3" /> {t("games.upgrade.prevPage")}
+            </button>
+            <span className="flex-1 text-center text-[10px] font-semibold tabular-nums text-white/35">{targetPage + 1}</span>
+            <button
+              type="button"
+              disabled={!targetHasMore || targetLoading}
+              onClick={() => void loadTargets(targetPage + 1)}
+              className="flex h-7 items-center gap-1 rounded-md border border-white/10 px-2 text-[10px] font-medium text-white/50 transition hover:border-white/25 hover:text-white disabled:opacity-25"
+            >
+              {t("games.upgrade.nextPage")} <ChevronRight className="h-3 w-3" />
+            </button>
+          </div>
+
           <div className="border-t border-white/[0.07] px-4 py-2.5">
             <div className="flex items-center justify-between gap-2 text-xs">
               <span className="text-white/40">{t("games.upgrade.value")}</span>
