@@ -2,9 +2,8 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowUpRight, Flame, Info, ShieldQuestion, TrendingUp } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, Flame, Info, ShieldQuestion, TrendingUp, X } from "lucide-react";
 import { ConfigWarning } from "@/components/stake-builder";
-import { useConfirm } from "@/components/confirm";
 import { useAuth, useToast } from "@/components/providers";
 import { Badge, Button, Card, Input, Skeleton } from "@/components/ui";
 import { useDeferredEffect } from "@/lib/use-deferred-effect";
@@ -70,7 +69,6 @@ export function CrashGame() {
   const th = lang === "th";
   const { profile, loading: authLoading, refresh } = useAuth();
   const { push } = useToast();
-  const confirm = useConfirm();
 
   const { config, loading: configLoading, usingDefaults: warnedDefaults } = useGameConfig();
   const { rows: history, reload: reloadHistory } = useRoundHistory("crash", profile?.id ?? null);
@@ -88,6 +86,20 @@ export function CrashGame() {
   const [cashed, setCashed] = useState<CrashCashout | null>(null);
   const [busy, setBusy] = useState(false);
   const [peak, setPeak] = useState(1);
+  // CHANGED: the displayed multiplier is animated between server steps, so the number and the
+  // curve flow continuously instead of jumping once a second. Server values stay the truth;
+  // this is purely the display interpolation between the last two of them.
+  const [shownMult, setShownMult] = useState(1);
+  const animRef = useRef({ from: 1, to: 1, startedAt: 0 });
+  const shownRef = useRef(1);
+  // sampled { t: seconds since round start, d: displayed multiplier } points for the chart.
+  // The animator accumulates into the ref buffer and mirrors it to state for rendering
+  // (refs may not be read during render).
+  const chartBufRef = useRef<{ t: number; d: number }[]>([]);
+  const [chartPts, setChartPts] = useState<{ t: number; d: number }[]>([]);
+  const roundStartRef = useRef(0);
+  const rafRef = useRef<number | null>(null);
+  const resetTimerRef = useRef<number | null>(null);
   const stepping = useRef(false);
   // reading the edge inside the interval callback must not restart the interval
   const edgeRef = useRef(3);
@@ -175,8 +187,12 @@ export function CrashGame() {
 
   const points = Math.max(0, Math.floor(Number(pointsText) || 0));
   const stakeValue = points;
-  // the server pays floor(stake × multiplier); mirror its rounding rather than the display string
-  const potential = Math.floor(Math.round(stakeValue * multiplier * 10000) / 10000);
+  // CHANGED: the counter counts up from 0.00 (owner request). The server's payout multiplier is
+  // 1 + shown and still starts at ×1.00 under the hood — only the display baseline moved.
+  const shown = Math.max(0, shownMult - 1);
+  // the server pays floor(stake × multiplier); mirror its rounding rather than the display string.
+  // Uses the animated value so the "cash out now" amount climbs smoothly with the counter.
+  const potential = Math.floor(Math.round(stakeValue * shownMult * 10000) / 10000);
   const edge = Number(config.crash_edge_percent || 3);
   useEffect(() => {
     edgeRef.current = edge;
@@ -212,6 +228,9 @@ export function CrashGame() {
     setCashed(payload);
     setStep(Number(payload.step) || 0);
     setMultiplier(Number(payload.multiplier) || 1);
+    // CHANGED: freeze the animated counter on the settled multiplier
+    shownRef.current = Number(payload.multiplier) || 1;
+    setShownMult(shownRef.current);
     setPhase("cashed");
     sfx.coin();
     void refresh();
@@ -239,6 +258,9 @@ export function CrashGame() {
     if (payload.status === "busted") {
       aliveRef.current = false;
       setMultiplier(Number(payload.multiplier) || 1);
+      // CHANGED: freeze the animated counter on the bust multiplier
+      shownRef.current = Number(payload.multiplier) || 1;
+      setShownMult(shownRef.current);
       setStep(Number(payload.step) || 0);
       // peak is a multiplier, not a step index — this used to store the step count and print
       // nonsense like "peak ×24.00"
@@ -259,10 +281,14 @@ export function CrashGame() {
     setMultiplier(Number(payload.multiplier) || 1);
     setPeak((p) => Math.max(p, payload.multiplier));
     setNextMultiplier(payload.next_multiplier ?? payload.multiplier);
+    // CHANGED: hand the display animator a new segment — it eases geometrically from wherever
+    // the counter currently is to this step's multiplier over the next STEP_MS, which is what
+    // makes the climb look continuous (slow at the bottom, faster as it grows).
+    animRef.current = { from: shownRef.current, to: Number(payload.multiplier) || 1, startedAt: performance.now() };
     sfx.tick();
-    // auto cash-out: the interval fires this again next tick, so a reachable target settles
+    // auto cash-out targets are in displayed terms (0.00-based), so compare against multiplier − 1
     const target = autoCashRef.current;
-    if (target !== null && payload.multiplier >= target) {
+    if (target !== null && payload.multiplier - 1 >= target) {
       void cashOut();
       return "cashed";
     }
@@ -276,19 +302,7 @@ export function CrashGame() {
 
   const start = async () => {
     if (!canStart) return;
-    const confirmed = await confirm({
-      title: th ? "เริ่มรอบ Crash" : "Start a crash round",
-      body: th
-        ? `วางเดิมพัน ${fmt(points)} พอยต์ · แตะถอนก่อนตัวคูณแตก`
-        : `Stake ${fmt(points)} points · cash out before it busts`,
-      details: [
-        { label: th ? "เดิมพัน" : "Stake", from: fmt(points), to: "" },
-        { label: th ? "ตัวคูณสูงสุด" : "Max multiplier", from: `x${config.crash_max_multiplier}`, to: "" },
-      ],
-      confirmText: th ? "เริ่ม" : "Start",
-      tone: "danger",
-    });
-    if (!confirmed) return;
+    // CHANGED: no confirm dialog — one tap starts the round (fewer steps, owner request).
 
     setBusy(true);
     const idem = operationKey.current ?? uid();
@@ -321,6 +335,13 @@ export function CrashGame() {
     setStep(0);
     setMultiplier(1);
     setPeak(1);
+    // CHANGED: reset the animated counter + chart; the climb starts at 0.00
+    shownRef.current = 1;
+    setShownMult(1);
+    animRef.current = { from: 1, to: 1, startedAt: performance.now() };
+    roundStartRef.current = performance.now();
+    chartBufRef.current = [{ t: 0, d: 0 }];
+    setChartPts([{ t: 0, d: 0 }]);
     setNextMultiplier(Number(payload.next_multiplier ?? 1));
     setCashed(null);
     setAutoCashAt(null);
@@ -347,6 +368,63 @@ export function CrashGame() {
       clearTimer();
       aliveRef.current = false;
     }
+  }, [phase]);
+
+  // CHANGED: display animator. Between server steps the counter eases geometrically from the
+  // previous multiplier to the latest one (multiplier ∝ growth^t, so the climb is slow at the
+  // bottom and accelerates — the same exponential shape real crash sites draw). ~30fps state
+  // updates keep re-renders cheap while reading as continuous motion.
+  useEffect(() => {
+    if (phase !== "running") return;
+    let lastPaint = 0;
+    let lastValue = -1;
+    const loop = (now: number) => {
+      const seg = animRef.current;
+      const k = Math.min(1, Math.max(0, (now - seg.startedAt) / STEP_MS));
+      const value = seg.from * Math.pow(seg.to / Math.max(1, seg.from), k);
+      shownRef.current = value;
+      // skip paints once the segment has landed and the value stopped moving (slow network)
+      if (now - lastPaint >= 33 && value !== lastValue) {
+        lastValue = value;
+        lastPaint = now;
+        setShownMult(value);
+        const t = (now - roundStartRef.current) / 1000;
+        const buf = chartBufRef.current;
+        buf.push({ t, d: Math.max(0, value - 1) });
+        while (buf.length > 2 && buf[1].t < t - 30) buf.shift();
+        setChartPts([...buf]);
+      }
+      rafRef.current = window.requestAnimationFrame(loop);
+    };
+    rafRef.current = window.requestAnimationFrame(loop);
+    return () => {
+      if (rafRef.current !== null) window.cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    };
+  }, [phase]);
+
+  // CHANGED: win or lose, the board resets itself after ~3.5s — no "play again" tap, and the
+  // stake stays typed in so the next round is one tap away.
+  useEffect(() => {
+    if (phase !== "busted" && phase !== "cashed") return;
+    resetTimerRef.current = window.setTimeout(() => {
+      setPhase("idle");
+      setRound(null);
+      roundRef.current = null;
+      setStep(0);
+      setMultiplier(1);
+      setNextMultiplier(1);
+      setPeak(1);
+      setCashed(null);
+      shownRef.current = 1;
+      setShownMult(1);
+      chartBufRef.current = [];
+      setChartPts([]);
+    }, 3500);
+    return () => {
+      if (resetTimerRef.current !== null) window.clearTimeout(resetTimerRef.current);
+      resetTimerRef.current = null;
+    };
   }, [phase]);
 
   if (authLoading || configLoading) {
@@ -398,7 +476,7 @@ export function CrashGame() {
       {stale && phase === "idle" && (
         <div className="relative mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-400/30 bg-amber-400/[0.07] px-3 py-2.5">
           <div className="text-[11px] leading-4 text-amber-100/85">
-            {th ? "มีรอบค้างอยู่" : "Unfinished round"} ×{Math.pow(1 / (1 - stale.edge_percent / 100), stale.survives_to).toFixed(2)}
+            {th ? "มีรอบค้างอยู่" : "Unfinished round"} ×{Math.max(0, Math.pow(1 / (1 - stale.edge_percent / 100), stale.survives_to) - 1).toFixed(2)}
             {" · "}{th ? "เดิมพัน" : "stake"} {fmt(stale.stake_value)}
             <span className="block text-[10px] text-amber-200/60">
               {th ? "เริ่มรอบใหม่จะทิ้งรอบนี้ — ถอนก่อนถ้ายังอยากได้" : "A new round forfeits this one — cash out first if you want it"}
@@ -425,69 +503,89 @@ export function CrashGame() {
             }}
           />
 
-          {/* A real chart, not a decorative arc: x = step, y = log(multiplier), so the curve is a
-              straight climb at a constant house edge. The last point is the live one.
-              Hidden while idle: an empty plot with grid lines across it just reads as a glitch. */}
-          {phase !== "idle" && (
-          /* The wrapper owns the geometry. Given a width but no height, an <svg> takes its
-             height from the viewBox ratio (100:60) and grows far past the card, where
-             overflow-hidden clips the curve away — the plot then looks empty. */
-          <div className="pointer-events-none absolute inset-x-4 bottom-28 top-6">
-          <svg
-            className="h-full w-full"
-            viewBox="0 0 100 60"
-            preserveAspectRatio="none"
-            aria-hidden
-          >
-            <defs>
-              <linearGradient id="crash-fill" x1="0" y1="1" x2="0" y2="0">
-                <stop offset="0%" stopColor={phase === "busted" ? "#ef4444" : "#22d3ee"} stopOpacity="0.14" />
-                <stop offset="100%" stopColor={phase === "busted" ? "#ef4444" : "#22d3ee"} stopOpacity="0.42" />
-              </linearGradient>
-            </defs>
-            {[15, 30, 45].map((y) => (
-              <line key={y} x1="0" y1={y} x2="100" y2={y} stroke="#ffffff" strokeOpacity="0.05" strokeWidth="0.3" />
-            ))}
-            {(() => {
-              // A fixed 24-step window: the point walks left→right over the first 24 steps and
-              // then pins to the right edge, so the line always reads as a climb instead of
-              // jumping back and forth as the step count grows.
-              const x = Math.min(100, (step / 24) * 100);
-              // Scale y to a ceiling just above the live multiplier rather than to the ×25 cap.
-              // Against the cap, every early round is a flat line pinned to the floor; here the
-              // curve always occupies the plot and visibly bends as the round heats up.
-              const ceiling = Math.max(1.35, multiplier * 1.15);
-              const lift = (value: number) => {
-                const share = Math.max(0, Math.min(1, (value - 1) / (ceiling - 1)));
-                return 2 + Math.pow(share, 0.8) * 54;
-              };
-              const y = 60 - lift(multiplier);
-              return (
-                <>
-                  <path
-                    d={`M 0 60 L ${Math.max(0, x * 0.55)} ${60 - lift(1) * 0.55} L ${x} ${y} L ${x} 60 Z`}
-                    fill="url(#crash-fill)"
-                  />
-                  <path
-                    d={`M 0 60 L ${Math.max(0, x * 0.55)} ${60 - lift(1) * 0.55} L ${x} ${y}`}
-                    fill="none"
-                    stroke={phase === "busted" ? "#f87171" : "#22d3ee"}
-                    strokeWidth="2.5"
-                    // non-scaling: the plot is stretched by preserveAspectRatio="none", which
-                    // would otherwise squash the line back down to a hairline
-                    vectorEffect="non-scaling-stroke"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                  />
-                  <circle cx={x} cy={y} r="1.6" fill={phase === "busted" ? "#f87171" : "#67e8f9"}>
-                    {phase === "running" && <animate attributeName="r" values="1.4;2.2;1.4" dur="1.1s" repeatCount="indefinite" />}
-                  </circle>
-                </>
-              );
-            })()}
-          </svg>
-          </div>
-          )}
+          {/* CHANGED: a real sampled curve, not a decorative arc. The animator records
+              { t, d } points ~30x/s (d = displayed multiplier, 0.00-based); x is a scrolling
+              26-second window and y is log-scaled against a ceiling that only grows with the
+              peak, so the exponential climb reads slow-then-fast and never rescales in jumps. */}
+          {phase !== "idle" && (() => {
+            const pts = chartPts;
+            const lastT = pts.length ? pts[pts.length - 1].t : 0;
+            const t1 = Math.max(26, lastT);
+            const t0 = t1 - 26;
+            const dMax = Math.max(1, (peak - 1) * 1.18, shown * 1.05);
+            const yOf = (d: number) => 57 - (Math.log1p(Math.max(0, d)) / Math.log1p(dMax)) * 50;
+            const xOf = (t: number) => ((t - t0) / 26) * 100;
+            const visible = pts.filter((p) => p.t >= t0);
+            const line = visible
+              .map((p, i) => `${i === 0 ? "M" : "L"} ${xOf(p.t).toFixed(2)} ${yOf(p.d).toFixed(2)}`)
+              .join(" ");
+            const head = visible[visible.length - 1];
+            const gridDs = [0.5, 1, 2, 4, 8, 16].filter((d) => d < dMax);
+            const hot = phase === "busted" ? "#ef4444" : "#22d3ee";
+            return (
+              <div className="pointer-events-none absolute inset-x-4 bottom-28 top-6">
+                <svg className="h-full w-full" viewBox="0 0 100 60" preserveAspectRatio="none" aria-hidden>
+                  <defs>
+                    <linearGradient id="crash-fill" x1="0" y1="1" x2="0" y2="0">
+                      <stop offset="0%" stopColor={hot} stopOpacity="0.05" />
+                      <stop offset="100%" stopColor={hot} stopOpacity="0.35" />
+                    </linearGradient>
+                    <linearGradient id="crash-stroke" x1="0" y1="0" x2="1" y2="0">
+                      <stop offset="0%" stopColor={hot} />
+                      <stop offset="100%" stopColor={phase === "busted" ? "#fca5a5" : "#a78bfa"} />
+                    </linearGradient>
+                  </defs>
+                  {gridDs.map((d) => (
+                    <line key={d} x1="0" y1={yOf(d)} x2="100" y2={yOf(d)} stroke="#ffffff" strokeOpacity="0.06" strokeWidth="0.3" />
+                  ))}
+                  {visible.length > 1 && head && (
+                    <>
+                      <path
+                        d={`${line} L ${xOf(head.t).toFixed(2)} 60 L ${xOf(visible[0].t).toFixed(2)} 60 Z`}
+                        fill="url(#crash-fill)"
+                        stroke="none"
+                      />
+                      <path
+                        d={line}
+                        fill="none"
+                        stroke={hot}
+                        strokeOpacity="0.20"
+                        strokeWidth="6"
+                        vectorEffect="non-scaling-stroke"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                      <path
+                        d={line}
+                        fill="none"
+                        stroke="url(#crash-stroke)"
+                        strokeWidth="2.5"
+                        vectorEffect="non-scaling-stroke"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    </>
+                  )}
+                  {head && (
+                    <circle cx={xOf(head.t)} cy={yOf(head.d)} r="1.6" fill={phase === "busted" ? "#f87171" : "#67e8f9"}>
+                      {phase === "running" && (
+                        <animate attributeName="r" values="1.4;2.2;1.4" dur="1.1s" repeatCount="indefinite" />
+                      )}
+                    </circle>
+                  )}
+                </svg>
+                {gridDs.map((d) => (
+                  <span
+                    key={d}
+                    className="absolute right-0 text-[8px] font-medium tabular-nums text-white/55"
+                    style={{ bottom: `${((60 - yOf(d)) / 60) * 100}%`, transform: "translateY(50%)" }}
+                  >
+                    ×{d}
+                  </span>
+                ))}
+              </div>
+            );
+          })()}
 
           <div className="relative flex h-full min-h-[24rem] flex-col items-center justify-center px-6 text-center">
             {phase === "idle" && (
@@ -508,7 +606,7 @@ export function CrashGame() {
                 </p>
                 <div className="mt-5 grid grid-cols-3 gap-2 text-center">
                   {[
-                    { label: th ? "ต่อขั้น" : "per step", value: `x${(1 / (1 - edge / 100)).toFixed(3)}` },
+                    { label: th ? "ต่อขั้น" : "per step", value: `+${((1 / (1 - edge / 100) - 1) * 100).toFixed(1)}%` },
                     { label: th ? "สูงสุด" : "max", value: `x${config.crash_max_multiplier}` },
                     { label: th ? "เพดานเดิมพัน" : "stake cap", value: fmt(maxStake) },
                   ].map((cell) => (
@@ -528,7 +626,7 @@ export function CrashGame() {
                     phase === "busted" ? "text-red-400" : phase === "cashed" ? "text-emerald-300" : "text-cyan"
                   } ${phase === "busted" ? "crash-bust" : ""} ${phase === "running" ? "crash-live rounded-2xl px-4" : ""}`}
                 >
-                  ×{multiplier.toFixed(2)}
+                  ×{shown.toFixed(2)}
                 </div>
 
                 {phase === "running" && (
@@ -539,7 +637,7 @@ export function CrashGame() {
                       </div>
                       <div className="mt-1.5 flex justify-between text-[9.5px] tabular-nums text-white/55">
                         <span>{th ? "ขั้น" : "step"} {step}</span>
-                        <span>{th ? "ถัดไป" : "next"} ×{nextMultiplier.toFixed(2)}</span>
+                        <span>{th ? "ถัดไป" : "next"} ×{Math.max(0, nextMultiplier - 1).toFixed(2)}</span>
                       </div>
                     </div>
                     <div className="mt-4 w-full max-w-xs rounded-xl border border-emerald-400/25 bg-emerald-400/[0.07] px-3 py-2">
@@ -556,15 +654,19 @@ export function CrashGame() {
                 {phase === "busted" && (
                   <div className="mt-4">
                     <p className="font-display text-base font-bold text-red-300">
-                      {th ? "แตกที่" : "Busted at"} ×{multiplier.toFixed(2)}
+                      {th ? "แตกที่" : "Busted at"} ×{Math.max(0, multiplier - 1).toFixed(2)}
                     </p>
                     <p className="mt-1 text-xs text-white/55">
                       {th ? "เสียเดิมพัน" : "Stake lost"} {fmt(round?.stake_value ?? 0)} {th ? "พอยต์" : "pts"}
                     </p>
-                    <div className="mt-4 flex justify-center gap-2">
-                      <Button variant="ghost" size="sm" onClick={() => { setPhase("idle"); setRound(null); roundRef.current = null; setStep(0); setMultiplier(1); }}>
-                        {th ? "เล่นใหม่" : "Play again"}
-                      </Button>
+                    {/* CHANGED: no "play again" button — the board resets itself (drain bar) */}
+                    <div className="mx-auto mt-4 w-44">
+                      <div className="h-1 overflow-hidden rounded-full bg-white/10">
+                        <div className="reset-drain h-full bg-red-400/70" />
+                      </div>
+                      <p className="mt-1.5 text-[9.5px] text-white/55">
+                        {th ? "เริ่มรอบใหม่ได้ในอีกครู่…" : "New round in a moment…"}
+                      </p>
                     </div>
                   </div>
                 )}
@@ -578,15 +680,12 @@ export function CrashGame() {
                       +{fmt(cashed.payout_points)} {th ? "พอยต์" : "pts"}
                     </div>
                     <p className="mt-1 text-[10px] text-white/55">
-                      {th ? "จาก" : "from"} {fmt(cashed.stake_value)} × {cashed.multiplier.toFixed(2)}
+                      {th ? "จาก" : "from"} {fmt(cashed.stake_value)} × {Math.max(0, cashed.multiplier - 1).toFixed(2)}
                       {peak > cashed.multiplier && (
-                        <span className="ml-2 text-white/55">({th ? "สูงสุดที่ไปถึง" : "peak"} ×{peak.toFixed(2)})</span>
+                        <span className="ml-2 text-white/55">({th ? "สูงสุดที่ไปถึง" : "peak"} ×{Math.max(0, peak - 1).toFixed(2)})</span>
                       )}
                     </p>
                     <div className="mt-4 flex justify-center gap-2">
-                      <Button variant="gold" size="sm" onClick={() => { setPhase("idle"); setRound(null); roundRef.current = null; setStep(0); setMultiplier(1); setCashed(null); }}>
-                        {th ? "เล่นอีกครั้ง" : "Play again"}
-                      </Button>
                       <Link
                         href="/games/exchange"
                         className="inline-flex h-9 items-center gap-1.5 rounded-[10px] border border-white/12 px-3 text-xs font-semibold text-white/70 transition hover:bg-white/5"
@@ -594,6 +693,15 @@ export function CrashGame() {
                         {th ? "แลกเป็นการ์ด" : "Exchange"}
                         <ArrowUpRight className="h-3 w-3" />
                       </Link>
+                    </div>
+                    {/* CHANGED: no "play again" button — the board resets itself (drain bar) */}
+                    <div className="mx-auto mt-3 w-44">
+                      <div className="h-1 overflow-hidden rounded-full bg-white/10">
+                        <div className="reset-drain h-full bg-emerald-400/70" />
+                      </div>
+                      <p className="mt-1.5 text-[9.5px] text-white/55">
+                        {th ? "เริ่มรอบใหม่ได้ในอีกครู่…" : "New round in a moment…"}
+                      </p>
                     </div>
                   </div>
                 )}
@@ -640,6 +748,29 @@ export function CrashGame() {
                 </button>
               ))}
             </div>
+            {/* CHANGED: decrease + clear controls (the panel used to only add, never subtract) */}
+            <div className="mt-1 grid grid-cols-5 gap-1">
+              {[100, 500, 1000, 5000].map((amount) => (
+                <button
+                  key={amount}
+                  type="button"
+                  disabled={phase === "running" || busy || points === 0}
+                  onClick={() => setPointsText(String(Math.max(0, points - amount)))}
+                  className="h-8 rounded-lg border border-white/10 bg-white/[0.03] text-[10px] font-semibold tabular-nums text-white/55 transition hover:border-red-400/40 hover:text-red-300 disabled:opacity-40"
+                >
+                  −{amount >= 1000 ? `${amount / 1000}k` : amount}
+                </button>
+              ))}
+              <button
+                type="button"
+                disabled={phase === "running" || busy || points === 0}
+                onClick={() => setPointsText("")}
+                aria-label={th ? "ล้างเดิมพัน" : "Clear stake"}
+                className="flex h-8 items-center justify-center rounded-lg border border-white/10 bg-white/[0.03] text-white/55 transition hover:border-red-400/40 hover:text-red-300 disabled:opacity-40"
+              >
+                <X className="h-3 w-3" />
+              </button>
+            </div>
             <div className="mt-2">
               <div className="mb-1 flex items-center justify-between text-[10px]">
                 <span className="flex items-center gap-1 text-white/55">
@@ -656,11 +787,12 @@ export function CrashGame() {
                 )}
               </div>
               <div className="grid grid-cols-4 gap-1">
-                {[1.2, 1.5, 2, 3].map((at) => (
+                {/* CHANGED: presets are in displayed (0.00-based) terms, like the counter */}
+                {[0.5, 1, 2, 4].map((at) => (
                   <button
                     key={at}
                     type="button"
-                    disabled={phase === "running" || busy || at > Number(config.crash_max_multiplier || 25)}
+                    disabled={phase === "running" || busy || at > Number(config.crash_max_multiplier || 25) - 1}
                     aria-pressed={autoCashAt === at}
                     onClick={() => setAutoCashAt(autoCashAt === at ? null : at)}
                     className={`h-8 rounded-lg border text-[10px] font-semibold tabular-nums transition disabled:opacity-30 ${
@@ -693,7 +825,7 @@ export function CrashGame() {
 
             {phase === "running" ? (
               <Button className="mt-2 w-full" variant="gold" size="lg" loading={busy} onClick={() => void cashOut()}>
-                {th ? "ถอน" : "Cash out"} <span className="font-mono">×{multiplier.toFixed(2)}</span>
+                {th ? "ถอน" : "Cash out"} <span className="font-mono">×{shown.toFixed(2)}</span>
               </Button>
             ) : (
               <Button className="mt-2 w-full" variant="primary" size="lg" loading={busy} disabled={!canStart} onClick={() => void start()}>
