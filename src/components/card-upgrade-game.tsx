@@ -42,7 +42,7 @@ const TARGET_SORTS: { value: PriceSort; label: [string, string] }[] = [
   { value: "name-asc", label: ["ชื่อ ก → ฮ", "Name A → Z"] },
 ];
 
-const PAGE_SIZE = 9; // exactly one 3x3 grid stays on screen
+const PAGE_SIZE = 9; // 3 x 3, sized to fit the fixed frame without scrolling
 /** How long the landed needle stays on screen before the board zeroes itself. */
 const ROUND_CLEAR_MS = 2200;
 /** Mirror of the dial animation length, used by the watchdog below. */
@@ -570,7 +570,7 @@ export function CardUpgradeGame() {
 
   if (authLoading || configLoading) {
     return (
-      <div className="mx-auto flex max-w-7xl flex-col px-4 py-5 sm:px-6 lg:h-[calc(100dvh-4rem)]">
+      <div className="mx-auto flex max-w-7xl flex-col px-4 py-5 sm:px-6 lg:h-[calc(100dvh-4rem)] lg:overflow-hidden">
         <Skeleton className="h-10 w-56" />
         <div className="mt-5 grid gap-4 lg:grid-cols-3"><Skeleton className="h-[30rem]" /><Skeleton className="h-[30rem]" /><Skeleton className="h-[30rem]" /></div>
       </div>
@@ -698,7 +698,7 @@ export function CardUpgradeGame() {
             ) : inventoryLoading && inventory.length === 0 ? (
               <div className="grid grid-cols-3 gap-2">{Array.from({ length: 9 }).map((_, i) => <Skeleton key={i} className="h-28" />)}</div>
             ) : inventory.length ? (
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-3 content-start gap-1.5">
                 {inventory.map((card) => {
                   const active = selectedInputs.some((item) => item.id === card.id);
                   const price = Number(card.buyback_points_snapshot || 0);
@@ -941,7 +941,7 @@ export function CardUpgradeGame() {
             {targetLoading && targets.length === 0 ? (
               <div className="grid grid-cols-3 gap-2">{Array.from({ length: 9 }).map((_, i) => <Skeleton key={i} className="h-28" />)}</div>
             ) : targets.length ? (
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-3 content-start gap-1.5">
                 {targets.map((card) => {
                   const active = selectedTarget?.id === card.id;
                   const stale = submittedValue > 0 && card.buyback_points <= submittedValue;
@@ -1003,6 +1003,37 @@ export function CardUpgradeGame() {
             </div>
           </div>
 
+
+          {/* compact history strip: totals + last three rolls, inside the third column so the
+              whole board fits one screen without scrolling the page */}
+          {profile && history && history.me && history.me.attempts > 0 && (
+            <div className="shrink-0 border-t border-white/[0.07] px-3 py-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-white/35">
+                  <History className="h-3 w-3 text-gold/70" /> {t("games.upgrade.historyTitle")}
+                </span>
+                <span className="text-[10px] tabular-nums text-white/30">
+                  {fmt(history.me.attempts)} · {Math.round((history.me.wins / Math.max(1, history.me.attempts)) * 100)}% · x{Number(history.me.best_multiplier || 0).toFixed(1)}
+                </span>
+              </div>
+              {history.items.length > 0 && (
+                <div className="mt-1.5 grid grid-cols-3 gap-1.5">
+                  {history.items.slice(0, 3).map((item) => (
+                    <div
+                      key={`${item.created_at}-${item.roll}`}
+                      className="min-w-0 rounded-md border border-white/[0.05] bg-white/[0.02] px-1.5 py-1"
+                    >
+                      <div className={`flex items-center gap-1 text-[9px] font-semibold ${item.success ? "text-emerald-300" : "text-red-300"}`}>
+                        {item.success ? <Check className="h-2.5 w-2.5" /> : <X className="h-2.5 w-2.5" />}
+                        {item.roll}/{item.chance}
+                      </div>
+                      <div className="truncate text-[9px] text-white/35">{item.reward_name ?? t("games.upgrade.hUnknown")}</div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
           <div className="border-t border-white/[0.07] px-4 py-2.5">
             <div className="flex items-center justify-between gap-2 text-xs">
               <span className="text-white/40">{t("games.upgrade.value")}</span>
@@ -1013,59 +1044,6 @@ export function CardUpgradeGame() {
           </div>
         </Card>
       </div>
-
-      {profile && history && history.me && history.me.attempts > 0 && (
-        <Card className="mt-4 p-4">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 text-sm font-semibold text-white/85">
-              <History className="h-4 w-4 text-gold" />
-              {t("games.upgrade.historyTitle")}
-            </div>
-          </div>
-
-          <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
-            {[
-              { label: t("games.upgrade.hAttempts"), value: fmt(history.me.attempts) },
-              { label: t("games.upgrade.hWins"), value: `${fmt(history.me.wins)} (${Math.round((history.me.wins / Math.max(1, history.me.attempts)) * 100)}%)` },
-              { label: t("games.upgrade.hAvgChance"), value: `${Math.round(history.me.chance_sum / Math.max(1, history.me.attempts))}%` },
-              { label: t("games.upgrade.hBest"), value: `x${Number(history.me.best_multiplier || 0).toFixed(2)}` },
-            ].map((stat) => (
-              <div key={stat.label} className="rounded-lg border border-white/[0.07] bg-black/25 px-2.5 py-2">
-                <div className="text-[9px] uppercase leading-3 tracking-wider text-white/35">{stat.label}</div>
-                <div className="mt-0.5 font-display text-sm font-bold tabular-nums text-white/85">{stat.value}</div>
-              </div>
-            ))}
-          </div>
-
-          {history.items.length > 0 && (
-            <div className="mt-3 space-y-1.5">
-              {history.items.slice(0, 5).map((item) => {
-                const when = new Date(item.created_at);
-                return (
-                  <div
-                    key={`${item.created_at}-${item.roll}`}
-                    className="flex items-center gap-2 rounded-lg border border-white/[0.05] bg-white/[0.02] px-2 py-1.5"
-                  >
-                    <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full ${item.success ? "bg-emerald-500/15 text-emerald-300" : "bg-red-500/10 text-red-300"}`}>
-                      {item.success ? <Check className="h-3 w-3" /> : <X className="h-3 w-3" />}
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <div className="truncate text-[11px] font-medium text-white/75">{item.reward_name ?? t("games.upgrade.hUnknown")}</div>
-                      <div className="text-[9px] text-white/30">
-                        {t("games.upgrade.hRoll")} {item.roll}/{item.chance} · {fmt(item.submitted_value)} → {fmt(item.target_value)}
-                      </div>
-                    </div>
-                    <div className="shrink-0 text-right text-[9px] leading-3 text-white/25">
-                      <div>{when.toLocaleDateString(th ? "th-TH" : "en-GB", { day: "2-digit", month: "short" })}</div>
-                      <div>{when.toLocaleTimeString(th ? "th-TH" : "en-GB", { hour: "2-digit", minute: "2-digit" })}</div>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </Card>
-      )}
 
     </div>
   );
