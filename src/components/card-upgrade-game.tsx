@@ -14,6 +14,7 @@ import {
   LockKeyhole,
   Search,
   History,
+  Sparkles,
   RotateCcw,
   ShieldCheck,
   Target,
@@ -206,12 +207,21 @@ export function CardUpgradeGame() {
   const [targetSet, setTargetSet] = useState("");
   const [targetRange, setTargetRange] = useState<PriceRange>({ min: "", max: "" });
   const [targetRangeQuery, setTargetRangeQuery] = useState<PriceRange>({ min: "", max: "" });
-  const [targetSort, setTargetSort] = useState<PriceSort>("price-desc");
+  const [targetSort, setTargetSort] = useState<PriceSort>("price-asc");
 
   const [targetPage, setTargetPage] = useState(0);
   const [targetHasMore, setTargetHasMore] = useState(false);
   const [targetLoading, setTargetLoading] = useState(false);
   const targetRequest = useRef(0);
+  // The multiplier the player asked for: null = "whatever is closest above my value".
+  // `autoTarget` caches the card that multiplier resolved to, so the label and the selection
+  // cannot disagree while a new page is loading.
+  const [autoTier, setAutoTier] = useState<number | null>(null);
+  const [autoTarget, setAutoTarget] = useState<TargetCard | null>(null);
+  const [autoMiss, setAutoMiss] = useState(false);
+  const autoKey = useRef("");
+  // true while the current target came from the automatic picker
+  const autoChosen = useRef(true);
 
   const submittedValue = useMemo(
     () => selectedInputs.reduce((sum, card) => sum + Number(card.buyback_points_snapshot || 0), 0),
@@ -234,23 +244,113 @@ export function CardUpgradeGame() {
   );
   const estimatedChance = odds.chance;
   // Stake shortcuts: pick a target worth `tier × stake`. Targets are limited to x_maxWin.
+  // The ladder used to be disabled whenever the *visible page* held no card near the wanted
+  // price, so half the steps were dead for no visible reason. The price is now resolved by
+  // findTarget against the whole catalog, so a step is only dead when it is outside the
+  // house edge ceiling.
   const tierTargets = useMemo(() => {
     if (submittedValue <= 0) return [];
     return STAKE_TIERS.filter((tier) => tier <= maxWin).map((tier) => {
       const want = Math.round(submittedValue * tier);
-      const closest = targets.reduce<number | null>((best, card) => {
-        if (card.buyback_points <= submittedValue) return best;
-        if (best === null) return card.buyback_points;
-        return Math.abs(card.buyback_points - want) < Math.abs(best - want) ? card.buyback_points : best;
-      }, null);
       return {
         tier,
         want,
         chance: upgradeOdds(submittedValue, want, safeMaxChance, safeDifficulty, safeMinChance).chance,
-        available: closest !== null && Math.abs(closest - want) / want < 0.35,
+        available: want <= submittedValue * maxWin,
       };
     });
-  }, [safeDifficulty, safeMaxChance, safeMinChance, submittedValue, targets, maxWin]);
+  }, [safeDifficulty, safeMaxChance, safeMinChance, submittedValue, maxWin]);
+  // ── automatic target finding ────────────────────────────────────────────
+  // A page of 8 cards is useless when the one you want is 40 pages away, and the grid used to
+  // refuse every card worth less than the stake without saying so. This asks the database for
+  // the cards that actually qualify and jumps straight to the best one:
+  //   want = null            → the cheapest card worth more than the stake
+  //   want = tier × stake    → the card closest to that price, inside the house edge
+  const applyPick = useCallback((pick: TargetCard) => {
+    setAutoMiss(false);
+    autoChosen.current = true;
+    setAutoTarget(pick);
+    setSelectedTarget(pick);
+    setPending(null);
+    operationKey.current = null;
+    // Centre the grid on the chosen price instead of leaving it on a far-off page. Expressed in
+    // money rather than "page N of the old query", so it survives the filter reload.
+    const around = Math.max(1, Math.floor(pick.buyback_points * 0.85));
+    setTargetRange((previous) =>
+      Number(previous.min) === around ? previous : { ...previous, min: String(around) },
+    );
+  }, []);
+
+  const findTarget = useCallback(
+    async (want: number | null) => {
+      if (submittedValue <= 0) return;
+      const ceiling = Math.max(submittedValue + 1, Math.floor(submittedValue * maxWin));
+      const base = supabase
+        .from("tcg_cards")
+        .select("id,name,set_id,rarity_tier,image_small,image_large,buyback_points");
+
+      // "Cheapest card worth more than my stake" is one row, no scan needed.
+      if (want === null) {
+        const { data } = await base
+          .gt("buyback_points", submittedValue)
+          .order("buyback_points", { ascending: true })
+          .limit(1);
+        const pick = ((data as TargetCard[] | null) ?? [])[0];
+        if (!pick) {
+          setAutoMiss(true);
+          return;
+        }
+        applyPick({ ...pick, buyback_points: Number(pick.buyback_points ?? 0) });
+        return;
+      }
+
+      // "Closest to x-multiplier" needs a band around the wanted price. Asking for the cheap end
+      // of the whole allowed window would always return the cheapest card, not the closest one,
+      // so the band is tried narrow first and widened only if it holds nothing.
+      const target = Math.min(ceiling, Math.max(submittedValue + 1, Math.round(want)));
+      const bands: [number, number][] = [
+        [target * 0.8, target * 1.2],
+        [target * 0.5, target * 1.6],
+        [submittedValue + 1, ceiling],
+      ];
+      for (const [lo, hi] of bands) {
+        const { data } = await base
+          .gte("buyback_points", Math.max(submittedValue + 1, Math.floor(lo)))
+          .lte("buyback_points", Math.min(ceiling, Math.ceil(hi)))
+          .order("buyback_points", { ascending: true })
+          .limit(300);
+        const rows = ((data as TargetCard[] | null) ?? []).map((card) => ({
+          ...card,
+          buyback_points: Number(card.buyback_points ?? 0),
+        }));
+        if (!rows.length) continue;
+        const pick = rows.reduce((best, card) =>
+          Math.abs(card.buyback_points - target) < Math.abs(best.buyback_points - target) ? card : best,
+        );
+        applyPick(pick);
+        return;
+      }
+      setAutoMiss(true);
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- applyPick is stable in behaviour
+    [submittedValue, maxWin],
+  );
+
+  // ── the automatic pick runs by itself ──────────────────────────────────
+  // First card worth more than the stake is chosen with no click, and when the stake or the
+  // requested multiplier changes it is re-run. It never fights a card the player picked by hand.
+  useEffect(() => {
+    if (submittedValue <= 0 || configLoading || !config.enabled) return;
+    const key = `${submittedValue}:${autoTier ?? "auto"}`;
+    if (autoKey.current === key && autoChosen.current) return;
+    // A new stake, or a change of mind about the multiplier, hands the board back to the picker;
+    // a card the player clicked while the stake stayed put is never overwritten.
+    autoKey.current = key;
+    autoChosen.current = true;
+    const want = autoTier === null ? null : Math.round(submittedValue * autoTier);
+    void findTarget(want);
+  }, [submittedValue, autoTier, configLoading, config.enabled, findTarget]);
+
   const targetTooHigh = Boolean(
     selectedTarget && submittedValue > 0 && selectedTarget.buyback_points > submittedValue * maxWin,
   );
@@ -348,9 +448,16 @@ export function CardUpgradeGame() {
       }
       setTiers((tierResult.data as TierOption[] | null) ?? []);
       setSets((setResult.data as SetOption[] | null) ?? []);
-      setConfigLoading(false);
     };
-    void load();
+    // A rejected read used to leave the board on skeletons for ever (nothing ever set
+    // configLoading back to false), which read as "the cards are locked and nothing works".
+    void load()
+      .catch(() => {
+        setConfig({ ...DEFAULT_CONFIG, enabled: true });
+      })
+      .finally(() => {
+        if (mounted) setConfigLoading(false);
+      });
     return () => {
       mounted = false;
     };
@@ -456,6 +563,8 @@ export function CardUpgradeGame() {
   );
 
   useEffect(() => {
+    // New filters mean a new result set; page 2 of the previous query must never linger.
+    targetRequest.current += 1;
     const timer = window.setTimeout(() => void loadTargets(0), 180);
     return () => {
       window.clearTimeout(timer);
@@ -939,24 +1048,25 @@ export function CardUpgradeGame() {
               </div>
               <div className="grid grid-cols-4 gap-1">
                 {tierTargets.map((step) => {
-                  const hit = Boolean(selectedTarget) && Math.abs((selectedTarget?.buyback_points ?? 0) - step.want) / step.want < 0.2;
+                  const hit = autoTier === step.tier;
                   return (
                     <button
                       key={step.tier}
                       type="button"
+                      aria-pressed={hit}
                       disabled={busy || Boolean(pending) || !step.available}
                       onClick={() => {
                         if (busy || pending) return;
-                        // Snap to the closest target worth ~tier × stake and auto-select it.
-                        const candidates = targets.filter((card) => card.buyback_points > submittedValue);
-                        const best = candidates.reduce<TargetCard | null>((pick, card) => {
-                          if (!pick) return card;
-                          return Math.abs(card.buyback_points - step.want) < Math.abs(pick.buyback_points - step.want) ? card : pick;
-                        }, null);
-                        if (!best) return;
-                        operationKey.current = null;
-                        setSelectedTarget(best);
-                        setPending(null);
+                        // Re-selecting the same step falls back to "closest above my value".
+                        if (autoTier === step.tier) {
+                          setAutoTier(null);
+                          setAutoTarget(null);
+                          void findTarget(null);
+                          return;
+                        }
+                        setAutoTier(step.tier);
+                        setAutoTarget(null);
+                        void findTarget(Math.round(submittedValue * step.tier));
                       }}
                       title={`${fmt(step.want)} ${t("common.points")} · ${step.chance}%`}
                       className={`rounded-lg border px-1 py-1.5 text-center transition disabled:opacity-25 ${
@@ -966,7 +1076,7 @@ export function CardUpgradeGame() {
                       }`}
                     >
                       <div className="font-mono text-[11px] font-bold leading-3">x{step.tier}</div>
-                      <div className={`text-[9px] leading-3 tabular-nums ${hit ? "text-gold/80" : "text-white/35"}`}>{step.chance}%</div>
+                      <div className={`text-[9px] leading-3 tabular-nums ${hit ? "text-gold/80" : "text-white/55"}`}>{step.chance}%</div>
                     </button>
                   );
                 })}
@@ -979,8 +1089,15 @@ export function CardUpgradeGame() {
                   <CardImage src={selectedTarget.image_small} fallbackSrc={selectedTarget.image_large} alt={selectedTarget.name} className="rounded" sizes="40px" />
                 </div>
                 <div className="min-w-0 flex-1">
-                  <div className="truncate text-[11px] font-semibold text-white/85">{selectedTarget.name}</div>
-                  <div className="truncate text-[10px] text-white/35">{setName(selectedTarget.set_id)}</div>
+                  <div className="flex items-center gap-1">
+                      <span className="truncate text-[11px] font-semibold text-white/85">{selectedTarget.name}</span>
+                      {autoTarget?.id === selectedTarget.id && (
+                        <span className="shrink-0 rounded bg-cyan/15 px-1 text-[8px] font-bold leading-4 text-cyan">
+                          {th ? "เลือกให้" : "AUTO"}
+                        </span>
+                      )}
+                    </div>
+                  <div className="truncate text-[10px] text-white/55">{setName(selectedTarget.set_id)}</div>
                 </div>
                 <button
                   type="button"
@@ -992,8 +1109,13 @@ export function CardUpgradeGame() {
                 </button>
               </div>
             ) : (
-              <div className="mt-4 flex items-center justify-center gap-1.5 rounded-xl border border-dashed border-white/10 px-3 py-3 text-[11px] text-white/35">
-                <Target className="h-3.5 w-3.5" /> {t("games.upgrade.chooseTarget")}
+              <div className="mt-4 flex items-center justify-center gap-1.5 rounded-xl border border-dashed border-white/10 px-3 py-3 text-center text-[11px] text-white/55">
+                <Target className="h-3.5 w-3.5 shrink-0" />
+                {autoMiss
+                  ? th
+                    ? "ไม่มีการ์ดที่ราคาสูงกว่าเดิมพันให้เลือก — เพิ่มการ์ดหรือลดเป้าหมาย"
+                    : "No card is worth more than this stake — add cards or aim lower"
+                  : t("games.upgrade.chooseTarget")}
               </div>
             )}
 
@@ -1074,7 +1196,29 @@ export function CardUpgradeGame() {
               <Target className="h-4 w-4 text-cyan" />
               {t("games.upgrade.target")}
             </div>
-            <span className="rounded-md bg-white/[0.06] px-2 py-0.5 text-[10px] font-semibold tabular-nums text-white/55">{targets.length}</span>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                disabled={submittedValue <= 0 || busy || Boolean(pending)}
+                onClick={() => {
+                  setAutoTier(null);
+                  setAutoTarget(null);
+                  void findTarget(null);
+                }}
+                title={
+                  submittedValue > 0
+                    ? `${th ? "เลือกการ์ดที่ถูกที่สุดที่ราคาสูงกว่าเดิมพัน ให้อัตโนมัติ" : "Auto-pick the cheapest card worth more than your stake"} · ${fmt(submittedValue)}`
+                    : th
+                      ? "เลือกการ์ดเดิมพันก่อน"
+                      : "Pick your stake first"
+                }
+                className="inline-flex items-center gap-1 rounded-md border border-cyan/30 bg-cyan/10 px-1.5 py-0.5 text-[10px] font-semibold text-cyan transition hover:border-cyan/60 hover:bg-cyan/15 disabled:opacity-30"
+              >
+                <Sparkles className="h-2.5 w-2.5" />
+                {th ? "ใกล้สุด+1" : "Next up"}
+              </button>
+              <span className="rounded-md bg-white/[0.06] px-2 py-0.5 text-[10px] font-semibold tabular-nums text-white/55">{targets.length}</span>
+            </div>
           </div>
 
           <FilterDrawer
@@ -1113,29 +1257,48 @@ export function CardUpgradeGame() {
               <div className="grid grid-cols-4 content-start gap-1.5">
                 {targets.map((card) => {
                   const active = selectedTarget?.id === card.id;
+                  // A card that is not worth more than the stake can never be a target; everything
+                  // else stays pickable and the reason it is risky is shown on the tile instead of
+                  // silently greying the card out.
+                  const notHigher = submittedValue > 0 && card.buyback_points <= submittedValue;
                   const overMax = submittedValue > 0 && card.buyback_points > submittedValue * maxWin;
-                  const stale = (submittedValue > 0 && card.buyback_points <= submittedValue) || overMax;
                   return (
                     <button
                       key={card.id}
                       type="button"
                       aria-pressed={active}
-                      disabled={stale}
+                      disabled={notHigher}
+                      title={
+                        notHigher
+                          ? t("games.upgrade.targetTooLow")
+                          : overMax
+                            ? t("games.upgrade.targetTooHigh")
+                            : `${card.name} · ${fmt(card.buyback_points)} ${t("common.points")}`
+                      }
                       onClick={() => {
                         if (busy || pending) return;
                         operationKey.current = null;
+                        autoChosen.current = false;
                         setSelectedTarget(card);
                         setPending(null);
+                        setAutoTarget(null);
+                        setAutoMiss(false);
                       }}
                       className={`group relative min-w-0 rounded-md border p-1 text-left transition ${
                         active
                           ? "border-cyan/70 bg-cyan/10 ring-1 ring-cyan/40"
                           : "border-white/[0.07] bg-white/[0.02] hover:border-white/20 hover:bg-white/[0.05]"
-                      } ${stale ? "cursor-not-allowed opacity-30" : ""}`}
+                      } ${notHigher ? "cursor-not-allowed opacity-40" : ""}`}
                     >
                       {active && (
                         <span className="absolute right-1 top-1 z-10 flex h-4 w-4 items-center justify-center rounded-full bg-cyan text-black">
                           <Check className="h-2.5 w-2.5" />
+                        </span>
+                      )}
+                      {!active && overMax && (
+                        <span className="absolute right-1 top-1 z-10 rounded bg-amber-400/20 px-1 text-[8px] font-bold leading-4 text-amber-200">
+                          {th ? "เกิน x" : ">x"}
+                          {maxWin.toFixed(0)}
                         </span>
                       )}
                       <CardImage src={card.image_small} fallbackSrc={card.image_large} alt={card.name} className="w-full rounded-md" sizes="110px" />
@@ -1200,7 +1363,12 @@ export function CardUpgradeGame() {
             >
               <ChevronLeft className="h-3 w-3" /> {t("games.upgrade.prevPage")}
             </button>
-            <span className="flex-1 text-center text-[10px] font-semibold tabular-nums text-white/35">{targetPage + 1}</span>
+            <span className="flex-1 text-center text-[10px] font-semibold tabular-nums text-white/55">
+              {targetRange.min || targetRange.max
+                ? `${targetRange.min ? fmt(Number(targetRange.min)) : "0"}–${targetRange.max ? fmt(Number(targetRange.max)) : "∞"}`
+                : `${fmt(selectedTarget?.buyback_points ?? targets[0]?.buyback_points ?? 0)}+`}
+              <span className="ml-1 text-white/30">· {targetPage + 1}</span>
+            </span>
             <button
               type="button"
               disabled={!targetHasMore || targetLoading}
