@@ -50,6 +50,8 @@ export default function VaultPage() {
   const [addresses, setAddresses] = useState<Address[]>([]);
   const [addressId, setAddressId] = useState<string>("");
   const [form, setForm] = useState({ recipient: "", phone: "", line1: "", subdistrict: "", district: "", province: "", postcode: "" });
+  // Resale fee set by the admin: shown before selling so nobody is surprised by the payout.
+  const [fee, setFee] = useState<{ percent: number; enabled: boolean }>({ percent: 0, enabled: false });
 
   /** the vault can hold thousands of cards — load a window at a time instead of a hard 600 cap */
   const load = useCallback(async () => {
@@ -64,7 +66,9 @@ export default function VaultPage() {
   }, [profile, pages]);
 
   useEffect(() => {
-    void load();
+    // deferred so the fetch (and its setState) runs after this render pass
+    const frame = requestAnimationFrame(() => void load());
+    return () => cancelAnimationFrame(frame);
   }, [load]);
 
   useEffect(() => {
@@ -90,6 +94,11 @@ export default function VaultPage() {
 
   const selectedItems = useMemo(() => (items ?? []).filter((i) => selected.has(i.id)), [items, selected]);
   const selectedValue = selectedItems.reduce((s, i) => s + i.buyback_points_snapshot, 0);
+  const feePercent = fee.enabled ? Math.min(50, Math.max(0, fee.percent)) : 0;
+  const feeOf = (gross: number) => Math.floor((gross * feePercent) / 100);
+  const netOf = (gross: number) => gross - feeOf(gross);
+  const selectedNet = netOf(selectedValue);
+  const selectedFee = feeOf(selectedValue);
 
   const toggle = (id: string) => {
     setSelected((prev) => {
@@ -118,10 +127,37 @@ export default function VaultPage() {
     return key ? (lang === "th" ? map[key][0] : map[key][1]) : msg;
   };
 
+  useEffect(() => {
+    void Promise.resolve()
+      .then(() => supabase.rpc("tcg_buyback_fee_percent"))
+      .then(({ data }) => {
+        const row = data as { percent?: number; enabled?: boolean } | null;
+        if (row) setFee({ percent: Number(row.percent ?? 0), enabled: row.enabled !== false });
+      });
+  }, []);
+
   /** sells the selection in batches so "select all" works for any vault size */
   const buyback = async () => {
     const ids = selectedItems.map((i) => i.id);
     if (!ids.length) return;
+    if (feePercent > 0) {
+      const ok = await confirm({
+        title: lang === "th" ? "ขายคืนการ์ดที่เลือก?" : "Sell the selected cards?",
+        body:
+          lang === "th"
+            ? `ระบบจะหักค่าธรรมเนียมการขายคืน ${feePercent}% จากมูลค่ารวม`
+            : `A ${feePercent}% resale fee is deducted from the total value.`,
+        details: [
+          { label: lang === "th" ? "จำนวนการ์ด" : "Cards", from: `${fmt(ids.length)}`, to: lang === "th" ? "ใบ" : "cards" },
+          { label: lang === "th" ? "มูลค่ารวม" : "Gross value", from: "—", to: `${fmt(selectedValue)}` },
+          { label: lang === "th" ? `ค่าธรรมเนียม ${feePercent}%` : `Fee ${feePercent}%`, from: "—", to: `-${fmt(selectedFee)}` },
+          { label: lang === "th" ? "พอยต์ที่จะได้รับ" : "You receive", from: "—", to: `+${fmt(selectedNet)}` },
+        ],
+        confirmText: lang === "th" ? "ยืนยันขาย" : "Sell cards",
+        tone: "danger",
+      });
+      if (!ok) return;
+    }
     setBusy(true);
     let sold = 0;
     let gained = 0;
@@ -176,7 +212,13 @@ export default function VaultPage() {
           : "Every card still in your vault is converted to points immediately. This cannot be undone.",
       details: [
         { label: lang === "th" ? "จำนวนการ์ด" : "Cards", from: `${fmt(cards)}`, to: lang === "th" ? "ใบ" : "cards" },
-        { label: lang === "th" ? "พอยต์ที่จะได้" : "Points", from: "—", to: `+${fmt(value)}` },
+        { label: lang === "th" ? "มูลค่ารวม" : "Gross value", from: "—", to: `${fmt(value)}` },
+        ...(feePercent > 0
+          ? [
+              { label: lang === "th" ? `ค่าธรรมเนียม ${feePercent}%` : `Fee ${feePercent}%`, from: "—", to: `-${fmt(feeOf(value))}` },
+              { label: lang === "th" ? "พอยต์ที่จะได้รับ" : "You receive", from: "—", to: `+${fmt(netOf(value))}` },
+            ]
+          : [{ label: lang === "th" ? "พอยต์ที่จะได้" : "Points", from: "—", to: `+${fmt(value)}` }]),
       ],
       confirmText: lang === "th" ? "ขายทั้งหมด" : "Sell everything",
       tone: "danger",
@@ -357,14 +399,21 @@ export default function VaultPage() {
                 <>
               <span className="text-white/50">{lang === "th" ? "เลือก" : "Selected"} {selected.size} {lang === "th" ? "ใบ" : "cards"}</span>
               <span className="mx-2 text-white/20">|</span>
-              <span className="font-semibold text-gold">{fmt(selectedValue)} {t("common.points")}</span>
+              <span className="font-semibold text-gold">
+                {feePercent > 0 ? `+${fmt(selectedNet)}` : `+${fmt(selectedValue)}`} {t("common.points")}
+                {feePercent > 0 && (
+                  <span className="ml-1.5 text-[10px] font-normal text-white/35">
+                    ({lang === "th" ? "หัก" : "after"} {feePercent}% {lang === "th" ? "ค่าธรรมเนียม" : "fee"} -{fmt(selectedFee)})
+                  </span>
+                )}
+              </span>
                 </>
               )}
             </div>
             <div className="ml-auto flex gap-2">
               <Button variant="ghost" size="sm" onClick={() => setSelected(new Set())}>{t("common.cancel")}</Button>
               <Button variant="gold" size="sm" onClick={buyback} loading={busy}>
-                <Coins className="h-4 w-4" /> {t("vault.sell")} (+{fmt(selectedValue)})
+                <Coins className="h-4 w-4" /> {t("vault.sell")} (+{fmt(selectedNet)})
               </Button>
               <Button size="sm" onClick={() => setShipOpen(true)} disabled={busy}>
                 <Truck className="h-4 w-4" /> {t("vault.ship")}
