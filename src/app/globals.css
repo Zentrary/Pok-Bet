@@ -466,3 +466,9 @@ h1, h2, h3, h4, .font-display {
   }
   .table-grid { mask-image: none; -webkit-mask-image: none; }
 }
+
+/* long pickers: fade the edge so a part-visible row reads as scrollable */
+.vault-scroll {
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 18px), transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 18px), transparent 100%);
+}

@@ -200,15 +200,23 @@ function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     let alive = true;
-    supabase.auth.getSession().then(async ({ data }) => {
-      if (!alive) return;
-      setSession(data.session);
-      await load(data.session?.user.id);
-      setLoading(false);
-    });
+    // `loading` gates every game board. If this read rejects or hangs, the whole site sits on
+    // skeletons forever and looks broken, so it always settles — and a profile lookup that
+    // fails leaves the player signed in with an empty profile rather than on a dead spinner.
+    supabase.auth
+      .getSession()
+      .then(async ({ data }) => {
+        if (!alive) return;
+        setSession(data.session);
+        await load(data.session?.user.id).catch(() => undefined);
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (alive) setLoading(false);
+      });
     const { data: sub } = supabase.auth.onAuthStateChange(async (_e, s) => {
       setSession(s);
-      await load(s?.user.id);
+      await load(s?.user.id).catch(() => undefined);
     });
     return () => {
       alive = false;

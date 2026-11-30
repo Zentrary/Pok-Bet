@@ -97,7 +97,7 @@ const EMPTY_STAKE: StakeValue = {
   preview: [],
 };
 
-const PAGE = 24;
+const PAGE = 60;
 
 export function StakeBuilder({
   userId,
@@ -110,6 +110,10 @@ export function StakeBuilder({
   hint,
   quickPoints = [100, 500, 1000, 5000],
   active = true,
+  tier: tierProp,
+  onTierChange,
+  quickPick,
+  refreshSignal = 0,
 }: {
   userId: string | null;
   config: StakeConfig;
@@ -122,6 +126,13 @@ export function StakeBuilder({
   quickPoints?: number[];
   /** the vault pane can be hidden (Crash only needs points) */
   active?: boolean;
+  /** controlled tier filter, so a game can lock the selection to one tier */
+  tier?: string;
+  onTierChange?: (next: string) => void;
+  /** show a "take the N cheapest" shortcut; used by trade-up to fill a round in one click */
+  quickPick?: number;
+  /** bump this after a round: the cards just spent must leave the grid */
+  refreshSignal?: number;
 }) {
   const { lang } = useI18n();
   const th = lang === "th";
@@ -135,7 +146,12 @@ export function StakeBuilder({
   // id → { value, meta } for every card ever selected. Without this, paging or searching the
   // vault silently dropped the value of the cards that scrolled out of the page.
   const [known, setKnown] = useState<Record<string, { value: number; name: string; image_small: string | null; image_large: string | null }>>({});
-  const [tier, setTier] = useState("");
+  const [tierState, setTierState] = useState("");
+  const tier = tierProp ?? tierState;
+  const setTier = (next: string) => {
+    setTierState(next);
+    onTierChange?.(next);
+  };
   const [tiers, setTiers] = useState<{ code: string; name_th: string; name_en: string; color: string | null }[]>([]);
   const requestId = useRef(0);
 
@@ -178,7 +194,7 @@ export function StakeBuilder({
   useEffect(() => {
     const t = window.setTimeout(() => void loadVault(), 60);
     return () => window.clearTimeout(t);
-  }, [loadVault]);
+  }, [loadVault, refreshSignal]);
 
   useEffect(() => {
     void Promise.all([
@@ -289,6 +305,40 @@ export function StakeBuilder({
       setBonusFlash((n) => n + 1);
     }
     setPoints(next);
+  };
+
+  /**
+   * Fill the round with the cheapest cards on screen — the single most common setup ("just take
+   * my five cheapest"). Cards are always taken from one tier, because a mixed selection is
+   * refused by trade-up, and never past the card cap.
+   */
+  const quickFill = () => {
+    if (disabled || !quickPick) return;
+    const pool = (rows ?? []).filter((row) => !selected.has(row.id));
+    if (!pool.length) return;
+    // Top up to the requirement rather than adding it again: with two cards already picked,
+    // "take 5 cheapest" must give five in total, not seven.
+    const slots = Math.max(0, Math.min(quickPick, maxCards) - value.vaultIds.length);
+    if (slots === 0) {
+      sfx.error();
+      return;
+    }
+    // one tier only: the first row's tier decides, since the grid is cheapest-first
+    const wanted = pool[0].rarity_tier;
+    const picks = pool.filter((row) => row.rarity_tier === wanted).slice(0, Math.min(quickPick, slots));
+    if (!picks.length) return;
+    const registry = { ...known };
+    picks.forEach((row) => {
+      registry[row.id] = {
+        value: Number(row.buyback_points_snapshot || 0),
+        name: row.card_name,
+        image_small: row.image_small,
+        image_large: row.image_large,
+      };
+    });
+    setKnown(registry);
+    sfx.flip();
+    emit([...value.vaultIds, ...picks.map((row) => row.id)], value.points, registry);
   };
 
   const tierName = (code: string | null | undefined) => {
@@ -413,6 +463,16 @@ export function StakeBuilder({
               {value.cards}/{maxCards}
             </span>
           </span>
+          {quickPick && (
+            <button
+              type="button"
+              disabled={disabled || !rows?.length || value.cards >= Math.min(quickPick, maxCards)}
+              onClick={quickFill}
+              className="rounded-md border border-violet/35 bg-violet/10 px-1.5 py-0.5 text-[9.5px] font-semibold text-violet-100 transition hover:border-violet/70 hover:bg-violet/20 disabled:opacity-30"
+            >
+              {th ? `หยิบ ${quickPick} ใบถูกสุด` : `Take ${quickPick} cheapest`}
+            </button>
+          )}
           {hint && <span className="text-[9.5px] text-white/55">{hint[th ? 0 : 1]}</span>}
         </div>
 
@@ -443,7 +503,9 @@ export function StakeBuilder({
           </select>
         </div>
 
-        <div className="mt-1.5 max-h-[15.5rem] min-h-[6rem] overflow-y-auto overscroll-contain rounded-lg border border-white/[0.06] bg-black/20 p-1.5">
+        {/* The list rarely fits a whole number of rows, so the bottom edge always cuts a card in
+            half. A soft fade makes that read as "there is more below" instead of as a clipping bug. */}
+        <div className="vault-scroll mt-1.5 max-h-[15.5rem] min-h-[6rem] overflow-y-auto overscroll-contain rounded-lg border border-white/[0.06] bg-black/20 p-1.5">
           {!userId ? (
             <p className="px-2 py-6 text-center text-[11px] text-white/55">
               {th ? "เข้าสู่ระบบเพื่อใช้การ์ดของคุณ" : "Sign in to use your cards"}

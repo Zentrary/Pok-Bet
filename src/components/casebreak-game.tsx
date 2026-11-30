@@ -4,14 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, Box, Check, Percent, ShieldQuestion } from "lucide-react";
 import { CardImage } from "@/components/card-image";
-import {
-  DEFAULT_STAKE_CONFIG,
-  EMPTY_STAKE,
-  StakeBuilder,
-  type StakeConfig,
-  type StakeValue,
-  ConfigWarning,
-} from "@/components/stake-builder";
+import { EMPTY_STAKE, StakeBuilder, ConfigWarning, type StakeValue } from "@/components/stake-builder";
 import { useConfirm } from "@/components/confirm";
 import { useAuth, useToast } from "@/components/providers";
 import { Badge, Button, Card, Skeleton } from "@/components/ui";
@@ -19,6 +12,7 @@ import { useI18n } from "@/lib/i18n";
 import { supabase } from "@/lib/supabase";
 import { fmt, uid } from "@/lib/utils";
 import { sfx } from "@/lib/sound";
+import { useGameConfig, useRoundHistory } from "@/lib/use-game-config";
 
 /**
  * Case Break.
@@ -62,52 +56,17 @@ export function CaseBreakGame() {
   const { push } = useToast();
   const confirm = useConfirm();
 
-  const [config, setConfig] = useState<StakeConfig>(DEFAULT_STAKE_CONFIG);
-  const [configLoading, setConfigLoading] = useState(true);
-  const [warnedDefaults, setWarnedDefaults] = useState(false);
+  const { config, loading: configLoading, usingDefaults: warnedDefaults, tierName, tierColor } = useGameConfig();
+  const { rows: history, reload: reloadHistory } = useRoundHistory("casebreak", profile?.id ?? null);
   const [stake, setStake] = useState<StakeValue>(EMPTY_STAKE);
-  const [tierNames, setTierNames] = useState<Record<string, { name_th: string; name_en: string; color: string | null }>>({});
   const [phase, setPhase] = useState<Phase>("idle");
   const [result, setResult] = useState<CaseResult | null>(null);
   const [busy, setBusy] = useState(false);
   const timers = useRef<number[]>([]);
   const operationKey = useRef<string | null>(null);
+  const [refreshSignal, setRefreshSignal] = useState(0);
 
   useEffect(() => () => timers.current.forEach((id) => window.clearTimeout(id)), []);
-
-  useEffect(() => {
-    let mounted = true;
-    void Promise.all([
-      supabase.rpc("tcg_games_public_config"),
-      supabase.from("tcg_rarity_tiers").select("code,name_th,name_en,color"),
-    ]).then(([cfg, tierRows]) => {
-      if (!mounted) return;
-      if (cfg.data) setConfig({ ...DEFAULT_STAKE_CONFIG, ...(cfg.data as Partial<StakeConfig>) });
-      const map: typeof tierNames = {};
-      ((tierRows.data as { code: string; name_th: string; name_en: string; color: string | null }[] | null) ?? []).forEach((row) => {
-        map[row.code] = { name_th: row.name_th, name_en: row.name_en, color: row.color };
-      });
-      setTierNames(map);
-    })
-      .catch(() => {
-        // A failed read must not leave the board on skeletons forever: fall back to the
-        // baked-in defaults and let the individual round calls report real problems.
-        if (mounted) setWarnedDefaults(true);
-      })
-      .finally(() => {
-        if (mounted) setConfigLoading(false);
-      });
-    return () => {
-      mounted = false;
-    };
-  }, []);
-
-  const tierName = (code: string | null | undefined) => {
-    if (!code) return "—";
-    const row = tierNames[code];
-    return row ? (th ? row.name_th : row.name_en) : code;
-  };
-  const tierColor = (code: string | null | undefined) => (code && tierNames[code]?.color) || "#8b93a7";
 
   const edge = Number(config.casebreak_edge_percent || 12);
   const expected = Math.max(1, Math.floor((stake.stakeValue * (100 - edge)) / 100));
@@ -180,9 +139,12 @@ export function CaseBreakGame() {
         setPhase("revealed");
         sfx.reveal(payload.card?.tier ?? "rare");
         void refresh();
+        void reloadHistory();
       }, SHAKE_MS + OPEN_MS),
     );
     setStake(EMPTY_STAKE);
+    // the cards just spent are gone from the vault; re-read it so the grid reflects that
+    setRefreshSignal((n) => n + 1);
   };
 
   // Both reads always settle (the config promise has a `.finally`), so this cannot hang;
@@ -239,6 +201,7 @@ export function CaseBreakGame() {
             disabled={busy || phase !== "idle"}
             label={[th ? "มูลค่ากอง" : "Case value", "Case value"]}
             hint={[th ? `สูงสุด ${config.casebreak_max_cards} ใบ` : `max ${config.casebreak_max_cards} cards`, ""]}
+            refreshSignal={refreshSignal}
           />
           <div className="mt-2 flex items-center justify-between rounded-lg border border-white/10 bg-white/[0.02] px-2.5 py-2 text-[10px]">
             <span className="flex items-center gap-1.5 text-white/55">
@@ -344,7 +307,7 @@ export function CaseBreakGame() {
                   </div>
                   <div className="mt-3 text-center">
                     <div className="text-[10px] font-semibold uppercase tracking-[0.18em]" style={{ color: tierColor(result.card.tier) }}>
-                      {tierName(result.card.tier)}
+                      {tierName(result.card.tier, th)}
                     </div>
                     <div className="mt-0.5 font-display text-sm font-bold text-white">{result.card.name}</div>
                     <div className="mt-1.5 flex items-center justify-center gap-1.5 text-[10px]">
@@ -389,6 +352,44 @@ export function CaseBreakGame() {
           )}
         </Card>
       </div>
+
+      {/* what the last few breaks actually paid — without it the board has no memory */}
+      <Card className="mt-4 p-3">
+        <div className="flex items-center justify-between">
+          <span className="text-[10px] font-semibold uppercase tracking-[0.16em] text-white/55">
+            {th ? "รอบล่าสุด" : "Recent rounds"}
+          </span>
+          <span className="text-[10px] tabular-nums text-white/55">{history.length}</span>
+        </div>
+        {history.length === 0 ? (
+          <p className="mt-3 text-center text-[11px] text-white/55">
+            {profile ? (th ? "ยังไม่มีประวัติ" : "No rounds yet") : th ? "เข้าสู่ระบบเพื่อเก็บประวัติ" : "Sign in to keep a history"}
+          </p>
+        ) : (
+          <div className="mt-2 grid gap-1 sm:grid-cols-2 lg:grid-cols-4">
+            {history.map((row, index) => {
+              const delta = Number(row.payout_value) - Number(row.stake_value);
+              return (
+                <div
+                  key={`${row.created_at}-${index}`}
+                  className="flex items-center justify-between gap-2 rounded-lg border border-white/[0.06] bg-black/20 px-2.5 py-1.5 text-[10px]"
+                >
+                  <span className="flex min-w-0 items-center gap-1.5">
+                    <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-cyan/70" />
+                    <span className="truncate text-white/55">
+                      {fmt(Number(row.stake_value))} → {fmt(Number(row.payout_value))}
+                    </span>
+                  </span>
+                  <span className={`shrink-0 font-bold tabular-nums ${delta >= 0 ? "text-emerald-300" : "text-red-300/80"}`}>
+                    {delta >= 0 ? "+" : ""}
+                    {fmt(delta)}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </Card>
 
       <p className="mt-4 flex items-center gap-1.5 text-[10px] leading-4 text-white/55">
         <ShieldQuestion className="h-3 w-3 shrink-0" />
