@@ -141,7 +141,7 @@ export default function AdminCards() {
         setQuick(key);
         setPage(1);
       }}
-      className={`rounded-lg border px-3 py-2 text-xs font-semibold transition ${
+      className={`shrink-0 whitespace-nowrap rounded-lg border px-3 py-2 text-xs font-semibold transition ${
         quick === key ? "border-violet-400/50 bg-violet-500/20 text-white" : "border-white/10 bg-white/5 text-white/50 hover:text-white/80"
       }`}
     >
@@ -223,7 +223,7 @@ export default function AdminCards() {
             setSort(e.target.value as typeof sort);
             setPage(1);
           }}
-          className="h-9 w-52 text-xs"
+          className="h-9 w-52 max-w-full text-xs"
         >
           <option value="name">{th ? "เรียง: ชื่อ A→Z" : "Sort: name A→Z"}</option>
           <option value="price">{th ? "เรียง: ราคาตลาดสูง→ต่ำ" : "Sort: market price high→low"}</option>

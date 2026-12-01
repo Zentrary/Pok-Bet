@@ -159,15 +159,15 @@ export default function AdminTopups() {
                   {row.reject_reason && <div className="mt-1 text-[11px] text-red-300/80">{lang === "th" ? "เหตุผล" : "Reason"}: {row.reject_reason}</div>}
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  <Button size="sm" variant="ghost" onClick={() => void openSlip(row)}>
+                  <Button size="sm" variant="ghost" className="whitespace-nowrap" onClick={() => void openSlip(row)}>
                     <ExternalLink className="h-3.5 w-3.5" /> {lang === "th" ? "ดูสลิป" : "Slip"}
                   </Button>
                   {row.status === "pending" && (
                     <>
-                      <Button size="sm" variant="danger" onClick={() => setRejecting(row)}>
+                      <Button size="sm" variant="danger" className="whitespace-nowrap" onClick={() => setRejecting(row)}>
                         <X className="h-3.5 w-3.5" /> {lang === "th" ? "ปฏิเสธ" : "Reject"}
                       </Button>
-                      <Button size="sm" variant="gold" onClick={() => void approve(row)} loading={busy === row.id} disabled={!row.slip_path} title={row.slip_path ? undefined : lang === "th" ? "ต้องมีรูปสลิปจึงจะอนุมัติได้" : "A slip is required before approving"}>
+                      <Button size="sm" variant="gold" className="whitespace-nowrap" onClick={() => void approve(row)} loading={busy === row.id} disabled={!row.slip_path} title={row.slip_path ? undefined : lang === "th" ? "ต้องมีรูปสลิปจึงจะอนุมัติได้" : "A slip is required before approving"}>
                         <Check className="h-3.5 w-3.5" /> {lang === "th" ? "อนุมัติ" : "Approve"}
                       </Button>
                     </>

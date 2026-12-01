@@ -133,7 +133,7 @@ export default function AdminUserDetailPage() {
       </div>
       <p className="mt-1 text-xs text-white/35">{detail.email ?? ""}</p>
 
-      <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label={th ? "พอยต์คงเหลือ" : "Balance"} value={`${fmt(w.balance_points ?? 0)} pts`} accent="text-gold" />
         <Stat label={th ? "เติมสะสมตลอดชีพ" : "Lifetime topped up"} value={`฿${fmt(w.lifetime_topped_up ?? 0)}`} />
         <Stat label={th ? "จำนวนรอบที่เล่น" : "Game rounds"} value={fmt(s.rounds ?? 0)} />
@@ -183,13 +183,13 @@ export default function AdminUserDetailPage() {
       </div>
 
       <Card className="mt-4 p-4">
-        <div className="flex flex-wrap gap-1.5">
+        <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
           {TABS.map((tab) => (
             <button
               key={tab.key}
               type="button"
               onClick={() => { setKind(tab.key); setLimit(STEP); }}
-              className={`h-9 rounded-[10px] border px-3 text-xs font-semibold transition ${kind === tab.key ? "border-violet-400/50 bg-violet-500/15 text-white" : "border-white/10 bg-black/25 text-white/50 hover:border-white/25"}`}
+              className={`h-9 w-full whitespace-nowrap rounded-[10px] border px-3 text-xs font-semibold transition ${kind === tab.key ? "border-violet-400/50 bg-violet-500/15 text-white" : "border-white/10 bg-black/25 text-white/50 hover:border-white/25"}`}
             >
               {tab.label}
             </button>
@@ -227,7 +227,7 @@ function HistoryRows({ kind, rows, th, loading }: { kind: HistoryKind; rows: Jso
 
   if (kind === "rounds") {
     return (
-      <table className="w-full text-left text-xs">
+      <table className="w-full min-w-[600px] text-left text-xs">
         {head([th ? "เวลา" : "Time", th ? "เกม" : "Game", th ? "เดิมพัน" : "Stake", th ? "จ่ายคืน" : "Paid out", th ? "ผล" : "Result"])}
         <tbody>
           {rows.map((r, i) => (
@@ -250,7 +250,7 @@ function HistoryRows({ kind, rows, th, loading }: { kind: HistoryKind; rows: Jso
 
   if (kind === "ledger") {
     return (
-      <table className="w-full text-left text-xs">
+      <table className="w-full min-w-[640px] text-left text-xs">
         {head([th ? "เวลา" : "Time", th ? "ประเภท" : "Kind", th ? "เปลี่ยน (pts)" : "Change (pts)", th ? "คงเหลือ" : "Balance", th ? "หมายเหตุ" : "Note"])}
         <tbody>
           {rows.map((r, i) => {
@@ -272,7 +272,7 @@ function HistoryRows({ kind, rows, th, loading }: { kind: HistoryKind; rows: Jso
 
   if (kind === "topups") {
     return (
-      <table className="w-full text-left text-xs">
+      <table className="w-full min-w-[600px] text-left text-xs">
         {head([th ? "เวลา" : "Time", th ? "อ้างอิง" : "Ref", th ? "บาท" : "THB", th ? "พอยต์" : "Points", th ? "สถานะ" : "Status"])}
         <tbody>
           {rows.map((r, i) => (
@@ -290,7 +290,7 @@ function HistoryRows({ kind, rows, th, loading }: { kind: HistoryKind; rows: Jso
   }
 
   return (
-    <table className="w-full text-left text-xs">
+    <table className="w-full min-w-[760px] text-left text-xs">
       {head([th ? "เวลา" : "Time", th ? "อ้างอิง" : "Ref", th ? "พอยต์ที่ใช้" : "Points", th ? "บาท" : "THB", th ? "ได้รับ" : "Receive", th ? "บัญชี" : "Account", th ? "สถานะ" : "Status"])}
       <tbody>
         {rows.map((r, i) => (

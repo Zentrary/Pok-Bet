@@ -235,7 +235,7 @@ export function AdminEconomyPanel() {
         </Button>
       </div>
 
-      <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="mt-3 grid grid-cols-2 gap-2 lg:grid-cols-4">
         <Stat
           label={th ? "ส่วนต่างของบ้าน (ซอง)" : "House edge (packs)"}
           value={`${edge.toFixed(1)}%`}
@@ -266,7 +266,7 @@ export function AdminEconomyPanel() {
           <div className="mb-2 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-white/45">
             <Wand2 className="h-3.5 w-3.5" /> {th ? "ปรับทั้งระบบในครั้งเดียว" : "Tune the whole economy"}
           </div>
-          <div className="grid gap-2 sm:grid-cols-2">
+          <div className="grid grid-cols-2 gap-2">
             <label className="block">
               <span className="mb-1 block text-[10px] text-white/40">{th ? "ซองจ่ายคืน (%)" : "Pack payout (%)"}</span>
               <input
@@ -313,10 +313,10 @@ export function AdminEconomyPanel() {
             </label>
           </div>
           <div className="mt-2 flex flex-wrap gap-2">
-            <Button variant="gold" onClick={() => void tune()} loading={busy === "tune"} disabled={busy !== ""}>
+            <Button variant="gold" className="whitespace-nowrap" onClick={() => void tune()} loading={busy === "tune"} disabled={busy !== ""}>
               <Sparkles className="h-4 w-4" /> {th ? "ใช้การตั้งค่านี้" : "Apply setting"}
             </Button>
-            <Button variant="ghost" onClick={() => void repriceCards()} loading={busy === "cards"} disabled={busy !== ""}>
+            <Button variant="ghost" className="whitespace-nowrap" onClick={() => void repriceCards()} loading={busy === "cards"} disabled={busy !== ""}>
               <Coins className="h-4 w-4" /> {th ? "ตั้งราคาการ์ดใหม่" : "Re-price cards"}
             </Button>
           </div>

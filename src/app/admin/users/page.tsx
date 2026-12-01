@@ -186,15 +186,15 @@ export default function AdminUsers() {
         <div>
           <h1 className="font-display text-2xl font-extrabold">{t("admin.users")}</h1>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button className="h-9 text-xs" onClick={() => setCreating(true)}>
+        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
+          <Button className="h-9 shrink-0 whitespace-nowrap text-xs" onClick={() => setCreating(true)}>
             <UserPlus className="h-4 w-4" /> {lang === "th" ? "สร้างสมาชิกใหม่" : "Create member"}
           </Button>
-          <div className="relative">
+          <div className="relative min-w-0 flex-1 basis-36 sm:flex-none sm:basis-auto">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-white/30" />
-            <Input className="h-9 w-56 pl-9 text-xs" value={q} onChange={(e) => setQ(e.target.value)} placeholder={lang === "th" ? "ชื่อ / อีเมล" : "name / email"} />
+            <Input className="h-9 w-full pl-9 text-xs sm:w-56" value={q} onChange={(e) => setQ(e.target.value)} placeholder={lang === "th" ? "ชื่อ / อีเมล" : "name / email"} />
           </div>
-          <Select className="h-9 w-32 text-xs" value={role} onChange={(e) => setRole(e.target.value)}>
+          <Select className="h-9 w-32 shrink-0 text-xs" value={role} onChange={(e) => setRole(e.target.value)}>
             <option value="all">{lang === "th" ? "ทุกบทบาท" : "All roles"}</option>
             <option value="customer">{lang === "th" ? "ลูกค้า" : "customer"}</option>
             <option value="admin">admin</option>
@@ -246,13 +246,13 @@ export default function AdminUsers() {
                     </td>
                     <td className="px-3 py-2">
                       <div className="flex justify-end gap-1">
-                        <Link href={`/admin/users/${u.id}`} className="inline-flex h-8 items-center gap-1 rounded-[10px] px-2 text-xs font-semibold text-violet-300 transition hover:bg-white/5">
+                        <Link href={`/admin/users/${u.id}`} className="inline-flex h-8 items-center gap-1 whitespace-nowrap rounded-[10px] px-2 text-xs font-semibold text-violet-300 transition hover:bg-white/5">
                           <Eye className="h-3.5 w-3.5" /> {lang === "th" ? "รายละเอียด" : "Details"}
                         </Link>
-                        <Button size="sm" variant="ghost" onClick={() => void openEdit(u)}>
+                        <Button size="sm" variant="ghost" className="whitespace-nowrap" onClick={() => void openEdit(u)}>
                           <Pencil className="h-3.5 w-3.5" /> {lang === "th" ? "แก้ไข" : "Edit"}
                         </Button>
-                        <Button size="sm" variant="ghost" onClick={() => setEditing(u)}>
+                        <Button size="sm" variant="ghost" className="whitespace-nowrap" onClick={() => setEditing(u)}>
                           <Wallet className="h-3.5 w-3.5" /> {lang === "th" ? "ปรับพอยต์" : "Adjust"}
                         </Button>
                         <Button size="sm" variant="ghost" onClick={() => void setStatus(u, u.status === "active" ? "suspended" : "active")}>
@@ -297,17 +297,17 @@ export default function AdminUsers() {
                   <div className="font-mono text-sm text-white/60">฿{fmt(u.lifetime_topup ?? 0)}</div>
                 </div>
               </div>
-              <div className="mt-2.5 flex gap-2">
-                <Link href={`/admin/users/${u.id}`} className="inline-flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-[10px] px-2.5 text-xs font-semibold text-violet-300 transition hover:bg-white/5">
+              <div className="mt-2.5 grid grid-cols-2 gap-2">
+                <Link href={`/admin/users/${u.id}`} className="inline-flex min-h-10 w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-[10px] px-2.5 text-xs font-semibold text-violet-300 transition hover:bg-white/5">
                   <Eye className="h-3.5 w-3.5" /> {lang === "th" ? "รายละเอียด" : "Details"}
                 </Link>
-                <Button size="sm" variant="ghost" className="min-h-10 flex-1" onClick={() => void openEdit(u)}>
+                <Button size="sm" variant="ghost" className="min-h-10 w-full whitespace-nowrap" onClick={() => void openEdit(u)}>
                   <Pencil className="h-3.5 w-3.5" /> {lang === "th" ? "แก้ไข" : "Edit"}
                 </Button>
-                <Button size="sm" variant="ghost" className="min-h-10 flex-1" onClick={() => setEditing(u)}>
+                <Button size="sm" variant="ghost" className="min-h-10 w-full whitespace-nowrap" onClick={() => setEditing(u)}>
                   <Wallet className="h-3.5 w-3.5" /> {lang === "th" ? "ปรับพอยต์" : "Adjust"}
                 </Button>
-                <Button size="sm" variant="ghost" className="min-h-10 flex-1" onClick={() => void setStatus(u, u.status === "active" ? "suspended" : "active")}>
+                <Button size="sm" variant="ghost" className="min-h-10 w-full whitespace-nowrap" onClick={() => void setStatus(u, u.status === "active" ? "suspended" : "active")}>
                   {u.status === "active" ? <ShieldBan className="h-3.5 w-3.5 text-red-400" /> : <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />}
                   {u.status === "active" ? (lang === "th" ? "ระงับ" : "Suspend") : (lang === "th" ? "ปลดระงับ" : "Restore")}
                 </Button>

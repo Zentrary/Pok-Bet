@@ -199,9 +199,9 @@ export default function AdminPacks() {
           <h1 className="font-display text-2xl font-extrabold">{t("admin.packs")}</h1>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button size="sm" variant="ghost" onClick={() => void bulk("active")}><Play className="h-3.5 w-3.5" /> {lang === "th" ? "เปิดทั้งหมด" : "Activate all"}</Button>
-          <Button size="sm" variant="ghost" onClick={() => void bulk("paused")}><Pause className="h-3.5 w-3.5" /> {lang === "th" ? "หยุดทั้งหมด" : "Pause all"}</Button>
-          <Button size="sm" variant={store === "open" ? "danger" : "gold"} onClick={killSwitch}>
+          <Button size="sm" variant="ghost" className="whitespace-nowrap" onClick={() => void bulk("active")}><Play className="h-3.5 w-3.5" /> {lang === "th" ? "เปิดทั้งหมด" : "Activate all"}</Button>
+          <Button size="sm" variant="ghost" className="whitespace-nowrap" onClick={() => void bulk("paused")}><Pause className="h-3.5 w-3.5" /> {lang === "th" ? "หยุดทั้งหมด" : "Pause all"}</Button>
+          <Button size="sm" variant={store === "open" ? "danger" : "gold"} className="whitespace-nowrap" onClick={killSwitch}>
             <Power className="h-3.5 w-3.5" /> {store === "open" ? t("admin.kill") : lang === "th" ? "เปิดร้าน" : "Open store"}
           </Button>
         </div>
@@ -359,7 +359,7 @@ export default function AdminPacks() {
                 <Button
                   size="sm"
                   variant="ghost"
-                  className="min-h-10"
+                  className="min-h-10 whitespace-nowrap"
                   onClick={() => {
                     setEditing(p);
                     setForm({

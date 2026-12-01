@@ -306,27 +306,27 @@ function RatesInner() {
           </div>
           <div className="mt-4 border-t border-white/8 pt-4">
             <div className="flex flex-wrap items-center gap-2">
-              <Button onClick={save} loading={busy} disabled={!dirty || Math.abs(total - 100) > 0.01}>
+              <Button className="whitespace-nowrap" onClick={save} loading={busy} disabled={!dirty || Math.abs(total - 100) > 0.01}>
                 <Save className="h-4 w-4" /> {t("admin.save.rates")}
               </Button>
-              <Button variant="ghost" onClick={() => setWeights({ ...original })} disabled={!dirty}>
+              <Button variant="ghost" className="whitespace-nowrap" onClick={() => setWeights({ ...original })} disabled={!dirty}>
                 {lang === "th" ? "ย้อนกลับ" : "Revert"}
               </Button>
               <span className="mx-1 h-5 w-px bg-white/10" />
-              <Button variant="ghost" onClick={simulate} loading={simBusy}>
+              <Button variant="ghost" className="whitespace-nowrap" onClick={simulate} loading={simBusy}>
                 <FlaskConical className="h-4 w-4" /> {lang === "th" ? "จำลอง 1,000 ซอง" : "Simulate 1,000"}
               </Button>
-              <Button variant="gold" onClick={autoBalance} loading={busy} disabled={!packId}>
+              <Button variant="gold" className="whitespace-nowrap" onClick={autoBalance} loading={busy} disabled={!packId}>
                 <Wand2 className="h-4 w-4" /> {lang === "th" ? "ปรับอัตโนมัติ" : "Auto-balance"}
               </Button>
             </div>
             <div className="mt-3 rounded-xl border border-red-400/15 bg-red-500/[0.04] p-3">
               <div className="mb-2 text-[10px] font-bold uppercase tracking-wider text-red-300/70">{lang === "th" ? "โซนรีเซ็ต — ใช้ด้วยความระวัง" : "Reset zone — use with care"}</div>
               <div className="flex flex-wrap gap-2">
-                <Button variant="ghost" onClick={resetDefaults} loading={busy} disabled={!packId} className="text-red-300/80 hover:text-red-200">
+                <Button variant="ghost" onClick={resetDefaults} loading={busy} disabled={!packId} className="whitespace-nowrap text-red-300/80 hover:text-red-200">
                   <RotateCcw className="h-4 w-4" /> {lang === "th" ? "คืนค่าเริ่มต้นซองนี้" : "Reset this pack"}
                 </Button>
-                <Button variant="ghost" onClick={resetAll} loading={busy} className="text-red-300/80 hover:text-red-200">
+                <Button variant="ghost" onClick={resetAll} loading={busy} className="whitespace-nowrap text-red-300/80 hover:text-red-200">
                   <RotateCcw className="h-4 w-4" /> {lang === "th" ? "คืนค่าทุกซอง" : "Reset all packs"}
                 </Button>
               </div>
