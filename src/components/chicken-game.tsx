@@ -49,6 +49,19 @@ type View = {
 
 const LANES: Record<Difficulty, number> = { easy: 4, medium: 3, hard: 2 };
 
+/** Round 56: what the fatal lane serves up — the same bird, properly grilled. */
+function RoastedChickenToken() {
+  return (
+    <span className="relative inline-flex" aria-hidden>
+      <span className="relative block h-10 w-10 overflow-hidden rounded-full border-2 border-red-400/80 bg-[#0b0e14] shadow-[0_0_18px_-2px_rgba(248,113,113,0.7)]">
+        {/* eslint-disable-next-line @next/next/no-img-element -- tiny static game asset */}
+        <img src="/games/chicken-roasted.png" alt="" draggable={false} className="h-full w-full scale-[1.35] object-cover" />
+      </span>
+      <span className="absolute -bottom-1 left-1/2 h-1.5 w-8 -translate-x-1/2 rounded-full bg-black/60 blur-[3px]" />
+    </span>
+  );
+}
+
 /**
  * The chicken itself (Round 54): a real little character in a gold-ring token, not a
  * line icon pasted into the cell. The outer span remounts on every step change so the
@@ -166,7 +179,7 @@ export function ChickenGame() {
       sfx.land(false);
       setBanner({
         won: false,
-        text: th ? "โดนไฟเผา!" : "Flamed!",
+        text: th ? "กลายเป็นไก่ย่าง!" : "Roasted chicken!",
         sub: `-${fmt(stake)} ${th ? "พอยต์" : "points"} · ${th ? "หยุดที่ก้าว" : "stopped at step"} ${v.progress.step + 1}`,
       });
       if (!demo) void reloadHistory();
@@ -234,7 +247,7 @@ export function ChickenGame() {
         setRevealedKillers([...demoKillers.current]);
         setStatus("busted");
         sfx.land(false);
-        setBanner({ won: false, text: th ? "โดนไฟเผา!" : "Flamed!", sub: `-${fmt(stake)} ${th ? "พอยต์" : "points"}` });
+        setBanner({ won: false, text: th ? "กลายเป็นไก่ย่าง!" : "Roasted chicken!", sub: `-${fmt(stake)} ${th ? "พอยต์" : "points"}` });
         pushDemoRound(false, 0, stake, step, mult);
       } else {
         const ns = step + 1;
@@ -335,7 +348,9 @@ export function ChickenGame() {
                   )}
                   style={{ minHeight: `${lanes * 44 + (lanes - 1) * 6}px` }}
                 >
-                  {status === "alive" && step === 0 ? (
+                  {/* Round 56: the chicken sits in its nest from page load — the bare
+                      bird icon only ever shows once the round has moved on. */}
+                  {step === 0 && status !== "busted" && status !== "cashed" ? (
                     <ChickenToken stepKey={step} large />
                   ) : (
                     <Bird className="h-5 w-5 text-white/20" />
@@ -364,7 +379,7 @@ export function ChickenGame() {
                       const isHit = isHitCol && progress?.hit_lane === l;
                       const chickenHere = status === "alive" && step > 0 && c === step - 1 && l === chickenLane;
                       const contents = isHit ? (
-                        <Flame className="h-5 w-5" />
+                        <RoastedChickenToken />
                       ) : chickenHere ? (
                         <ChickenToken stepKey={step} />
                       ) : killerHere && settled ? (

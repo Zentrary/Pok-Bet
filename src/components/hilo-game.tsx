@@ -17,8 +17,12 @@ import { cn, fmt, uid } from "@/lib/utils";
 
 /**
  * Hi-Lo (Round 52): a rank 2–A is dealt; call the next rank higher or lower.
- * Every correct call multiplies by (1 − edge) × 13/(ranks that win), ties lose,
- * cash out any time after the first hit. Server truth: tcg_hilo_* over
+ * Round 56: calls compare the RANK ONLY — the suit is just the dealt card's
+ * face, stored per card so the big card and the history strip always agree.
+ * An equal rank is a push, never a loss: the tied card becomes the current
+ * card and streak/multiplier stand. Correct calls multiply by
+ * (1 − edge) × 12/(ranks that win), cash out any time after the first hit.
+ * Server truth: tcg_hilo_* over
  * tcg_arcade_rounds (rank kept in the secret state, chain in public progress).
  * The demo runs the identical maths locally.
  */
@@ -26,7 +30,7 @@ import { cn, fmt, uid } from "@/lib/utils";
 const RANKS = ["2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K", "A"];
 const SUITS = ["♠", "♥", "♦", "♣"];
 
-type Progress = { rank: number; streak: number; multiplier: number; history: number[]; bust?: boolean };
+type Progress = { rank: number; streak: number; multiplier: number; history: number[]; suits?: number[]; bust?: boolean };
 type View = {
   round_id: string;
   status: string;
@@ -36,19 +40,36 @@ type View = {
   balance?: number;
   won_step?: boolean;
   payout_points?: number;
+  tie?: boolean;
 };
 
 function round4(n: number) {
   return Math.round(n * 10000) / 10000;
 }
 
-/** Demo-only draw (real rounds draw server-side). */
-function drawRank() {
-  return Math.floor(Math.random() * 13);
+/** Demo-only draw (real rounds draw server-side): rank plus the card's suit. */
+function drawCard() {
+  return { rank: Math.floor(Math.random() * 13), suit: Math.floor(Math.random() * 4) };
 }
 
-function RankCard({ rank, index, bust, small }: { rank: number; index: number; bust?: boolean; small?: boolean }) {
-  const suit = SUITS[(rank + index) % 4];
+/** Suit a pre-Round-56 card was rendered with (deterministic, position-based). */
+function legacySuit(rank: number, index: number) {
+  return (rank + index) % 4;
+}
+
+/** The suit of history card `i` — the stored deal when present, else the legacy face. */
+function suitAt(p: Progress, i: number) {
+  return p.suits?.[i] ?? legacySuit(p.history[i] ?? p.rank, i);
+}
+
+/** Append a dealt card to the chain, keeping `suits` parallel to `history`. */
+function appendCard(p: Progress, card: { rank: number; suit: number }): Progress {
+  const suits = p.suits ?? p.history.map((r, i) => legacySuit(r, i));
+  return { ...p, rank: card.rank, history: [...p.history, card.rank], suits: [...suits, card.suit] };
+}
+
+function RankCard({ rank, suit: suitIndex, bust, small }: { rank: number; suit: number; bust?: boolean; small?: boolean }) {
+  const suit = SUITS[suitIndex % 4];
   const red = suit === "♥" || suit === "♦";
   const hp = (rank + 2) * 10;
   const hot = rank >= 11;
@@ -114,6 +135,7 @@ export function HiloGame() {
   const [stake, setStake] = useState(0);
   const [progress, setProgress] = useState<Progress | null>(null);
   const [banner, setBanner] = useState<{ won: boolean; text: string; sub?: string } | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   const points = Math.max(0, Math.floor(Number(pointsText) || 0));
   const maxStake = Number(config.hilo_max_stake || 10000);
@@ -136,7 +158,8 @@ export function HiloGame() {
   const stepFor = (dir: "higher" | "lower") => {
     const count = dir === "higher" ? 12 - rank : rank;
     if (count <= 0) return null;
-    return { count, step: round4((1 - edge / 100) * (13 / count)), chance: (count / 13) * 100 };
+    // Round 56: ties push, so the price and the shown chance are over the 12 other ranks.
+    return { count, step: round4((1 - edge / 100) * (12 / count)), chance: (count / 12) * 100 };
   };
   const higher = stepFor("higher");
   const lower = stepFor("lower");
@@ -146,6 +169,7 @@ export function HiloGame() {
     setStatus(v.status === "alive" ? "alive" : v.status === "cashed" ? "cashed" : "busted");
     setStake(Number(v.stake_value));
     setProgress(v.progress);
+    setNotice(null);
     if (typeof v.balance === "number") setWallet(v.balance);
   };
 
@@ -163,7 +187,7 @@ export function HiloGame() {
       sfx.land(false);
       setBanner({
         won: false,
-        text: th ? "ผิด! เจอตัวเท่ากันหรือสวนทาง" : "Wrong call!",
+        text: th ? "ผิด! ไพ่สวนทาง" : "Wrong call!",
         sub: `-${fmt(stake)} ${th ? "พอยต์" : "points"} · ${streak} ${th ? "ครั้งติด" : "streak"}`,
       });
       if (!demo) void reloadHistory();
@@ -192,14 +216,15 @@ export function HiloGame() {
   const start = async () => {
     if (!canStart) return;
     setBanner(null);
+    setNotice(null);
     setBusy(true);
     if (demo) {
       demoWallet.spend(points);
-      const r = drawRank();
+      const c = drawCard();
       setRoundId(uid());
       setStatus("alive");
       setStake(points);
-      setProgress({ rank: r, streak: 0, multiplier: 1, history: [r] });
+      setProgress({ rank: c.rank, streak: 0, multiplier: 1, history: [c.rank], suits: [c.suit] });
       setBusy(false);
       sfx.flip();
       return;
@@ -224,11 +249,24 @@ export function HiloGame() {
     const info = dir === "higher" ? higher : lower;
     if (!info) return;
     setBusy(true);
+    setNotice(null);
     if (demo) {
-      const next = drawRank();
-      const win = dir === "higher" ? next > rank : next < rank;
+      const next = drawCard();
+      if (next.rank === rank) {
+        // Round 56: a tie pushes — the tied card becomes current, nothing else moves.
+        setProgress(appendCard(progress, next));
+        setNotice(
+          th
+            ? "เสมอ! แต้มเท่ากันไม่แพ้ — ไพ่ใบนี้เป็นใบปัจจุบัน ทายต่อได้เลย"
+            : "Tie! Equal ranks never lose — this card is now current, call again",
+        );
+        sfx.flip();
+        setBusy(false);
+        return;
+      }
+      const win = dir === "higher" ? next.rank > rank : next.rank < rank;
       if (!win) {
-        setProgress({ ...progress, rank: next, history: [...progress.history, next], bust: true });
+        setProgress({ ...appendCard(progress, next), bust: true });
         setStatus("busted");
         sfx.land(false);
         setBanner({ won: false, text: th ? "ผิด!" : "Wrong call!", sub: `-${fmt(stake)} ${th ? "พอยต์" : "points"} · ${streak} ${th ? "ครั้งติด" : "streak"}` });
@@ -247,7 +285,7 @@ export function HiloGame() {
       } else {
         const newMult = round4(mult * info.step);
         const newStreak = streak + 1;
-        const nextProgress: Progress = { rank: next, streak: newStreak, multiplier: newMult, history: [...progress.history, next] };
+        const nextProgress: Progress = { ...appendCard(progress, next), streak: newStreak, multiplier: newMult };
         if (newStreak >= 25) {
           const payout = Math.floor(stake * Math.min(newMult, cap));
           demoWallet.gain(payout);
@@ -284,7 +322,14 @@ export function HiloGame() {
     }
     const v = data as View;
     adopt(v);
-    if (v.status === "alive") sfx.tick();
+    if (v.tie) {
+      setNotice(
+        th
+          ? "เสมอ! แต้มเท่ากันไม่แพ้ — ไพ่ใบนี้เป็นใบปัจจุบัน ทายต่อได้เลย"
+          : "Tie! Equal ranks never lose — this card is now current, call again",
+      );
+      sfx.flip();
+    } else if (v.status === "alive") sfx.tick();
     else settleBanner(v);
   };
 
@@ -327,7 +372,7 @@ export function HiloGame() {
   return (
     <ArcadeLayout
       title="Hi-Lo"
-      sub={th ? "ทายว่าไพ่ใบต่อไปจะสูงหรือต่ำกว่า ถูกต่อเนื่องตัวคูณพุ่ง ถอนได้ทุกเมื่อ" : "Call the next card higher or lower — chain multipliers, cash out anytime"}
+      sub={th ? "ทายว่าไพ่ใบต่อไปจะสูงหรือต่ำกว่า — นับเฉพาะแต้ม ไม่สนดอก แต้มเท่ากันไม่แพ้ (ใบนั้นเป็นใบปัจจุบันแทน) ถูกต่อเนื่องตัวคูณพุ่ง ถอนได้ทุกเมื่อ" : "Call the next card higher or lower — rank only, suits never count; an equal rank pushes and becomes the current card. Chain multipliers, cash out anytime"}
       stage={
         <div className="relative flex min-h-[24rem] flex-col items-center justify-center overflow-hidden px-4 py-8">
           <div
@@ -339,11 +384,16 @@ export function HiloGame() {
 
           {progress ? (
             <div key={`${progress.history.length}-${rank}`} className="flex flex-col items-center">
-              <RankCard rank={rank} index={progress.history.length} bust={status === "busted"} />
+              <RankCard rank={rank} suit={suitAt(progress, Math.max(0, progress.history.length - 1))} bust={status === "busted"} />
               <div className="mt-3 font-mono text-xs text-white/45">
                 {RANKS[rank]} · HP {(rank + 2) * 10}
                 {status === "busted" && <span className="text-red-300"> · {th ? "ใบที่ทำแตก" : "the bust card"}</span>}
               </div>
+              {notice && status === "alive" && (
+                <div className="mt-3 rounded-full border border-amber-300/30 bg-amber-400/10 px-3.5 py-1.5 text-center text-xs font-semibold text-amber-200">
+                  {notice}
+                </div>
+              )}
             </div>
           ) : (
             <div className="flex h-44 w-32 items-center justify-center rounded-xl border border-dashed border-white/15 bg-white/[0.03] text-center text-xs text-white/35 sm:h-52 sm:w-40">
@@ -387,7 +437,7 @@ export function HiloGame() {
             <div className="mt-6 flex max-w-full flex-wrap items-end justify-center gap-1.5 px-2">
               {progress.history.map((r, i) => (
                 <div key={i} className={cn(i === progress.history.length - 1 && status === "alive" && "opacity-40 scale-90")}>
-                  <RankCard rank={r} index={i} small />
+                  <RankCard rank={r} suit={suitAt(progress, i)} small />
                 </div>
               ))}
             </div>
@@ -427,7 +477,7 @@ export function HiloGame() {
                     : `${th ? "ถอน" : "Cash out"} ${fmt(potential)}`}
                 </Button>
                 <p className="text-center text-[11px] text-white/35">
-                  {th ? `ตัวคูณสูงสุด ×${fmt(cap)} · เสมอ = แพ้` : `Cap ×${fmt(cap)} · ties lose`}
+                  {th ? `ตัวคูณสูงสุด ×${fmt(cap)} · เสมอไม่แพ้ ไพ่ใบนั้นเป็นใบปัจจุบันแทน` : `Cap ×${fmt(cap)} · ties push — the tied card becomes current`}
                 </p>
               </>
             ) : (
