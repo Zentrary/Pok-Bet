@@ -35,6 +35,14 @@ type BallState = {
   bin: number;
   payout: number;
   stake: number;
+  /** board shape at drop time (the panel can change while a ball is falling) */
+  rows: number;
+  risk: PlinkoRisk;
+  mult: number;
+  /** drop order — the balance is only ever applied from the newest landed ball */
+  seq: number;
+  /** real mode: the server's post-round balance, revealed when the ball lands */
+  balanceAfter?: number;
 };
 
 function binColor(m: number) {
@@ -119,6 +127,9 @@ export function PlinkoGame() {
   const [flash, setFlash] = useState<{ bin: number; key: number } | null>(null);
   const [banner, setBanner] = useState<{ won: boolean; text: string; sub?: string } | null>(null);
   const lastTick = useRef(0);
+  const seqRef = useRef(0);
+  const appliedSeq = useRef(0);
+  const inFlight = useRef(0);
 
   // Auto mode: drop N balls on a timer instead of tapping per ball. The runner
   // always calls the freshest drop() through a ref, and stops on its own when a
@@ -168,10 +179,34 @@ export function PlinkoGame() {
     if (b.payout >= b.stake * 10) sfx.win(true);
     else sfx.land(won);
     if (b.payout >= b.stake * 10) {
-      setBanner({ won: true, text: fmtM(table[b.bin]), sub: `+${fmt(b.payout)} ${th ? "พอยต์" : "points"}` });
+      setBanner({ won: true, text: fmtM(b.mult), sub: `+${fmt(b.payout)} ${th ? "พอยต์" : "points"}` });
       window.setTimeout(() => setBanner(null), 2400);
     }
-  }, [table, th]);
+    // The round only becomes visible — payout, balance, history — once the ball
+    // has actually landed; dropping must never spoil the result early.
+    if (demo) {
+      if (b.payout > 0) demoWallet.gain(b.payout);
+      setDemoRounds((r) =>
+        [
+          {
+            created_at: new Date().toISOString(),
+            won,
+            stake_value: b.stake,
+            payout_value: b.payout,
+            detail: { rows: b.rows, risk: b.risk, bin: b.bin, multiplier: b.mult },
+          } as RoundRow,
+          ...r,
+        ].slice(0, 8),
+      );
+    } else {
+      if (typeof b.balanceAfter === "number" && b.seq > appliedSeq.current) {
+        appliedSeq.current = b.seq;
+        setWallet(b.balanceAfter);
+      }
+      inFlight.current = Math.max(0, inFlight.current - 1);
+      if (inFlight.current === 0) void reloadHistory();
+    }
+  }, [demo, demoWallet, reloadHistory, setWallet, th]);
 
   const onTick = useCallback(() => {
     const now = performance.now();
@@ -189,21 +224,19 @@ export function PlinkoGame() {
       const bin = path.reduce((a, b) => a + b, 0);
       const payout = Math.floor(stakeValue * table[bin]);
       demoWallet.spend(stakeValue);
-      if (payout > 0) demoWallet.gain(payout);
-      const ball: BallState = { id: uid(), pts: pointsFor(path), bin, payout, stake: stakeValue };
+      seqRef.current += 1;
+      const ball: BallState = {
+        id: uid(),
+        pts: pointsFor(path),
+        bin,
+        payout,
+        stake: stakeValue,
+        rows,
+        risk,
+        mult: table[bin],
+        seq: seqRef.current,
+      };
       setBalls((cur) => [...cur, ball]);
-      setDemoRounds((r) =>
-        [
-          {
-            created_at: new Date().toISOString(),
-            won: payout > stakeValue,
-            stake_value: stakeValue,
-            payout_value: payout,
-            detail: { rows, risk, bin, multiplier: table[bin] },
-          } as RoundRow,
-          ...r,
-        ].slice(0, 8),
-      );
       return true;
     }
     const { data, error } = await supabase.rpc("tcg_plinko_play", {
@@ -219,17 +252,23 @@ export function PlinkoGame() {
       return false;
     }
     const payload = data as { path: number[]; bin: number; payout_points: number; balance?: number };
-    if (typeof payload.balance === "number") setWallet(payload.balance);
     const path = (payload.path ?? []).map(Number);
+    seqRef.current += 1;
+    const landedBin = Number(payload.bin);
     const ball: BallState = {
       id: uid(),
       pts: pointsFor(path),
-      bin: Number(payload.bin),
+      bin: landedBin,
       payout: Number(payload.payout_points),
       stake: stakeValue,
+      rows,
+      risk,
+      mult: table[landedBin] ?? 0,
+      seq: seqRef.current,
+      balanceAfter: typeof payload.balance === "number" ? payload.balance : undefined,
     };
+    inFlight.current += 1;
     setBalls((cur) => [...cur, ball]);
-    void reloadHistory();
     return true;
   };
   useEffect(() => {
