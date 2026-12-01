@@ -324,7 +324,7 @@ export function TradeUpGame() {
                       style={isFrom || isTo ? { borderColor: `${tierColor(step.code)}99` } : undefined}
                     >
                       <span
-                        className="mb-1 h-1.5 w-1.5 rounded-full"
+                        className={`mb-1 h-1.5 w-1.5 rounded-full ${isTo ? "tier-glow" : ""}`}
                         style={{ background: tierColor(step.code) }}
                       />
                       <span
@@ -363,9 +363,15 @@ export function TradeUpGame() {
 
             {phase === "idle" && !result && (
               <div className="relative flex h-full min-h-[22rem] flex-col items-center justify-center px-6 text-center">
-                <div className="relative">
+                <div className="relative flex h-28 w-28 items-center justify-center">
                   <div className="absolute inset-0 animate-pulse rounded-full bg-violet/20 blur-2xl" />
-                  <div className="relative flex h-20 w-20 items-center justify-center rounded-2xl border border-violet/30 bg-violet/10">
+                  <div
+                    className="spin-slow absolute inset-0 rounded-full"
+                    style={{ background: "conic-gradient(from 0deg, transparent 0deg, rgba(167,139,250,0.5) 60deg, transparent 120deg, rgba(34,211,238,0.35) 220deg, transparent 300deg)" }}
+                    aria-hidden
+                  />
+                  <div className="absolute inset-[7px] rounded-full border border-violet/20" aria-hidden />
+                  <div className="float-soft relative flex h-20 w-20 items-center justify-center rounded-2xl border border-violet/30 bg-[#12101f] shadow-[0_16px_36px_-14px_rgba(124,92,255,0.6)]">
                     <Sparkles className="h-8 w-8 text-violet-200" />
                   </div>
                 </div>
@@ -382,6 +388,37 @@ export function TradeUpGame() {
                   <ArrowRight className="h-3 w-3" />
                   <span className="rounded-md border border-gold/25 bg-gold/10 px-2 py-1 text-gold">1 {th ? "ใบ" : "card"}</span>
                 </div>
+                {/* CHANGED (Round 49): the success chance as a gauge, not just a number */}
+                <div className="mt-5 flex flex-col items-center">
+                  <div className="relative h-24 w-24">
+                    <svg viewBox="0 0 64 64" className="h-full w-full -rotate-90" aria-hidden>
+                      <circle cx="32" cy="32" r="26" fill="none" stroke="rgba(255,255,255,0.08)" strokeWidth="5" />
+                      <circle
+                        cx="32"
+                        cy="32"
+                        r="26"
+                        fill="none"
+                        stroke="url(#forge-gauge)"
+                        strokeWidth="5"
+                        strokeLinecap="round"
+                        strokeDasharray={2 * Math.PI * 26}
+                        strokeDashoffset={2 * Math.PI * 26 * (1 - chance / 100)}
+                      />
+                      <defs>
+                        <linearGradient id="forge-gauge" x1="0" y1="0" x2="1" y2="1">
+                          <stop offset="0%" stopColor="#7c5cff" />
+                          <stop offset="100%" stopColor="#22d3ee" />
+                        </linearGradient>
+                      </defs>
+                    </svg>
+                    <div className="absolute inset-0 flex flex-col items-center justify-center">
+                      <span className="font-display text-xl font-black tabular-nums text-white">{chance.toFixed(0)}%</span>
+                    </div>
+                  </div>
+                  <span className="mt-1 text-[9px] font-semibold uppercase tracking-[0.16em] text-white/45">
+                    {th ? "โอกาสสำเร็จ" : "Success chance"}
+                  </span>
+                </div>
               </div>
             )}
 
@@ -389,7 +426,8 @@ export function TradeUpGame() {
               <div className="relative flex h-full min-h-[22rem] flex-col items-center justify-center px-6 py-6">
                 {phase === "forging" && (
                   <>
-                    <div className="flex items-end justify-center gap-1">
+                    <div className="absolute left-1/2 top-1/2 h-44 w-44 -translate-x-1/2 -translate-y-1/2 animate-pulse rounded-full bg-violet/25 blur-3xl" aria-hidden />
+                    <div className="relative flex items-end justify-center gap-1">
                       {Array.from({ length: Math.min(5, result.cards_in) }).map((_, i) => (
                         <div
                           key={i}

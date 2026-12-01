@@ -231,7 +231,9 @@ export function CaseBreakGame() {
             <div className="relative flex h-full min-h-[26rem] flex-col items-center justify-center px-6 text-center">
               <div className="relative">
                 <div className="absolute inset-0 rounded-3xl bg-cyan/20 blur-2xl" />
-                <div className="relative flex h-24 w-24 items-center justify-center rounded-2xl border border-cyan/25 bg-[#0d1118]">
+                <span className="absolute inset-0 animate-ping rounded-3xl border border-cyan/25" style={{ animationDuration: "2.6s" }} aria-hidden />
+                <span className="absolute -inset-3 rounded-[1.7rem] border border-cyan/10" aria-hidden />
+                <div className="float-soft relative flex h-24 w-24 items-center justify-center rounded-2xl border border-cyan/25 bg-[#0d1118] shadow-[0_18px_40px_-16px_rgba(34,211,238,0.45)]">
                   <Box className="h-10 w-10 text-cyan/70" />
                   <span className="absolute inset-x-2 top-1 h-px bg-gradient-to-r from-transparent via-gold/60 to-transparent" />
                   <span className="absolute inset-x-2 bottom-1 h-px bg-gradient-to-r from-transparent via-gold/40 to-transparent" />
@@ -257,6 +259,24 @@ export function CaseBreakGame() {
                   </div>
                 ))}
               </div>
+              {/* CHANGED (Round 49): expected-return meter — stake in, expected value out */}
+              <div className="mt-5 w-full max-w-sm">
+                <div className="flex items-center justify-between text-[9px] font-semibold uppercase tracking-wider text-white/45">
+                  <span>{th ? "มูลค่ากอง" : "Case value"} {fmt(stake.stakeValue)}</span>
+                  <span className="text-cyan">
+                    {th ? "คาดหวัง" : "Expected"} {fmt(expected)}
+                  </span>
+                </div>
+                <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-white/10">
+                  <div
+                    className="h-full rounded-full bg-gradient-to-r from-cyan to-gold transition-all duration-500"
+                    style={{ width: `${Math.max(3, 100 - edge)}%` }}
+                  />
+                </div>
+                <p className="mt-1 text-center text-[9px] text-white/40">
+                  {th ? `ระบบจ่ายคืนเฉลี่ย ${100 - edge}% ของมูลค่ากอง` : `Pays back ${100 - edge}% of the case value on average`}
+                </p>
+              </div>
             </div>
           )}
 
@@ -267,6 +287,7 @@ export function CaseBreakGame() {
                   className={`relative flex h-28 w-28 items-center justify-center rounded-2xl border border-gold/30 bg-[#0d1118] ${
                     phase === "shaking" ? "crate-shake" : "crate-open"
                   }`}
+                  style={{ boxShadow: "0 0 44px -8px rgba(245,194,75,0.5)" }}
                 >
                   <Box className="h-12 w-12 text-gold/70" />
                   <span className="absolute inset-x-3 top-2 h-px bg-gradient-to-r from-transparent via-gold/70 to-transparent" />
@@ -280,6 +301,11 @@ export function CaseBreakGame() {
 
               {phase === "revealed" && (
                 <div className="relative flex flex-col items-center">
+                  <span
+                    className="absolute left-1/2 top-24 h-52 w-52 -translate-x-1/2 rounded-full blur-3xl"
+                    style={{ background: `${tierColor(result.card.tier)}2e` }}
+                    aria-hidden
+                  />
                   <span className="win-ring absolute left-1/2 top-28 h-44 w-44" aria-hidden />
                   {Array.from({ length: 12 }).map((_, i) => (
                     <span

@@ -5,9 +5,10 @@ import { useCallback, useRef, useState } from "react";
 import { ArrowLeft, ArrowLeftRight, ArrowRight, Coins, Layers, RefreshCw, ShieldQuestion, Sparkles } from "lucide-react";
 import { CardImage } from "@/components/card-image";
 import { EMPTY_STAKE, StakeBuilder, ConfigWarning, type StakeValue } from "@/components/stake-builder";
+import { StakeAmountInput } from "@/components/stake-amount-input";
 import { useConfirm } from "@/components/confirm";
 import { useAuth, useToast } from "@/components/providers";
-import { Badge, Button, Card, Input, Skeleton } from "@/components/ui";
+import { Badge, Button, Card, Skeleton } from "@/components/ui";
 import { useDeferredEffect } from "@/lib/use-deferred-effect";
 import { useI18n } from "@/lib/i18n";
 import { supabase } from "@/lib/supabase";
@@ -330,41 +331,17 @@ export function ExchangeGame() {
             </Card>
           ) : (
             <Card className="p-3">
-              <div className="mb-1.5 flex items-center justify-between">
-                <span className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-white/55">
-                  <Coins className="h-3 w-3 text-gold" /> {th ? "พอยต์ที่จะใช้" : "Points to spend"}
-                </span>
-                {wallet !== null && (
-                  <button
-                    type="button"
-                    onClick={() => setPointsText(String(Math.min(wallet, config.max_value)))}
-                    className="text-[10px] font-semibold text-gold/70 underline decoration-gold/30 underline-offset-2"
-                  >
-                    MAX
-                  </button>
-                )}
-              </div>
-              <Input
-                className="h-12 text-center font-display text-xl font-extrabold tabular-nums"
-                inputMode="numeric"
-                disabled={busy}
+              {/* CHANGED (Round 49): BC-style amount control replaces the +chip row */}
+              <StakeAmountInput
+                label={th ? "พอยต์ที่จะใช้" : "Points to spend"}
                 value={pointsText}
-                onChange={(e) => setPointsText(e.target.value.replace(/[^0-9]/g, ""))}
-                placeholder={String(config.min_points)}
+                onChange={setPointsText}
+                disabled={busy}
+                th={th}
+                accent="#f5c24b"
+                min={config.min_points}
+                max={Math.min(wallet ?? config.max_value, config.max_value)}
               />
-              <div className="mt-1.5 grid grid-cols-4 gap-1">
-                {[100, 500, 1000, 5000].map((amount) => (
-                  <button
-                    key={amount}
-                    type="button"
-                    disabled={busy}
-                    onClick={() => setPointsText(String(points + amount))}
-                    className="h-8 rounded-lg border border-white/10 bg-white/[0.03] text-[10px] font-semibold tabular-nums text-white/55 transition hover:border-gold/40 hover:text-gold disabled:opacity-40"
-                  >
-                    +{amount >= 1000 ? `${amount / 1000}k` : amount}
-                  </button>
-                ))}
-              </div>
               <div className="mt-2 space-y-1 rounded-lg border border-white/[0.07] bg-black/25 px-2.5 py-2 text-[10px]">
                 <div className="flex justify-between">
                   <span className="text-white/55">{th ? "ค่าธรรมเนียม" : "Fee"}</span>
@@ -399,7 +376,8 @@ export function ExchangeGame() {
               <div className="relative flex flex-col items-center text-center">
                 <div className="relative">
                   <div className="absolute inset-0 rounded-full bg-violet/20 blur-2xl" />
-                  <div className="relative flex h-20 w-20 items-center justify-center rounded-2xl border border-violet/25 bg-[#0d1118]">
+                  <span className="absolute inset-0 animate-ping rounded-3xl border border-violet/20" style={{ animationDuration: "3s" }} aria-hidden />
+                  <div className="float-soft relative flex h-20 w-20 items-center justify-center rounded-2xl border border-violet/25 bg-[#0d1118] shadow-[0_16px_36px_-14px_rgba(124,92,255,0.55)]">
                     <ArrowLeftRight className="h-8 w-8 text-violet-200/80" />
                   </div>
                 </div>
@@ -417,6 +395,34 @@ export function ExchangeGame() {
                       ? `ระบบจะสุ่มการ์ดจริงจากแคตตาล็อกในช่วงมูลค่าใกล้เคียง ${fmt(netForCard)} ให้คุณ`
                       : `You get a real catalog card drawn from a window around ${fmt(netForCard)}.`}
                 </p>
+                {/* CHANGED (Round 49): the live rates as chips, visible before committing */}
+                <div className="mt-4 flex flex-wrap items-center justify-center gap-1.5 text-[10px]">
+                  {mode === "to-points" ? (
+                    <>
+                      <span className="rounded-md border border-emerald-400/25 bg-emerald-400/10 px-2 py-1 font-semibold text-emerald-300">
+                        {th ? `โบนัส +${bonusPercent}%` : `+${bonusPercent}% bonus`}
+                      </span>
+                      <span className="rounded-md border border-white/10 bg-white/[0.03] px-2 py-1 text-white/60">
+                        {th ? "การ์ดถูกเผาถาวร" : "Cards burned for good"}
+                      </span>
+                      <span className="rounded-md border border-white/10 bg-white/[0.03] px-2 py-1 text-white/60">
+                        {th ? "พอยต์เข้าทันที" : "Points land instantly"}
+                      </span>
+                    </>
+                  ) : (
+                    <>
+                      <span className="rounded-md border border-gold/25 bg-gold/10 px-2 py-1 font-semibold text-gold">
+                        {th ? `ค่าธรรมเนียม ${feePercent}%` : `${feePercent}% fee`}
+                      </span>
+                      <span className="rounded-md border border-white/10 bg-white/[0.03] px-2 py-1 text-white/60">
+                        {th ? "การ์ดมูลค่า 0.5×–2× ของสุทธิ" : "Card worth 0.5×–2× of net"}
+                      </span>
+                      <span className="rounded-md border border-white/10 bg-white/[0.03] px-2 py-1 tabular-nums text-white/60">
+                        {th ? "สุทธิ" : "Net"} {fmt(netForCard)}
+                      </span>
+                    </>
+                  )}
+                </div>
               </div>
             )}
 

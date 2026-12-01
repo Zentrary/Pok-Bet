@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowUpRight, Flame, Info, ShieldQuestion, TrendingUp, X } from "lucide-react";
+import { ArrowLeft, ArrowUpRight, Flame, Hand, Info, ShieldQuestion, TrendingUp, Zap } from "lucide-react";
 import { ConfigWarning } from "@/components/stake-builder";
+import { StakeAmountInput } from "@/components/stake-amount-input";
 import { useAuth, useToast } from "@/components/providers";
-import { Badge, Button, Card, Input, Skeleton } from "@/components/ui";
+import { Badge, Button, Card, Skeleton } from "@/components/ui";
 import { useDeferredEffect } from "@/lib/use-deferred-effect";
 import { useI18n } from "@/lib/i18n";
 import { supabase } from "@/lib/supabase";
@@ -122,6 +123,8 @@ export function CrashGame() {
   const aliveRef = useRef(false);
   // "take me out at x" — the server still decides each step, the client just presses cash-out
   const [autoCashAt, setAutoCashAt] = useState<number | null>(null);
+  // CHANGED (Round 49): bet-panel tab (Manual / Auto), BC.Game style
+  const [panelTab, setPanelTab] = useState<"manual" | "auto">("manual");
   const autoCashRef = useRef<number | null>(null);
   const operationKey = useRef<string | null>(null);
 
@@ -500,6 +503,27 @@ export function CrashGame() {
   // show elapsed round time instead (from the chart samples, which are state, not a ref).
   const elapsedSec = chartPts.length ? Math.floor(chartPts[chartPts.length - 1].t) : 0;
 
+  // CHANGED (Round 49): multiplier progression ladder. Milestones sit on the displayed
+  // (0.00-based) scale, log-positioned like the chart, and light up as the climb passes
+  // them — the run-up now reads as visible progress (×1 → ×2 → ×3 …), not just a number.
+  const capDisp = Math.max(1, Number(config.crash_max_multiplier || 25) - 1);
+  const MILESTONES = [0.5, 1, 2, 3, 5, 10, 20].filter((m) => m < capDisp);
+  const ladderPct = (v: number) =>
+    Math.min(100, (Math.log1p(Math.max(0, v)) / Math.log1p(capDisp)) * 100);
+  const nextMilestone = MILESTONES.find((m) => m > shown);
+  // a dashed preview of the curve while idle, so the stage is never an empty box
+  const ghostPath = (() => {
+    const g = 1 / (1 - edge / 100);
+    const pts: string[] = [];
+    for (let sec = 0; sec <= 26; sec += 1) {
+      const d = Math.pow(g, sec) - 1;
+      const x = (sec / 26) * 100;
+      const y = 57 - (Math.log1p(d) / Math.log1p(2.4)) * 50;
+      pts.push(`${sec === 0 ? "M" : "L"} ${x.toFixed(1)} ${y.toFixed(1)}`);
+    }
+    return pts.join(" ");
+  })();
+
   return (
     <div className="relative mx-auto w-full px-3 py-4 sm:px-4">
       <ConfigWarning show={warnedDefaults} th={th} />
@@ -590,6 +614,62 @@ export function CrashGame() {
             }}
           />
 
+          {/* CHANGED (Round 49): dashed preview curve while idle + a red flash on bust */}
+          {phase === "idle" && (
+            <div className="pointer-events-none absolute inset-x-4 bottom-24 top-20 opacity-40" aria-hidden>
+              <svg className="h-full w-full" viewBox="0 0 100 60" preserveAspectRatio="none">
+                <path d={ghostPath} fill="none" stroke="#22d3ee" strokeOpacity="0.55" strokeWidth="2" strokeDasharray="4 3" vectorEffect="non-scaling-stroke" strokeLinecap="round" />
+                <circle cx="100" cy={57 - (Math.log1p(Math.pow(1 / (1 - edge / 100), 26) - 1) / Math.log1p(2.4)) * 50} r="1.8" fill="#67e8f9" />
+              </svg>
+            </div>
+          )}
+          {phase === "busted" && <div className="crash-flash pointer-events-none absolute inset-0 bg-red-500/25" aria-hidden />}
+
+          {/* CHANGED (Round 49): the progression ladder across the top of the stage */}
+          <div className="absolute inset-x-0 top-0 z-10 px-5 pt-3 sm:px-7" aria-hidden>
+            <div className="relative mx-auto max-w-xl">
+              <div className="absolute left-0 right-0 top-[5px] h-[3px] rounded-full bg-white/10" />
+              <div
+                className={`absolute left-0 top-[5px] h-[3px] rounded-full transition-all duration-200 ${
+                  phase === "busted"
+                    ? "bg-gradient-to-r from-red-500/70 to-red-400/40"
+                    : "bg-gradient-to-r from-cyan via-violet to-gold"
+                }`}
+                style={{ width: `${phase === "idle" ? 0 : ladderPct(shown)}%` }}
+              />
+              {MILESTONES.map((m) => {
+                const reached = phase !== "idle" && shown >= m;
+                const isNext = phase === "running" && nextMilestone === m;
+                return (
+                  <span
+                    key={m}
+                    className="absolute top-0 flex -translate-x-1/2 flex-col items-center"
+                    style={{ left: `${ladderPct(m)}%` }}
+                  >
+                    <span
+                      className={`h-[11px] w-[11px] rounded-full border-2 transition-all duration-300 ${
+                        reached
+                          ? phase === "busted"
+                            ? "border-red-300 bg-red-400 shadow-[0_0_10px_#ef4444]"
+                            : "border-cyan-200 bg-cyan shadow-[0_0_10px_#22d3ee]"
+                          : isNext
+                            ? "border-gold/80 bg-gold/30 shadow-[0_0_8px_#f5c24b88]"
+                            : "border-white/25 bg-[#0d1118]"
+                      }`}
+                    />
+                    <span
+                      className={`mt-1 text-[9px] font-bold tabular-nums ${
+                        reached ? "text-white" : isNext ? "text-gold" : "text-white/35"
+                      }`}
+                    >
+                      ×{m}
+                    </span>
+                  </span>
+                );
+              })}
+            </div>
+          </div>
+
           {/* CHANGED: a real sampled curve, not a decorative arc. The animator records
               { t, d } points ~30x/s (d = displayed multiplier, 0.00-based); x is a scrolling
               26-second window and y is log-scaled against a ceiling that only grows with the
@@ -607,7 +687,7 @@ export function CrashGame() {
               .map((p, i) => `${i === 0 ? "M" : "L"} ${xOf(p.t).toFixed(2)} ${yOf(p.d).toFixed(2)}`)
               .join(" ");
             const head = visible[visible.length - 1];
-            const gridDs = [0.5, 1, 2, 4, 8, 16].filter((d) => d < dMax);
+            const gridDs = [1, 2, 3, 5, 10, 20].filter((d) => d < dMax);
             const hot = phase === "busted" ? "#ef4444" : "#22d3ee";
             return (
               <div className="pointer-events-none absolute inset-x-4 bottom-28 top-6">
@@ -664,7 +744,9 @@ export function CrashGame() {
                 {gridDs.map((d) => (
                   <span
                     key={d}
-                    className="absolute right-0 text-[8px] font-medium tabular-nums text-white/55"
+                    className={`absolute left-0 text-[9px] font-bold tabular-nums ${
+                      shown >= d ? (phase === "busted" ? "text-red-300" : "text-cyan") : "text-white/35"
+                    }`}
                     style={{ bottom: `${((60 - yOf(d)) / 60) * 100}%`, transform: "translateY(50%)" }}
                   >
                     ×{d}
@@ -720,8 +802,21 @@ export function CrashGame() {
               <>
                 <div
                   className={`font-display text-6xl font-black tabular-nums transition-colors duration-300 sm:text-7xl ${
-                    phase === "busted" ? "text-red-400" : phase === "cashed" ? "text-emerald-300" : "text-cyan"
+                    phase === "busted"
+                      ? "text-red-400"
+                      : phase === "cashed"
+                        ? "text-emerald-300"
+                        : shown >= 5
+                          ? "text-gold"
+                          : shown >= 2
+                            ? "text-violet-300"
+                            : "text-cyan"
                   } ${phase === "busted" ? "crash-bust" : ""} ${phase === "running" ? "crash-live rounded-2xl px-4" : ""}`}
+                  style={
+                    phase === "running"
+                      ? { textShadow: shown >= 5 ? "0 0 38px rgba(245,194,75,0.5)" : shown >= 2 ? "0 0 34px rgba(167,139,250,0.5)" : "0 0 32px rgba(34,211,238,0.45)" }
+                      : undefined
+                  }
                 >
                   ×{shown.toFixed(2)}
                 </div>
@@ -745,6 +840,13 @@ export function CrashGame() {
                         {fmt(potential)}
                       </div>
                     </div>
+                    {nextMilestone !== undefined && (
+                      <div className="mt-2 text-[10px] tabular-nums text-white/50">
+                        {th
+                          ? `อีก ×${(nextMilestone - shown).toFixed(2)} ถึงเป้า ×${nextMilestone}`
+                          : `×${(nextMilestone - shown).toFixed(2)} more to ×${nextMilestone}`}
+                      </div>
+                    )}
                   </>
                 )}
 
@@ -811,126 +913,128 @@ export function CrashGame() {
         {/* ── bet panel ─────────────────────────────────────────────────── */}
         <div className="flex flex-col gap-3">
           <Card className="p-3">
-            <div className="mb-1.5 flex items-center justify-between">
-              <span className="text-[10px] font-semibold uppercase tracking-wider text-white/55">
-                {th ? "เดิมพัน" : "Stake"}
-              </span>
-              {wallet !== null && (
+            {/* CHANGED (Round 49): Manual/Auto tabs like the reference sites. The stake
+                field is shared; the Auto tab is where the auto cash-out target lives. */}
+            <div className="grid grid-cols-2 gap-1 rounded-xl border border-white/[0.08] bg-black/30 p-1">
+              {(
+                [
+                  { id: "manual" as const, icon: Hand, label: th ? "เดิมพันเอง" : "Manual" },
+                  { id: "auto" as const, icon: Zap, label: th ? "อัตโนมัติ" : "Auto" },
+                ]
+              ).map((tab) => (
                 <button
+                  key={tab.id}
                   type="button"
-                  onClick={() => setPointsText(String(Math.min(wallet, maxStake)))}
-                  className="text-[10px] font-semibold text-cyan/70 underline decoration-cyan/30 underline-offset-2"
+                  aria-pressed={panelTab === tab.id}
+                  onClick={() => setPanelTab(tab.id)}
+                  className={`flex h-8 items-center justify-center gap-1.5 rounded-lg text-[11px] font-bold transition ${
+                    panelTab === tab.id
+                      ? "bg-gradient-to-r from-cyan/25 to-violet/20 text-white ring-1 ring-cyan/40"
+                      : "text-white/50 hover:text-white/80"
+                  }`}
                 >
-                  MAX
-                </button>
-              )}
-            </div>
-            <Input
-              className="h-11 text-center font-display text-lg font-bold tabular-nums"
-              inputMode="numeric"
-              disabled={phase === "running" || busy}
-              value={pointsText}
-              onChange={(e) => setPointsText(e.target.value.replace(/[^0-9]/g, ""))}
-              placeholder={String(config.min_points)}
-            />
-            <div className="mt-1.5 grid grid-cols-4 gap-1">
-              {[100, 500, 1000, 5000].map((amount) => (
-                <button
-                  key={amount}
-                  type="button"
-                  disabled={phase === "running" || busy}
-                  onClick={() => setPointsText(String(points + amount))}
-                  className="h-8 rounded-lg border border-white/10 bg-white/[0.03] text-[10px] font-semibold tabular-nums text-white/55 transition hover:border-cyan/40 hover:text-cyan disabled:opacity-40"
-                >
-                  +{amount >= 1000 ? `${amount / 1000}k` : amount}
+                  <tab.icon className="h-3 w-3" />
+                  {tab.label}
+                  {tab.id === "auto" && autoCashAt !== null && (
+                    <span className="rounded bg-emerald-400/20 px-1 text-[9px] font-bold tabular-nums text-emerald-300">
+                      ×{autoCashAt.toFixed(2)}
+                    </span>
+                  )}
                 </button>
               ))}
             </div>
-            {/* CHANGED: decrease + clear controls (the panel used to only add, never subtract) */}
-            <div className="mt-1 grid grid-cols-5 gap-1">
-              {[100, 500, 1000, 5000].map((amount) => (
-                <button
-                  key={amount}
-                  type="button"
-                  disabled={phase === "running" || busy || points === 0}
-                  onClick={() => setPointsText(String(Math.max(0, points - amount)))}
-                  className="h-8 rounded-lg border border-white/10 bg-white/[0.03] text-[10px] font-semibold tabular-nums text-white/55 transition hover:border-red-400/40 hover:text-red-300 disabled:opacity-40"
-                >
-                  −{amount >= 1000 ? `${amount / 1000}k` : amount}
-                </button>
-              ))}
-              <button
-                type="button"
-                disabled={phase === "running" || busy || points === 0}
-                onClick={() => setPointsText("")}
-                aria-label={th ? "ล้างเดิมพัน" : "Clear stake"}
-                className="flex h-8 items-center justify-center rounded-lg border border-white/10 bg-white/[0.03] text-white/55 transition hover:border-red-400/40 hover:text-red-300 disabled:opacity-40"
-              >
-                <X className="h-3 w-3" />
-              </button>
+
+            {/* CHANGED (Round 49): BC-style amount control replaces the +/− chip rows */}
+            <div className="mt-3">
+              <StakeAmountInput
+                label={th ? "เดิมพัน (พอยต์)" : "Stake (points)"}
+                value={pointsText}
+                onChange={setPointsText}
+                disabled={phase === "running" || busy}
+                th={th}
+                accent="#22d3ee"
+                min={config.min_points}
+                max={Math.min(maxStake, wallet ?? maxStake)}
+              />
             </div>
-            <div className="mt-2">
-              <div className="mb-1 flex items-center justify-between text-[10px]">
-                <span className="flex items-center gap-1 text-white/55">
-                  <Info className="h-2.5 w-2.5" /> {th ? "ถอนอัตโนมัติที่" : "Auto cash-out at"}
-                </span>
-                {autoCashAt !== null && (
+
+            {panelTab === "auto" ? (
+              <div className="mt-3">
+                <div className="mb-1 flex items-center justify-between text-[10px]">
+                  <span className="flex items-center gap-1 text-white/55">
+                    <Info className="h-2.5 w-2.5" /> {th ? "ถอนอัตโนมัติที่" : "Auto cash-out at"}
+                  </span>
+                  {autoCashAt !== null && (
+                    <button
+                      type="button"
+                      onClick={() => setAutoCashAt(null)}
+                      className="text-white/55 underline decoration-white/20 underline-offset-2 hover:text-white"
+                    >
+                      {th ? "ปิด" : "off"}
+                    </button>
+                  )}
+                </div>
+                <div className="grid grid-cols-4 gap-1">
+                  {[0.5, 1, 2, 4].map((at) => (
+                    <button
+                      key={at}
+                      type="button"
+                      disabled={busy || at > Number(config.crash_max_multiplier || 25) - 1}
+                      aria-pressed={autoCashAt === at}
+                      onClick={() => setAutoCashAt(autoCashAt === at ? null : at)}
+                      className={`h-8 rounded-lg border text-[10px] font-semibold tabular-nums transition disabled:opacity-30 ${
+                        autoCashAt === at
+                          ? "border-emerald-400/60 bg-emerald-500/15 text-emerald-300"
+                          : "border-white/10 bg-white/[0.03] text-white/55 hover:border-emerald-400/40 hover:text-emerald-300"
+                      }`}
+                    >
+                      ×{at}
+                    </button>
+                  ))}
+                </div>
+                <div className="mt-1.5 flex items-center gap-1.5">
+                  <span className="shrink-0 text-[9px] text-white/45">{th ? "ตั้งเอง" : "Custom"}</span>
+                  <input
+                    type="number"
+                    min={0}
+                    step={0.1}
+                    inputMode="decimal"
+                    placeholder="×0.00"
+                    disabled={busy}
+                    onChange={(e) => {
+                      const v = Number(e.target.value);
+                      setAutoCashAt(Number.isFinite(v) && v > 0 ? v : null);
+                    }}
+                    className="h-7 w-24 rounded-lg border border-white/10 bg-white/[0.03] px-2 text-[11px] tabular-nums text-white/80 outline-none focus:border-emerald-400/40 disabled:opacity-40"
+                  />
+                  <span className="text-[9px] leading-3 text-white/40">{th ? "ตั้งระหว่างรอบวิ่งก็ได้ มีผลทันที" : "applies instantly, even mid-round"}</span>
+                </div>
+                <p className="mt-1 text-[9px] leading-3 text-white/55">
+                  {autoCashAt === null
+                    ? th
+                      ? "กดถอนเองเมื่อไหร่ก็ได้ — ใช้ปุ่มนี้ถ้าไม่ทัน"
+                      : "Press cash out yourself any time — use these if you cannot watch it"
+                    : th
+                      ? `จะถอนให้เองที่ ×${autoCashAt.toFixed(2)} · โอกาสไปถึง ~${((100 - edge) / (autoCashAt + 1)).toFixed(1)}%`
+                      : `Cashes out at ×${autoCashAt.toFixed(2)} · chance to reach it ~${((100 - edge) / (autoCashAt + 1)).toFixed(1)}%`}
+                </p>
+              </div>
+            ) : (
+              autoCashAt !== null && (
+                <div className="mt-2.5 flex items-center justify-between rounded-lg border border-emerald-400/20 bg-emerald-400/[0.05] px-2.5 py-1.5 text-[10px]">
+                  <span className="text-emerald-200/70">
+                    {th ? `ถอนอัตโนมัติที่ ×${autoCashAt.toFixed(2)}` : `Auto cash-out at ×${autoCashAt.toFixed(2)}`}
+                  </span>
                   <button
                     type="button"
                     onClick={() => setAutoCashAt(null)}
-                    className="text-white/55 underline decoration-white/20 underline-offset-2 hover:text-white"
+                    className="font-semibold text-emerald-200/80 underline decoration-emerald-300/30 underline-offset-2 hover:text-emerald-100"
                   >
                     {th ? "ปิด" : "off"}
                   </button>
-                )}
-              </div>
-              <div className="grid grid-cols-4 gap-1">
-                {/* CHANGED: presets are in displayed (0.00-based) terms, like the counter */}
-                {[0.5, 1, 2, 4].map((at) => (
-                  <button
-                    key={at}
-                    type="button"
-                    disabled={busy || at > Number(config.crash_max_multiplier || 25) - 1}
-                    aria-pressed={autoCashAt === at}
-                    onClick={() => setAutoCashAt(autoCashAt === at ? null : at)}
-                    className={`h-8 rounded-lg border text-[10px] font-semibold tabular-nums transition disabled:opacity-30 ${
-                      autoCashAt === at
-                        ? "border-emerald-400/60 bg-emerald-500/15 text-emerald-300"
-                        : "border-white/10 bg-white/[0.03] text-white/55 hover:border-emerald-400/40 hover:text-emerald-300"
-                    }`}
-                  >
-                    ×{at}
-                  </button>
-                ))}
-              </div>
-              {/* CHANGED (Round 48): custom target, same 0.00-based scale as the counter */}
-              <div className="mt-1.5 flex items-center gap-1.5">
-                <span className="shrink-0 text-[9px] text-white/45">{th ? "ตั้งเอง" : "Custom"}</span>
-                <input
-                  type="number"
-                  min={0}
-                  step={0.1}
-                  inputMode="decimal"
-                  placeholder="×0.00"
-                  disabled={busy}
-                  onChange={(e) => {
-                    const v = Number(e.target.value);
-                    setAutoCashAt(Number.isFinite(v) && v > 0 ? v : null);
-                  }}
-                  className="h-7 w-24 rounded-lg border border-white/10 bg-white/[0.03] px-2 text-[11px] tabular-nums text-white/80 outline-none focus:border-emerald-400/40 disabled:opacity-40"
-                />
-                <span className="text-[9px] leading-3 text-white/40">{th ? "ตั้งระหว่างรอบวิ่งก็ได้ มีผลทันที" : "applies instantly, even mid-round"}</span>
-              </div>
-              <p className="mt-1 text-[9px] leading-3 text-white/55">
-                {autoCashAt === null
-                  ? th
-                    ? "กดถอนเองเมื่อไหร่ก็ได้ — ใช้ปุ่มนี้ถ้าไม่ทัน"
-                    : "Press cash out yourself any time — use these if you cannot watch it"
-                  : th
-                    ? `จะถอนให้เองที่ ×${autoCashAt.toFixed(2)} ถ้าตัวคูณไปถึงก่อนแตก`
-                    : `Cashes out at ×${autoCashAt.toFixed(2)} if it gets there before the bust`}
-              </p>
-            </div>
+                </div>
+              )
+            )}
             {(tooSmall || tooBig) && (
               <p className="mt-1.5 text-[10px] text-amber-200/80">
                 {tooSmall
