@@ -93,7 +93,7 @@ export function KenoGame() {
     sfx.select();
   };
 
-  const revealDraw = (draw: number[], hits: number, payout: number, stakeValue: number, myPicks: number[]) => {
+  const revealDraw = (draw: number[], hits: number, payout: number, stakeValue: number, myPicks: number[], balanceAfter?: number) => {
     setDrawn(draw);
     setRevealed(0);
     draw.forEach((n, i) => {
@@ -121,6 +121,7 @@ export function KenoGame() {
           setBanner({ won: false, text: `${hits} ${th ? "ตัวตรง" : "hits"}`, sub: `-${fmt(stakeValue)} ${th ? "พอยต์" : "points"}` });
         }
         if (demo) {
+          if (payout > 0) demoWallet.gain(payout);
           setDemoRounds((r) =>
             [
               {
@@ -134,6 +135,7 @@ export function KenoGame() {
             ].slice(0, 8),
           );
         } else {
+          if (typeof balanceAfter === "number") setWallet(balanceAfter);
           void reloadHistory();
         }
       }, 160 * draw.length + 350),
@@ -158,7 +160,6 @@ export function KenoGame() {
       const hits = myPicks.filter((n) => draw.includes(n)).length;
       const mult = (KENO_TABLES[myPicks.length] ?? [])[hits] ?? 0;
       const payout = Math.floor(points * mult);
-      if (payout > 0) demoWallet.gain(payout);
       revealDraw(draw, hits, payout, points, myPicks);
       return;
     }
@@ -178,8 +179,9 @@ export function KenoGame() {
     }
     operationKey.current = null;
     const payload = data as { draw: number[]; hits: number; payout_points: number; balance?: number };
-    if (typeof payload.balance === "number") setWallet(payload.balance);
-    revealDraw((payload.draw ?? []).map(Number), Number(payload.hits), Number(payload.payout_points), points, myPicks);
+    // The balance lands with the result, not with the tap: applying it while the
+    // numbers are still being drawn gives the outcome away early.
+    revealDraw((payload.draw ?? []).map(Number), Number(payload.hits), Number(payload.payout_points), points, myPicks, payload.balance);
   };
 
   const payingRows = table

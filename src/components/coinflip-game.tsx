@@ -77,7 +77,7 @@ export function CoinflipGame() {
     });
   };
 
-  const settle = (won: boolean, payout: number, flipResult: Side, stakeValue: number) => {
+  const settle = (won: boolean, payout: number, flipResult: Side, stakeValue: number, balanceAfter?: number) => {
     window.setTimeout(() => {
       setFlipping(false);
       if (won) {
@@ -88,6 +88,7 @@ export function CoinflipGame() {
         setBanner({ won: false, text: th ? "ผิดด้าน" : "Wrong side", sub: `-${fmt(stakeValue)} ${th ? "พอยต์" : "points"}` });
       }
       if (demo) {
+        if (payout > 0) demoWallet.gain(payout);
         setDemoRounds((r) =>
           [
             {
@@ -101,6 +102,7 @@ export function CoinflipGame() {
           ].slice(0, 8),
         );
       } else {
+        if (typeof balanceAfter === "number") setWallet(balanceAfter);
         void reloadHistory();
       }
     }, 1500);
@@ -116,7 +118,6 @@ export function CoinflipGame() {
       const result: Side = Math.random() < 0.5 ? "heads" : "tails";
       const won = result === side;
       const payout = won ? Math.floor(points * mult) : 0;
-      if (payout > 0) demoWallet.gain(payout);
       flipTo(result);
       settle(won, payout, result, points);
       return;
@@ -137,9 +138,10 @@ export function CoinflipGame() {
     }
     operationKey.current = null;
     const payload = data as { flip: Side; won: boolean; payout_points: number; balance?: number };
-    if (typeof payload.balance === "number") setWallet(payload.balance);
+    // The balance lands with the result, not with the tap: applying it while the
+    // coin is still flipping gives the outcome away early.
     flipTo(payload.flip);
-    settle(payload.won, Number(payload.payout_points), payload.flip, points);
+    settle(payload.won, Number(payload.payout_points), payload.flip, points, payload.balance);
   };
 
   return (

@@ -65,7 +65,7 @@ export function LimboGame() {
     points <= maxStake &&
     (demo ? points <= demoWallet.balance : Boolean(profile) && (wallet === null || points <= wallet));
 
-  const animateTo = (result: number, won: boolean, payout: number, stakeValue: number) => {
+  const animateTo = (result: number, won: boolean, payout: number, stakeValue: number, balanceAfter?: number) => {
     if (rafRef.current) cancelAnimationFrame(rafRef.current);
     setClimbing(true);
     setOutcome(null);
@@ -92,6 +92,7 @@ export function LimboGame() {
         setBanner({ won: false, text: `×${fmtMult(result)}`, sub: `-${fmt(stakeValue)} ${th ? "พอยต์" : "points"}` });
       }
       if (demo) {
+        if (payout > 0) demoWallet.gain(payout);
         setDemoRounds((r) =>
           [
             {
@@ -105,6 +106,7 @@ export function LimboGame() {
           ].slice(0, 8),
         );
       } else {
+        if (typeof balanceAfter === "number") setWallet(balanceAfter);
         void reloadHistory();
       }
     };
@@ -123,7 +125,6 @@ export function LimboGame() {
       const result = Math.min(1_000_000, Math.floor(((1 - edge / 100) / u) * 100) / 100);
       const won = result >= target;
       const payout = won ? Math.floor(points * target) : 0;
-      if (payout > 0) demoWallet.gain(payout);
       animateTo(result, won, payout, points);
       setBusy(false);
       return;
@@ -144,8 +145,9 @@ export function LimboGame() {
     }
     operationKey.current = null;
     const payload = data as { result: number; won: boolean; payout_points: number; balance?: number };
-    if (typeof payload.balance === "number") setWallet(payload.balance);
-    animateTo(Number(payload.result), payload.won, Number(payload.payout_points), points);
+    // The balance lands with the result, not with the tap: applying it while the
+    // multiplier is still climbing gives the outcome away early.
+    animateTo(Number(payload.result), payload.won, Number(payload.payout_points), points, payload.balance);
   };
 
   const passedTarget = display >= target;
