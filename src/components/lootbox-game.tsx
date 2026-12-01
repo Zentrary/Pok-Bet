@@ -77,10 +77,10 @@ function ItemTile({ item, landed, dim }: { item: LootItem; landed?: boolean; dim
       )}
       style={landed ? { boxShadow: `0 0 42px -6px ${info.color}aa, inset 0 0 24px ${info.color}33` } : undefined}
     >
-      <div className="flex min-h-0 flex-1 items-center justify-center p-1.5">
+      <div className="flex h-[4.9rem] items-center justify-center bg-black p-1.5">
         {item.image_url ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={item.image_url} alt={item.name} className="max-h-full max-w-full object-contain" draggable={false} />
+          <img src={item.image_url} alt={item.name} className="h-full w-full object-contain" draggable={false} />
         ) : (
           <Gift className="h-10 w-10 text-white/25" />
         )}
@@ -192,7 +192,7 @@ export function LootboxGame() {
         sub:
           profit >= 0
             ? `+${fmt(won.value_points)} ${th ? "พอยต์เข้ากระเป๋า" : "points credited"}`
-            : `${fmt(won.value_points)} ${th ? "พอยต์ (ขาดทุน" : "points (net"} ${fmt(profit)}${th ? ")" : ")"}`,
+            : `${fmt(won.value_points)} ${th ? "พอยต์ · สุทธิ" : "points · net"} ${fmt(profit)}`,
       });
       if (demo) {
         if (won.value_points > 0) demoWallet.gain(won.value_points);
@@ -389,21 +389,10 @@ export function LootboxGame() {
               style={{ background: "radial-gradient(circle at 50% 0%, rgba(124,92,255,0.16), transparent 55%), radial-gradient(circle at 50% 120%, rgba(245,194,75,0.08), transparent 55%)" }}
             />
             <ResultBanner won={banner ? banner.won : null} text={banner?.text ?? ""} sub={banner?.sub} />
-            <div className="relative px-4 pt-5 sm:px-6">
-              <div className="flex flex-wrap items-end justify-between gap-2">
-                <div>
-                  <h2 className="font-display text-xl font-extrabold">{box.name}</h2>
-                  {box.description && <p className="mt-1 max-w-xl text-xs leading-5 text-white/45">{box.description}</p>}
-                </div>
-                <div className="text-right">
-                  <div className="text-[10px] font-semibold uppercase tracking-[0.16em] text-white/35">{th ? "ราคาเปิด" : "Price"}</div>
-                  <div className="font-display text-2xl font-black tabular-nums text-gold">{fmt(price)}</div>
-                </div>
-              </div>
-            </div>
 
-            {/* the reel */}
-            <div className="relative mt-5">
+            {/* the reel — no name/description/price header above it: the box
+                shelf carries the name and the open button carries the price */}
+            <div className="relative mt-3">
               <div className="pointer-events-none absolute inset-y-0 left-1/2 z-20 w-[3px] -translate-x-1/2 bg-gradient-to-b from-gold via-amber-300 to-gold shadow-[0_0_16px_rgba(245,194,75,0.8)]" />
               <div className="pointer-events-none absolute inset-y-0 left-1/2 top-[-6px] z-20 -translate-x-1/2">
                 <div className="h-0 w-0 border-x-[7px] border-t-[9px] border-x-transparent border-t-gold" />
@@ -511,10 +500,10 @@ export function LootboxGame() {
                 const chance = totalWeight > 0 ? (item.weight / totalWeight) * 100 : 0;
                 return (
                   <div key={item.id} className="overflow-hidden rounded-xl border border-white/[0.08] bg-[#0d1017]">
-                    <div className="flex aspect-[4/3] items-center justify-center p-2">
+                    <div className="flex aspect-square items-center justify-center bg-black p-2.5">
                       {item.image_url ? (
                         // eslint-disable-next-line @next/next/no-img-element
-                        <img src={item.image_url} alt={item.name} className="max-h-full max-w-full object-contain" loading="lazy" draggable={false} />
+                        <img src={item.image_url} alt={item.name} className="h-full w-full object-contain" loading="lazy" draggable={false} />
                       ) : (
                         <Gift className="h-10 w-10 text-white/25" />
                       )}
