@@ -1,0 +1,19 @@
+name: screenshot
+on:
+  push:
+    paths: ['.github/workflows/screenshot.yml']
+jobs:
+  shot:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Screenshot live homepage
+        run: |
+          google-chrome --headless=new --disable-gpu --no-sandbox --hide-scrollbars \
+            --window-size=1440,900 --force-device-scale-factor=2 \
+            --virtual-time-budget=20000 \
+            --screenshot=homepage.jpg https://tcg-bet.vercel.app/
+          ls -la homepage.jpg
+      - uses: actions/upload-artifact@v4
+        with:
+          name: homepage
+          path: homepage.jpg
