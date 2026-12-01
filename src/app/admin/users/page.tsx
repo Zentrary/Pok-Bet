@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
-import { Search, ShieldBan, ShieldCheck, Wallet } from "lucide-react";
+import Link from "next/link";
+import { Eye, Pencil, Search, ShieldBan, ShieldCheck, UserPlus, Wallet } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { useToast } from "@/components/providers";
 import { useConfirm } from "@/components/confirm";
@@ -20,6 +21,23 @@ type User = {
   lifetime_topped_up?: number;
 };
 
+/** profile fields loaded on demand by the edit form (item 1) */
+type EditForm = {
+  id: string;
+  username: string;
+  display_name: string;
+  role: string;
+  status: string;
+  first_name: string;
+  last_name: string;
+  nickname: string;
+  phone: string;
+  age: string;
+  adult: boolean;
+  email: string;
+  new_password: string;
+};
+
 export default function AdminUsers() {
   const { t, lang } = useI18n();
   const { push } = useToast();
@@ -28,6 +46,8 @@ export default function AdminUsers() {
   const [q, setQ] = useState("");
   const [role, setRole] = useState("all");
   const [editing, setEditing] = useState<User | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [editForm, setEditForm] = useState<EditForm | null>(null);
   const [form, setForm] = useState({ delta: "", reason: "manual adjustment" });
   const [busy, setBusy] = useState(false);
 
@@ -60,6 +80,58 @@ export default function AdminUsers() {
     const timer = setTimeout(() => void load(), 300);
     return () => clearTimeout(timer);
   }, [load]);
+
+  const openEdit = async (u: User) => {
+    const { data, error } = await supabase.rpc("tcg_admin_user_detail", { p_user: u.id });
+    if (error) {
+      push(error.message, "error");
+      return;
+    }
+    const prof = ((data as { profile?: Record<string, unknown> } | null)?.profile ?? {}) as Record<string, unknown>;
+    setEditForm({
+      id: u.id,
+      username: u.username,
+      display_name: u.display_name ?? "",
+      role: u.role,
+      status: u.status,
+      first_name: String(prof.first_name ?? ""),
+      last_name: String(prof.last_name ?? ""),
+      nickname: String(prof.nickname ?? ""),
+      phone: String(prof.phone ?? ""),
+      age: prof.age == null ? "" : String(prof.age),
+      adult: Boolean(prof.adult_confirmed),
+      email: String(prof.email ?? ""),
+      new_password: "",
+    });
+  };
+
+  const saveEdit = async () => {
+    if (!editForm || busy) return;
+    setBusy(true);
+    const { error } = await supabase.rpc("tcg_admin_update_user", {
+      p_user: editForm.id,
+      p_username: editForm.username.trim(),
+      p_email: editForm.email.trim(),
+      p_password: editForm.new_password.trim() || null,
+      p_display_name: editForm.display_name.trim(),
+      p_first_name: editForm.first_name.trim(),
+      p_last_name: editForm.last_name.trim(),
+      p_nickname: editForm.nickname.trim(),
+      p_phone: editForm.phone.trim(),
+      p_age: editForm.age.trim() === "" ? null : Number(editForm.age),
+      p_adult_confirmed: editForm.adult,
+      p_role: editForm.role,
+      p_status: editForm.status,
+    });
+    setBusy(false);
+    if (error) {
+      push(error.message, "error");
+      return;
+    }
+    push(lang === "th" ? "อัปเดตข้อมูลสมาชิกแล้ว" : "Member updated", "success");
+    setEditForm(null);
+    void load();
+  };
 
   const adjust = async () => {
     if (!editing) return;
@@ -114,7 +186,10 @@ export default function AdminUsers() {
         <div>
           <h1 className="font-display text-2xl font-extrabold">{t("admin.users")}</h1>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <Button className="h-9 text-xs" onClick={() => setCreating(true)}>
+            <UserPlus className="h-4 w-4" /> {lang === "th" ? "สร้างสมาชิกใหม่" : "Create member"}
+          </Button>
           <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-white/30" />
             <Input className="h-9 w-56 pl-9 text-xs" value={q} onChange={(e) => setQ(e.target.value)} placeholder={lang === "th" ? "ชื่อ / อีเมล" : "name / email"} />
@@ -171,6 +246,12 @@ export default function AdminUsers() {
                     </td>
                     <td className="px-3 py-2">
                       <div className="flex justify-end gap-1">
+                        <Link href={`/admin/users/${u.id}`} className="inline-flex h-8 items-center gap-1 rounded-[10px] px-2 text-xs font-semibold text-violet-300 transition hover:bg-white/5">
+                          <Eye className="h-3.5 w-3.5" /> {lang === "th" ? "รายละเอียด" : "Details"}
+                        </Link>
+                        <Button size="sm" variant="ghost" onClick={() => void openEdit(u)}>
+                          <Pencil className="h-3.5 w-3.5" /> {lang === "th" ? "แก้ไข" : "Edit"}
+                        </Button>
                         <Button size="sm" variant="ghost" onClick={() => setEditing(u)}>
                           <Wallet className="h-3.5 w-3.5" /> {lang === "th" ? "ปรับพอยต์" : "Adjust"}
                         </Button>
@@ -217,6 +298,12 @@ export default function AdminUsers() {
                 </div>
               </div>
               <div className="mt-2.5 flex gap-2">
+                <Link href={`/admin/users/${u.id}`} className="inline-flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-[10px] px-2.5 text-xs font-semibold text-violet-300 transition hover:bg-white/5">
+                  <Eye className="h-3.5 w-3.5" /> {lang === "th" ? "รายละเอียด" : "Details"}
+                </Link>
+                <Button size="sm" variant="ghost" className="min-h-10 flex-1" onClick={() => void openEdit(u)}>
+                  <Pencil className="h-3.5 w-3.5" /> {lang === "th" ? "แก้ไข" : "Edit"}
+                </Button>
                 <Button size="sm" variant="ghost" className="min-h-10 flex-1" onClick={() => setEditing(u)}>
                   <Wallet className="h-3.5 w-3.5" /> {lang === "th" ? "ปรับพอยต์" : "Adjust"}
                 </Button>
@@ -230,6 +317,7 @@ export default function AdminUsers() {
         </div>
         </>
       )}
+
 
       <Modal open={!!editing} onClose={() => setEditing(null)}>
         <div className="p-6">
@@ -253,6 +341,140 @@ export default function AdminUsers() {
           </div>
         </div>
       </Modal>
+      <CreateUserModal open={creating} onClose={() => setCreating(false)} done={() => { setCreating(false); void load(); }} />
+
+      <Modal open={!!editForm} onClose={() => setEditForm(null)} wide>
+        {editForm && (
+          <div className="p-6">
+            <h3 className="font-display text-lg font-bold">{lang === "th" ? "แก้ไขข้อมูลสมาชิก" : "Edit member"} · @{editForm.username}</h3>
+            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+              <Field label={lang === "th" ? "ชื่อผู้ใช้" : "Username"}>
+                <Input value={editForm.username} onChange={(e) => setEditForm({ ...editForm, username: e.target.value })} />
+              </Field>
+              <Field label="Email">
+                <Input type="email" value={editForm.email} onChange={(e) => setEditForm({ ...editForm, email: e.target.value })} />
+              </Field>
+              <Field label={lang === "th" ? "รหัสผ่านใหม่ (เว้นว่าง = ไม่เปลี่ยน)" : "New password (blank = unchanged)"}>
+                <Input type="text" autoComplete="off" value={editForm.new_password} onChange={(e) => setEditForm({ ...editForm, new_password: e.target.value })} placeholder="•••" />
+              </Field>
+              <Field label={lang === "th" ? "ชื่อที่แสดง" : "Display name"}>
+                <Input value={editForm.display_name} onChange={(e) => setEditForm({ ...editForm, display_name: e.target.value })} />
+              </Field>
+              <Field label={lang === "th" ? "ชื่อจริง" : "First name"}>
+                <Input value={editForm.first_name} onChange={(e) => setEditForm({ ...editForm, first_name: e.target.value })} />
+              </Field>
+              <Field label={lang === "th" ? "นามสกุล" : "Last name"}>
+                <Input value={editForm.last_name} onChange={(e) => setEditForm({ ...editForm, last_name: e.target.value })} />
+              </Field>
+              <Field label={lang === "th" ? "ชื่อเล่น" : "Nickname"}>
+                <Input value={editForm.nickname} onChange={(e) => setEditForm({ ...editForm, nickname: e.target.value })} />
+              </Field>
+              <Field label={lang === "th" ? "เบอร์โทร" : "Phone"}>
+                <Input value={editForm.phone} onChange={(e) => setEditForm({ ...editForm, phone: e.target.value })} />
+              </Field>
+              <Field label={lang === "th" ? "อายุ" : "Age"}>
+                <Input type="number" min={0} max={120} value={editForm.age} onChange={(e) => setEditForm({ ...editForm, age: e.target.value })} />
+              </Field>
+              <Field label={lang === "th" ? "บทบาท" : "Role"}>
+                <Select value={editForm.role} onChange={(e) => setEditForm({ ...editForm, role: e.target.value })}>
+                  <option value="customer">customer</option>
+                  <option value="staff">staff</option>
+                  <option value="admin">admin</option>
+                </Select>
+              </Field>
+              <Field label={lang === "th" ? "สถานะ" : "Status"}>
+                <Select value={editForm.status} onChange={(e) => setEditForm({ ...editForm, status: e.target.value })}>
+                  <option value="active">active</option>
+                  <option value="suspended">suspended</option>
+                </Select>
+              </Field>
+              <Field label={lang === "th" ? "ยืนยันตัวตน 18+" : "18+ confirmed"}>
+                <Select value={editForm.adult ? "1" : "0"} onChange={(e) => setEditForm({ ...editForm, adult: e.target.value === "1" })}>
+                  <option value="1">{lang === "th" ? "ยืนยันแล้ว" : "Confirmed"}</option>
+                  <option value="0">{lang === "th" ? "ยังไม่ยืนยัน" : "Not confirmed"}</option>
+                </Select>
+              </Field>
+            </div>
+            <div className="mt-6 flex gap-2">
+              <Button className="flex-1" disabled={busy} onClick={() => void saveEdit()}>{t("common.save")}</Button>
+              <Button variant="ghost" onClick={() => setEditForm(null)}>{t("common.cancel")}</Button>
+            </div>
+          </div>
+        )}
+      </Modal>
     </div>
+  );
+}
+
+function Field({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div>
+      <label className="mb-1.5 block text-xs text-white/60">{label}</label>
+      {children}
+    </div>
+  );
+}
+
+function CreateUserModal({ open, onClose, done }: { open: boolean; onClose: () => void; done: () => void }) {
+  const { lang } = useI18n();
+  const { push } = useToast();
+  const th = lang === "th";
+  const [form, setForm] = useState({ email: "", password: "", username: "", display_name: "", role: "customer" });
+  const [busy, setBusy] = useState(false);
+
+  const create = async () => {
+    if (!form.email.includes("@") || form.password.length < 6 || !form.username.trim()) {
+      push(th ? "กรอกอีเมล / รหัสผ่าน (≥6 ตัว) / ชื่อผู้ใช้ให้ครบ" : "Email, a 6+ character password and a username are required", "error");
+      return;
+    }
+    setBusy(true);
+    const { error } = await supabase.rpc("tcg_admin_create_user", {
+      p_email: form.email.trim(),
+      p_password: form.password,
+      p_username: form.username.trim(),
+      p_display_name: form.display_name.trim() || null,
+      p_role: form.role,
+    });
+    setBusy(false);
+    if (error) {
+      push(error.message, "error");
+      return;
+    }
+    push(th ? "สร้างสมาชิกแล้ว" : "Member created", "success");
+    setForm({ email: "", password: "", username: "", display_name: "", role: "customer" });
+    done();
+  };
+
+  return (
+    <Modal open={open} onClose={onClose}>
+      <div className="p-6">
+        <h3 className="font-display text-lg font-bold">{th ? "สร้างสมาชิกใหม่" : "Create member"}</h3>
+        <div className="mt-4 space-y-3">
+          <Field label="Email">
+            <Input type="email" autoComplete="off" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="player@example.com" />
+          </Field>
+          <Field label={th ? "รหัสผ่าน" : "Password"}>
+            <Input type="text" autoComplete="off" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} placeholder={th ? "อย่างน้อย 6 ตัว" : "At least 6 characters"} />
+          </Field>
+          <Field label={th ? "ชื่อผู้ใช้" : "Username"}>
+            <Input autoComplete="off" value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} placeholder="player01" />
+          </Field>
+          <Field label={th ? "ชื่อที่แสดง (ไม่บังคับ)" : "Display name (optional)"}>
+            <Input value={form.display_name} onChange={(e) => setForm({ ...form, display_name: e.target.value })} />
+          </Field>
+          <Field label={th ? "บทบาท" : "Role"}>
+            <Select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}>
+              <option value="customer">customer</option>
+              <option value="staff">staff</option>
+              <option value="admin">admin</option>
+            </Select>
+          </Field>
+        </div>
+        <div className="mt-6 flex gap-2">
+          <Button className="flex-1" disabled={busy} onClick={() => void create()}>{th ? "สร้างสมาชิก" : "Create member"}</Button>
+          <button type="button" onClick={onClose} className="px-3 text-sm text-white/50 hover:text-white">{th ? "ยกเลิก" : "Cancel"}</button>
+        </div>
+      </div>
+    </Modal>
   );
 }

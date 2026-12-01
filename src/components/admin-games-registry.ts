@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeftRight, ArrowUpDown, Bird, Bomb, Castle, CircleDot, Coins, Dices, Disc3, Gamepad2, Gauge, Hash, Layers, Repeat, Spade, TrendingUp, Zap } from "lucide-react";
+import { ArrowUpDown, Bird, Bomb, Castle, CircleDot, Coins, Dices, Disc3, Gamepad2, Gauge, Hash, Layers, Repeat, Spade, TrendingUp, Zap } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import type { SettingField } from "@/components/settings-form";
 
@@ -308,54 +308,6 @@ export const GAMES: GameEntry[] = [
       const cap = Number(values.mines_max_multiplier);
       if (!Number.isInteger(cap) || cap < 1 || cap > 10000) {
         return { ok: false, message: ["เพดานตัวคูณต้องอยู่ระหว่าง 1–10,000", "The multiplier cap must be between 1 and 10,000."] };
-      }
-      return { ok: true };
-    },
-  },
-  {
-    id: "exchange",
-    keys: ["exchange_enabled", "exchange_card_to_points_bonus", "exchange_points_to_card_fee"],
-    label: ["แลกการ์ด–พอยต์ · อัตราแลกเปลี่ยน", "Card ↔ point exchange · rates"],
-    route: "/games/exchange",
-    icon: ArrowLeftRight,
-    fields: [
-      {
-        key: "exchange_enabled",
-        label: ["เกมแลกการ์ด–พอยต์", "Card ↔ point exchange"],
-        type: "toggle",
-        options: [
-          { value: "1", label: ["เปิดเกม", "Enabled"] },
-          { value: "0", label: ["ปิดเกม", "Disabled"] },
-        ],
-      },
-      {
-        key: "exchange_card_to_points_bonus",
-        label: ["โบนัสตอนแลกการ์ด → พอยต์ (%)", "Bonus on cards → points (%)"],
-        type: "number",
-        min: 0,
-        max: 50,
-        step: 1,
-        hint: ["0–50%", "0–50%"],
-      },
-      {
-        key: "exchange_points_to_card_fee",
-        label: ["ค่าธรรมเนียมตอนแลกพอยต์ → การ์ด (%)", "Fee on points → cards (%)"],
-        type: "number",
-        min: 0,
-        max: 50,
-        step: 1,
-        hint: ["0–50%", "0–50%"],
-      },
-    ],
-    defaults: { exchange_enabled: "1", exchange_card_to_points_bonus: "5", exchange_points_to_card_fee: "8" },
-    validate: (values) => {
-      const bonus = Number(values.exchange_card_to_points_bonus);
-      if (!Number.isInteger(bonus) || bonus < 0 || bonus > 50) {
-        return { ok: false, message: ["โบนัสต้องเป็นจำนวนเต็ม 0–50", "The bonus must be a whole number from 0 to 50."] };
-      }
-      const fee = Number(values.exchange_points_to_card_fee);
-      if (!Number.isInteger(fee) || fee < 0 || fee > 50) {
-        return { ok: false, message: ["ค่าธรรมเนียมต้องเป็นจำนวนเต็ม 0–50", "The fee must be a whole number from 0 to 50."] };
       }
       return { ok: true };
     },

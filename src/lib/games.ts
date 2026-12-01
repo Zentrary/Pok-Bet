@@ -54,13 +54,6 @@ export const games: GameEntry[] = [
     focus: "center 50%",
     accent: "pink",
   },
-  {
-    id: "exchange",
-    href: "/games/exchange",
-    image: "/games/exchange.webp",
-    focus: "center 50%",
-    accent: "pink",
-  },
   // CHANGED (Round 52): the arcade pack — ten points-only games modelled on the
   // BC.Game / Stake originals and the CSGO500 classics shelf.
   { id: "plinko", href: "/games/plinko", image: "/games/plinko.jpg", focus: "center 50%", accent: "cyan" },

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowUpRight, Flame, Hand, Info, ShieldQuestion, TrendingUp, Zap } from "lucide-react";
+import { ArrowLeft, Flame, Hand, Info, ShieldQuestion, TrendingUp, Zap } from "lucide-react";
 import { ConfigWarning } from "@/components/stake-builder";
 import { StakeAmountInput } from "@/components/stake-amount-input";
 import { PlayModeToggle } from "@/components/play-mode-toggle";
@@ -28,8 +28,8 @@ import { useGameConfig, useRoundHistory } from "@/lib/use-game-config";
  * nor stretch a cash-out. A dropped connection is resolved on the next visit by
  * `tcg_crash_start` (which closes any round left alive).
  *
- * Points only: Crash takes a points stake, but a player with no points is pointed at the exchange
- * rather than at a dead end.
+ * Points only: Crash takes a points stake, but a player with no points is pointed at the vault
+ * (sell cards for points) rather than at a dead end.
  */
 
 // CHANGED (Round 48): rounds are clock-driven (migration 20261130001200) — one step every
@@ -1059,15 +1059,6 @@ export function CrashGame() {
                         <span className="ml-2 text-white/55">({th ? "สูงสุดที่ไปถึง" : "peak"} ×{Math.max(0, peak - 1).toFixed(2)})</span>
                       )}
                     </p>
-                    <div className="mt-4 flex justify-center gap-2">
-                      <Link
-                        href="/games/exchange"
-                        className="inline-flex h-9 items-center gap-1.5 rounded-[10px] border border-white/12 px-3 text-xs font-semibold text-white/70 transition hover:bg-white/5"
-                      >
-                        {th ? "แลกเป็นการ์ด" : "Exchange"}
-                        <ArrowUpRight className="h-3 w-3" />
-                      </Link>
-                    </div>
                     {/* CHANGED: no "play again" button — the board resets itself (drain bar) */}
                     <div className="mx-auto mt-3 w-44">
                       <div className="h-1 overflow-hidden rounded-full bg-white/10">
@@ -1265,9 +1256,9 @@ export function CrashGame() {
             )}
             {!demo && profile && wallet !== null && wallet < config.min_points && (
               <div className="mt-2 rounded-lg border border-amber-300/20 bg-amber-300/[0.05] p-2 text-[10px] leading-4 text-amber-100/75">
-                {th ? "พอยต์ไม่พอ — แลกการ์ดเป็นพอยต์ได้" : "Not enough points — exchange cards for points"}
-                <Link href="/games/exchange" className="ml-1 font-semibold underline underline-offset-2">
-                  {th ? "ไปแลก" : "Exchange"}
+                {th ? "พอยต์ไม่พอ — ขายการ์ดในคลังเป็นพอยต์ได้" : "Not enough points — sell cards from your vault"}
+                <Link href="/account/vault" className="ml-1 font-semibold underline underline-offset-2">
+                  {th ? "ไปขายการ์ด" : "Sell cards"}
                 </Link>
               </div>
             )}

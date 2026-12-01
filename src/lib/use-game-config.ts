@@ -139,7 +139,7 @@ export type RoundRow = {
  * rounds in the same order, and so a round that fails to load cannot take the board down.
  */
 export type HistoryGame =
-  | "tradeup" | "casebreak" | "crash" | "exchange" | "mines"
+  | "tradeup" | "casebreak" | "crash" | "mines"
   | "plinko" | "limbo" | "dice" | "wheel" | "keno" | "coinflip"
   | "hilo" | "tower" | "blackjack" | "chicken";
 

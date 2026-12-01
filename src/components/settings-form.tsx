@@ -214,7 +214,7 @@ export function SettingsForm({
       <div
         className={cn(
           "z-20 flex flex-wrap items-center justify-end gap-2",
-          stickySave && "sticky top-[68px] -mx-1 rounded-xl border border-white/[0.07] bg-[#0a0c13]/85 px-2 py-2 backdrop-blur-md",
+          stickySave && "sticky top-[68px] mt-4 -mx-1 rounded-xl border border-white/[0.07] bg-[#0a0c13]/85 px-2 py-2 backdrop-blur-md",
         )}
       >
         <Button onClick={save} loading={busy} disabled={!changed.length}>

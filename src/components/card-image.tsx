@@ -1,6 +1,35 @@
 "use client";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { cn } from "@/lib/utils";
+
+/**
+ * Build the ordered list of URLs to try for one card scan. TCGdex hosts scans
+ * as /{locale}/{serie}/{set}/{localId}/{high|low}.webp, and a scan that is
+ * missing in one locale/size often exists in another — so instead of jumping
+ * straight to the TCGBET placeholder we walk the full chain: own size/locale
+ * variants first, then the other locales (en preferred), then the caller's
+ * explicit fallbackSrc. URLs from other CDNs pass through untouched.
+ */
+export function imageCandidates(src?: string | null, fallbackSrc?: string | null): string[] {
+  const out: string[] = [];
+  const push = (u?: string | null) => {
+    if (u && !out.includes(u)) out.push(u);
+  };
+  push(src);
+  const m = src?.match(/^(https:\/\/assets\.tcgdex\.net\/)([a-z-]+)(\/[^/]+\/[^/]+\/[^/]+)\/(high|low)\.webp$/);
+  if (m) {
+    const [, host, locale, path, size] = m;
+    const otherSize = size === "high" ? "low" : "high";
+    push(`${host}${locale}${path}/${otherSize}.webp`);
+    for (const loc of ["en", "it", "fr", "de", "es", "pt"]) {
+      if (loc === locale) continue;
+      push(`${host}${loc}${path}/${size}.webp`);
+      push(`${host}${loc}${path}/${otherSize}.webp`);
+    }
+  }
+  push(fallbackSrc);
+  return out;
+}
 
 export function CardImage({
   src,
@@ -13,19 +42,19 @@ export function CardImage({
   alt: string;
   className?: string;
   sizes?: string;
-  /** tried automatically when the main scan 404s (e.g. high-res → low-res) */
+  /** tried after the generated size/locale variants (e.g. high-res scan) */
   fallbackSrc?: string | null;
 }) {
-  const [failed, setFailed] = useState(false);
+  const candidates = useMemo(() => imageCandidates(src, fallbackSrc), [src, fallbackSrc]);
+  const [idx, setIdx] = useState(0);
   const [loaded, setLoaded] = useState(false);
-  const [used, setUsed] = useState<string | null>(null);
-  const current = used ?? src ?? null;
+  const current = candidates[idx] ?? null;
+  const failed = current === null || idx >= candidates.length;
 
   return (
     <div className={cn("relative aspect-[5/7] w-full overflow-hidden rounded-lg bg-[#12141b]", className)}>
       {!loaded && !failed && <div className="shimmer absolute inset-0" />}
       {current && !failed ? (
-
         <img
           src={current}
           alt={alt}
@@ -34,19 +63,14 @@ export function CardImage({
           sizes={sizes}
           onLoad={() => setLoaded(true)}
           onError={() => {
-            if (fallbackSrc && current !== fallbackSrc) {
-              setUsed(fallbackSrc);
-              setLoaded(false);
-            } else {
-              setFailed(true);
-            }
+            setLoaded(false);
+            setIdx((i) => i + 1);
           }}
           className={cn("h-full w-full object-contain transition-opacity duration-500", loaded ? "opacity-100" : "opacity-0")}
         />
       ) : (
-        // last-resort fallback: the generated card-back design instead of a bare
-        // "no scan" plate — every card in the DB now ships a real image, so this
-        // should never be the thing the player actually sees
+        // Last resort: the card-back design instead of a bare "no scan" plate.
+        // Cards whose scan exists in any TCGdex locale never reach this branch.
         <div className="relative flex h-full w-full flex-col items-center justify-center overflow-hidden bg-[radial-gradient(120%_90%_at_50%_0%,#182a56_0%,#0d1836_45%,#060a16_100%)] p-2 text-center">
           <div className="pointer-events-none absolute inset-[6%] rounded-[10px] border border-gold/25" />
           <div className="pointer-events-none absolute inset-[9%] rounded-[8px] border border-gold/12" />
