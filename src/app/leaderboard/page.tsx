@@ -1,6 +1,5 @@
 "use client";
 import { useEffect, useMemo, useState } from "react";
-import Link from "next/link";
 import {
   Award,
   Coins,
@@ -100,7 +99,9 @@ export default function LeaderboardPage() {
 
   useEffect(() => {
     void supabase.rpc("tcg_leaderboard", { p_limit: 50 }).then(({ data }) => setRows((data as Row[]) ?? []));
-    if (profile) void supabase.rpc("tcg_leaderboard_me").then(({ data }) => setMeta((data as Me) ?? null));
+    // CHANGED (Round 47): the header totals are public data — fetch them for signed-out
+    // visitors too, so the board never shows placeholder dashes instead of real numbers.
+    void supabase.rpc("tcg_leaderboard_me").then(({ data }) => setMeta((data as Me) ?? null));
   }, [profile]);
 
   const valueOf = (r: Row) =>
@@ -119,7 +120,6 @@ export default function LeaderboardPage() {
   const restShown = showMore ? [...restPrimary, ...restExtra] : restPrimary;
   const podiumOrder = ["sm:order-2", "sm:order-1", "sm:order-3"];
   const me = meta?.me ?? null;
-  const meInList = profile ? sorted.findIndex((r) => r.username === profile.username) : -1;
 
   const metricLabel = (r: Row) =>
     tab === "cards" ? `${fmt(r.cards)} ${th ? "ใบ" : "cards"}`
@@ -164,7 +164,7 @@ export default function LeaderboardPage() {
         </div>
       </div>
 
-      {/* ── my rank ────────────────────────────────────────────── */}
+      {/* ── my rank (display only — no pack-opening CTA) ───────── */}
       {profile && (
         <Card className="mt-4 flex flex-wrap items-center gap-3 border-gold/25 bg-gold/[0.05] p-4">
           <div className="flex h-10 w-10 items-center justify-center rounded-full bg-gold/15 font-display text-base font-black text-gold">
@@ -177,12 +177,9 @@ export default function LeaderboardPage() {
             <div className="text-[11px] text-white/45">
               {me
                 ? `${fmt(me.vault_value)} ${th ? "พอยต์มูลค่าคลัง" : "vault value"} · ${fmt(me.cards)} ${th ? "ใบ" : "cards"} · ${fmt(me.secret_count)} secret+`
-                : th ? "ยังไม่มีข้อมูล — เปิดซองแรกเพื่อขึ้นกระดาน" : "No data yet — open your first pack"}
+                : th ? "ยังไม่มีข้อมูลจัดอันดับ" : "No ranking data yet"}
             </div>
           </div>
-          {meInList < 0 && (
-            <Link href="/packs"><Button variant="gold" size="sm">{th ? "ไปเปิดซอง" : "Open a pack"}</Button></Link>
-          )}
           {me && (meta?.players ?? 0) > 0 && (
             <div className="w-full">
               <div className="h-1.5 overflow-hidden rounded-full bg-white/8">
@@ -223,7 +220,6 @@ export default function LeaderboardPage() {
       ) : sorted.length === 0 ? (
         <Card className="mt-6 p-12 text-center text-sm text-white/40">
           {th ? "ยังไม่มีข้อมูลจัดอันดับ" : "No rankings yet."}
-          <div className="mt-4"><Link href="/packs"><Button variant="gold">{th ? "ไปเปิดซอง" : "Open a pack"}</Button></Link></div>
         </Card>
       ) : (
         <>

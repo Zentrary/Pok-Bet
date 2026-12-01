@@ -401,7 +401,9 @@ export function MinesGame() {
           </div>
 
           <div className="relative p-3 sm:p-4">
-            <div className="grid grid-cols-5 gap-1.5 sm:gap-2">
+            {/* CHANGED (Round 47): cap the board width — uncapped, the five aspect-square
+                columns stretched with the desktop layout and pushed the board off-screen. */}
+            <div className="mx-auto grid w-full max-w-[24rem] grid-cols-5 gap-1.5 sm:max-w-[27rem] sm:gap-2">
               {Array.from({ length: TILES }).map((_, tile) => {
                 const isPicked = picks.includes(tile);
                 const isMine = positions !== null && positions.includes(tile);
