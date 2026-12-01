@@ -684,30 +684,6 @@ export function CrashGame() {
       <div className="relative mt-5 grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,300px)]">
         {/* ── the climb ─────────────────────────────────────────────────── */}
         <div className="flex min-w-0 flex-col gap-3">
-          {/* CHANGED (Round 48): recent bust/cash points, like the reference sites' chip row */}
-          {(demo ? demoRounds : history).length > 0 && (
-            <div className="no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto">
-              <span className="shrink-0 text-[9px] font-semibold uppercase tracking-[0.16em] text-white/40">
-                {th ? "รอบก่อนหน้า" : "Previous"}
-              </span>
-              {(demo ? demoRounds : history).slice(0, 12).map((row, i) => {
-                const m = Number(row.detail?.multiplier);
-                if (!m) return null;
-                return (
-                  <span
-                    key={`${row.created_at}-${i}`}
-                    className={`shrink-0 whitespace-nowrap rounded-md border px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums ${
-                      row.won
-                        ? "border-emerald-400/25 bg-emerald-400/10 text-emerald-300"
-                        : "border-red-400/20 bg-red-400/[0.07] text-red-300/80"
-                    }`}
-                  >
-                    ×{Math.max(0, m - 1).toFixed(2)}
-                  </span>
-                );
-              })}
-            </div>
-          )}
         <Card className="relative min-h-[24rem] flex-1 overflow-hidden p-0">
           <div
             className={`pointer-events-none absolute inset-0 transition-opacity duration-500 ${
@@ -1014,6 +990,34 @@ export function CrashGame() {
               </>
             )}
           </div>
+          {/* CHANGED (Round 51): the previous-rounds chips now live in a results strip
+              fused to the bottom of the stage instead of floating above it */}
+          {(demo ? demoRounds : history).length > 0 && (
+            <div className="relative flex items-center gap-2 border-t border-white/[0.07] bg-black/35 px-4 py-2">
+              <span className="flex shrink-0 items-center gap-1.5 text-[9px] font-semibold uppercase tracking-[0.16em] text-white/40">
+                <span className="h-1.5 w-1.5 rounded-full bg-cyan/70" />
+                {th ? "รอบก่อนหน้า" : "Previous"}
+              </span>
+              <div className="no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto">
+                {(demo ? demoRounds : history).slice(0, 14).map((row, i) => {
+                  const m = Number(row.detail?.multiplier);
+                  if (!m) return null;
+                  return (
+                    <span
+                      key={`${row.created_at}-${i}`}
+                      className={`shrink-0 whitespace-nowrap rounded-md border px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums ${
+                        row.won
+                          ? "border-emerald-400/25 bg-emerald-400/10 text-emerald-300"
+                          : "border-red-400/20 bg-red-400/[0.07] text-red-300/80"
+                      }`}
+                    >
+                      ×{Math.max(0, m - 1).toFixed(2)}
+                    </span>
+                  );
+                })}
+              </div>
+            </div>
+          )}
         </Card>
         </div>
 

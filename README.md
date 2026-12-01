@@ -1,39 +1,86 @@
-# TCGBet — Online Pokémon TCG Pack Opening Platform
+<div align="center">
 
-Production: **https://tcg-bet.vercel.app** · ภาษาไทย/English · 1 THB = 1 Point
+# 🎴 TCGBet
 
-แพลตฟอร์มเปิดซองการ์ด Pokémon TCG แบบครบวงจร: แค็ตตาล็อกจริง 23,912 การ์ด (1996 → 2026),
-สตูดิโอเปิดซอง 3D พร้อมเสียง, กระเป๋าพอยต์ + PromptPay, คลังการ์ด/ขายคืน/จัดส่งจริง,
-และหลังบ้านครบชุด (อนุมัติสลิป, Pack Control, RTP Studio, Fulfillment, สมาชิก, ซิงก์แค็ตตาล็อก, ตั้งค่าร้าน)
+**แพลตฟอร์มเปิดซองการ์ด Pokémon TCG ออนไลน์**
+เปิดซองแบบ 3D พร้อมเสียง สะสมการ์ดจริงจากแค็ตตาล็อก 30 ปี และเล่นเกมลุ้นพอยต์
 
-## Stack
-- Next.js 16 (App Router) + TypeScript + Tailwind v4
-- Supabase (Postgres + RLS + Realtime + Storage) — เศรษฐศาสตร์ทั้งหมดเป็น SECURITY DEFINER RPC
-- Vercel (production)
+[![Production](https://img.shields.io/badge/🌐_Live-tcg--bet.vercel.app-7c5cff?style=flat-square)](https://tcg-bet.vercel.app)
+[![Next.js](https://img.shields.io/badge/Next.js_16-000000?style=flat-square&logo=nextdotjs)](https://nextjs.org)
+[![Supabase](https://img.shields.io/badge/Supabase-3ECF8E?style=flat-square&logo=supabase&logoColor=white)](https://supabase.com)
+[![Tailwind CSS](https://img.shields.io/badge/Tailwind_v4-06B6D4?style=flat-square&logo=tailwindcss&logoColor=white)](https://tailwindcss.com)
 
-## โครงสร้างหลัก
+<img src="docs/homepage.jpg" alt="หน้าแรกของ TCGBet" width="920" />
+
+</div>
+
+---
+
+## ✨ ฟีเจอร์หลัก
+
+- **📦 เปิดซองการ์ดจริง** — แค็ตตาล็อก 23,912 ใบ จาก 221 ชุด (1996 → 2026) เปิดซองด้วยแอนิเมชัน 3D + เสียงประกอบ การ์ดที่เปิดได้เข้าคลังทันที ขายคืนเป็นพอยต์ หรือขอจัดส่งการ์ดจริงได้
+- **💰 กระเป๋าพอยต์** — เติมเงินผ่าน PromptPay QR + อัปโหลดสลิป (อัตรา 1 บาท = 1 พอยต์) ถอนเงินพร้อมระบบอนุมัติหลังบ้าน
+- **🎮 เกมลุ้นพอยต์ 7 แบบ** — ทุกเกมสุ่มฝั่งเซิร์ฟเวอร์ ตรวจสูตรได้ และมี **โหมดทดลองเล่น** ให้ลองฟรีด้วยยอดจำลอง
+- **🛠️ หลังบ้านครบชุด** — อนุมัติสลิป, Pack Control, RTP Studio, คำสั่งจัดส่ง, จัดการสมาชิก, ซิงก์แค็ตตาล็อก และตั้งค่าเกมรายเกม
+- **🌏 สองภาษา** — ไทย / English ทั้งเว็บ
+
+## 🎮 เกมทั้งหมด
+
+| เกม | คำอธิบาย |
+|---|---|
+| เปิดซองการ์ด | เลือกซอง หมุนเปิด 3D ลุ้นการ์ดแรร์เข้าคลัง |
+| Card Upgrade | เอาการ์ดในคลังไปเสี่ยงอัปเกรดเป็นใบที่แพงกว่า |
+| Trade-Up | รวมการ์ด 5 ใบ แลกใบระดับสูงกว่าแบบสุ่ม |
+| Case Break | เปิดเคสสุ่มรางวัลการ์ดหลายระดับในครั้งเดียว |
+| Crash | กราฟตัวคูณวิ่งขึ้นแบบเรียลไทม์ กดถอนก่อนกราฟแตก |
+| Card Mines | เปิดช่อง 5×5 หลบกับระเบิด ยิ่งเปิดยิ่งคูณ |
+| แลกการ์ด ↔ พอยต์ | แลกพอยต์เป็นแพ็กการ์ดสุ่ม หรือขายการ์ดคืนทันที |
+
+## 🧱 เทคโนโลยี
+
+| ส่วน | ที่ใช้ |
+|---|---|
+| Frontend | Next.js 16 (App Router) · TypeScript · Tailwind CSS v4 |
+| Backend | Supabase — Postgres + RLS + Realtime + Storage |
+| เกมและเงิน | SECURITY DEFINER RPC ฝั่งเซิร์ฟเวอร์ทั้งหมด (ยอดเงินและผลสุ่มแก้จาก client ไม่ได้) |
+| Deploy | Vercel — https://tcg-bet.vercel.app |
+
+## 📁 โครงสร้างโปรเจกต์
+
 ```
-src/app/                หน้าเว็บทั้งหมด (storefront, packs, account, admin, help, legal)
-src/components/         app shell, pack cover renderer, opening studio, ticker, UI kit
-src/lib/                supabase client, i18n (TH/EN), sound engine, utils (PromptPay QR payload)
-docs/                   PHASE-1 blueprint, PHASE-4 QA report, ADMIN-GUIDE
+src/app/           หน้าเว็บ (หน้าร้าน, เกม, บัญชีผู้ใช้, หลังบ้าน /admin)
+src/components/    คอมโพเนนต์เกม, สตูดิโอเปิดซอง, UI kit
+src/lib/           Supabase client, i18n (TH/EN), โหมดทดลองเล่น, เสียง, ยูทิลิตี้
+supabase/          SQL migrations และเทสต์ฐานข้อมูล
+docs/              คู่มือแอดมิน, คู่มือตั้งค่าเกม, เช็กลิสต์ก่อนเปิดร้าน
 ```
 
-## รันในเครื่อง
+## 🚀 เริ่มต้นใช้งาน
+
 ```bash
 npm install
-cp .env.example .env.local   # ใส่ NEXT_PUBLIC_SUPABASE_URL / NEXT_PUBLIC_SUPABASE_ANON_KEY
-npm run dev
+cp .env.example .env.local   # ใส่ NEXT_PUBLIC_SUPABASE_URL และ NEXT_PUBLIC_SUPABASE_ANON_KEY
+npm run dev                  # http://localhost:3000
 ```
 
-## บัญชีผู้ดูแลระบบ
-| บทบาท | อีเมล | รหัสผ่าน |
-|---|---|---|
-| แอดมิน | admin@tcg.bet | (ดูในคู่มือที่ส่งให้เจ้าของร้าน) |
+| คำสั่ง | ใช้ทำอะไร |
+|---|---|
+| `npm run dev` | รันเซิร์ฟเวอร์พัฒนา |
+| `npm run build` | สร้าง production build |
+| `npm run start` | รัน production build |
+| `npm run lint` | ตรวจ ESLint |
 
-## เอกสาร
-- [คู่มือแอดมิน](docs/ADMIN-GUIDE.md)
-- [รายงานตรวจรับ Phase 4](docs/PHASE-4-QA-REPORT.md)
-- [สถาปัตยกรรม Phase 1](docs/PHASE-1-ARCHITECTURE-BLUEPRINT.md)
+บัญชีแอดมินสำหรับเข้าระบบหลังบ้านดูได้ใน [คู่มือแอดมิน](docs/ADMIN-GUIDE.md)
 
-> การเติมเงินใช้ PromptPay QR + อัปโหลดสลิป และแอดมินอนุมัติ (โครงสร้างพร้อมต่อ payment gateway ภายหลัง)
+## 📚 เอกสาร
+
+- [คู่มือแอดมิน](docs/ADMIN-GUIDE.md) — งานหลังบ้านประจำวัน
+- [คู่มือตั้งค่าเกม](docs/GAMES-SETUP.md) — ค่าเกม คณิตศาสตร์ และ RPC
+- [เช็กลิสต์ก่อนเปิดร้าน](docs/LAUNCH-CHECKLIST.md)
+- [สถาปัตยกรรม Phase 1](docs/PHASE-1-ARCHITECTURE-BLUEPRINT.md) · [รายงานตรวจรับ Phase 4](docs/PHASE-4-QA-REPORT.md)
+
+---
+
+<div align="center">
+<sub>TCGBet — เปิดซองในตำนาน เก็บไว้ในคลังของคุณ</sub>
+</div>
