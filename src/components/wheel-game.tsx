@@ -81,7 +81,7 @@ export function WheelGame() {
     return { hit, won, mult, payout };
   };
 
-  const spinTo = (seg: number, stakeValue: number, payoutKnown: number | null) => {
+  const spinTo = (seg: number, stakeValue: number, payoutKnown: number | null, balanceAfter?: number) => {
     const jitter = (Math.random() * 14 - 7); // stay well inside the wedge
     const desiredMod = ((-(seg - 0.5) * SEG_DEG + jitter) % 360 + 360) % 360;
     setRotation((cur) => {
@@ -106,6 +106,7 @@ export function WheelGame() {
         setBanner({ won: false, text: colorName, sub: `-${fmt(stakeValue)} ${th ? "พอยต์" : "points"}` });
       }
       if (demo) {
+        if (finalPayout > 0) demoWallet.gain(finalPayout);
         setDemoRounds((r) =>
           [
             {
@@ -119,6 +120,7 @@ export function WheelGame() {
           ].slice(0, 8),
         );
       } else {
+        if (typeof balanceAfter === "number") setWallet(balanceAfter);
         void reloadHistory();
       }
     }, 4350);
@@ -134,7 +136,6 @@ export function WheelGame() {
       demoWallet.spend(points);
       const seg = 1 + Math.floor(Math.random() * SEGMENTS);
       const { won, payout } = settle(seg, points);
-      if (payout > 0) demoWallet.gain(payout);
       spinTo(seg, points, payout);
       void won;
       return;
@@ -155,8 +156,9 @@ export function WheelGame() {
     }
     operationKey.current = null;
     const payload = data as { segment: number; payout_points: number; balance?: number };
-    if (typeof payload.balance === "number") setWallet(payload.balance);
-    spinTo(Number(payload.segment), points, Number(payload.payout_points));
+    // The balance lands with the result, not with the tap: applying it while the
+    // wheel is still spinning gives the outcome away early.
+    spinTo(Number(payload.segment), points, Number(payload.payout_points), payload.balance);
   };
 
   const colorOptions: { value: Color; label: string; mult: number; chance: string }[] = [

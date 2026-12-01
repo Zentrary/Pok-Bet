@@ -55,7 +55,7 @@ export function DiceGame() {
     points <= maxStake &&
     (demo ? points <= demoWallet.balance : Boolean(profile) && (wallet === null || points <= wallet));
 
-  const animateRoll = (result: number, won: boolean, payout: number, stakeValue: number) => {
+  const animateRoll = (result: number, won: boolean, payout: number, stakeValue: number, balanceAfter?: number) => {
     if (rafRef.current) cancelAnimationFrame(rafRef.current);
     setOutcome(null);
     const started = performance.now();
@@ -77,6 +77,7 @@ export function DiceGame() {
         setBanner({ won: false, text: result.toFixed(2), sub: `-${fmt(stakeValue)} ${th ? "พอยต์" : "points"}` });
       }
       if (demo) {
+        if (payout > 0) demoWallet.gain(payout);
         setDemoRounds((r) =>
           [
             {
@@ -90,6 +91,7 @@ export function DiceGame() {
           ].slice(0, 8),
         );
       } else {
+        if (typeof balanceAfter === "number") setWallet(balanceAfter);
         void reloadHistory();
       }
     };
@@ -107,7 +109,6 @@ export function DiceGame() {
       const result = Math.floor(Math.random() * 10000) / 100;
       const won = result < chance;
       const payout = won ? Math.floor(points * mult) : 0;
-      if (payout > 0) demoWallet.gain(payout);
       setRoll(result);
       animateRoll(result, won, payout, points);
       setBusy(false);
@@ -129,9 +130,10 @@ export function DiceGame() {
     }
     operationKey.current = null;
     const payload = data as { roll: number; won: boolean; payout_points: number; balance?: number };
-    if (typeof payload.balance === "number") setWallet(payload.balance);
+    // The balance lands with the result, not with the tap: applying it while the
+    // roll is still counting up gives the outcome away early.
     setRoll(Number(payload.roll));
-    animateRoll(Number(payload.roll), payload.won, Number(payload.payout_points), points);
+    animateRoll(Number(payload.roll), payload.won, Number(payload.payout_points), points, payload.balance);
   };
 
   const shownRoll = roll === null ? 0 : displayRoll;
