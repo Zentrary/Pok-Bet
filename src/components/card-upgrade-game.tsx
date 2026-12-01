@@ -22,6 +22,9 @@ import {
   Zap,
 } from "lucide-react";
 import { CardImage } from "@/components/card-image";
+import { PlayModeToggle } from "@/components/play-mode-toggle";
+import { StakeAmountInput } from "@/components/stake-amount-input";
+import { useDemoWallet, usePlayMode } from "@/lib/demo";
 import { UpgradeDial, type DialOutcome } from "@/components/upgrade-dial";
 import { PriceFilterBar, type PriceRange, type PriceSort } from "@/components/price-filter-bar";
 import { FilterDrawer } from "@/components/filter-drawer";
@@ -162,6 +165,16 @@ export function CardUpgradeGame() {
   const confirm = useConfirm();
   const router = useRouter();
   const th = lang === "th";
+  // CHANGED (Round 50): demo mode — the stake is a pretend point value fed through the
+  // exact same odds/target machinery; no vault cards are ever touched.
+  const { demo } = usePlayMode();
+  const demoWallet = useDemoWallet();
+  const demoSpend = demoWallet.spend;
+  const demoGain = demoWallet.gain;
+  const demoBalance = demoWallet.balance;
+  const [demoStakeText, setDemoStakeText] = useState("");
+  const demoStake = Math.max(0, Math.floor(Number(demoStakeText) || 0));
+  const [demoItems, setDemoItems] = useState<HistoryItem[]>([]);
   const AGE_GATE_KEY = useMemo(() => (profile ? `tcg_age_gate_v1_${profile.id}` : null), [profile]);
 
   const [config, setConfig] = useState<UpgradeConfig>(DEFAULT_CONFIG);
@@ -181,6 +194,7 @@ export function CardUpgradeGame() {
   // production card-upgrade site. The confirm is opt-out, never opt-in-hidden.
   const [fastPlay, setFastPlay] = useState(false);
   const [history, setHistory] = useState<History | null>(null);
+  const shownHistory: History | null = demo ? { me: null, items: demoItems } : history;
   const [busy, setBusy] = useState(false);
   // Age gate: asked once per browser once an adult age is on the profile; the profile
   // age itself is the authority, so a stored gate answer keeps the popup away.
@@ -226,8 +240,11 @@ export function CardUpgradeGame() {
   const autoChosen = useRef(true);
 
   const submittedValue = useMemo(
-    () => selectedInputs.reduce((sum, card) => sum + Number(card.buyback_points_snapshot || 0), 0),
-    [selectedInputs],
+    () =>
+      demo
+        ? demoStake
+        : selectedInputs.reduce((sum, card) => sum + Number(card.buyback_points_snapshot || 0), 0),
+    [demo, demoStake, selectedInputs],
   );
   const safeMaxChance = Math.max(1, Math.min(70, Math.floor(config.maxChance || 50)));
   const safeDifficulty = Math.max(25, Math.min(200, Math.floor(config.difficultyPercent || 82)));
@@ -383,20 +400,30 @@ export function CardUpgradeGame() {
   };
 
   // The gate shows on entry and again if a player dismisses it without answering "yes".
-  const showAgeGate = Boolean(profile && config.enabled && ageGate.ready && !ageGate.confirmed);
+  const showAgeGate = !demo && Boolean(profile && config.enabled && ageGate.ready && !ageGate.confirmed);
 
-  const canPlay = Boolean(
-    profile &&
-      isAdult &&
-      ageGate.confirmed &&
-      config.enabled &&
-
-      !configLoading &&
-      !busy &&
-      selectedInputs.length > 0 &&
-      selectedTarget &&
-      targetIsEligible,
-  );
+  const canPlay = demo
+    ? Boolean(
+        config.enabled &&
+          !configLoading &&
+          !busy &&
+          !pending &&
+          demoStake > 0 &&
+          demoStake <= demoBalance &&
+          selectedTarget &&
+          targetIsEligible,
+      )
+    : Boolean(
+        profile &&
+          isAdult &&
+          ageGate.confirmed &&
+          config.enabled &&
+          !configLoading &&
+          !busy &&
+          selectedInputs.length > 0 &&
+          selectedTarget &&
+          targetIsEligible,
+      );
 
   useEffect(() => {
     let mounted = true;
@@ -639,6 +666,51 @@ export function CardUpgradeGame() {
   }, [loadHistory, pending, resetBoard]);
 
   const attemptUpgrade = async () => {
+    // CHANGED (Round 50): demo attempt — same chance formula, rolled locally; the stake
+    // leaves the pretend wallet and a win credits the target's value back to it.
+    if (demo) {
+      if (!selectedTarget || !targetIsEligible || demoStake <= 0 || busy || pending) return;
+      const target = selectedTarget;
+      const chance = estimatedChance;
+      demoSpend(demoStake);
+      const roll = 1 + Math.floor(Math.random() * 100);
+      const success = roll <= chance;
+      if (success) demoGain(target.buyback_points);
+      const attempt: UpgradeResponse = {
+        ok: true,
+        success,
+        chance,
+        submitted_value: demoStake,
+        target_value: target.buyback_points,
+        multiplier: target.buyback_points / Math.max(1, demoStake),
+        consumed_count: 0,
+        reward_vault_id: null,
+      };
+      setDemoItems((items) =>
+        [
+          {
+            created_at: new Date().toISOString(),
+            success,
+            chance,
+            roll,
+            submitted_value: demoStake,
+            target_value: target.buyback_points,
+            reward_name: success ? target.name : null,
+            reward_image: success ? target.image_small : null,
+          },
+          ...items,
+        ].slice(0, 8),
+      );
+      setRoundSettled(false);
+      setPending({ attempt, target });
+      setDialOutcome({
+        success,
+        chance,
+        multiplier: target.buyback_points / Math.max(1, demoStake),
+        id: Date.now(),
+      });
+      return;
+    }
     if (!profile || !selectedTarget || !targetIsEligible || selectedInputs.length === 0) return;
     if (busy || pending) return; // one attempt at a time: busy covers the RPC, pending the spin
     if (!isAdult) {
@@ -733,8 +805,8 @@ export function CardUpgradeGame() {
   const settleAttempt = useCallback(() => {
     setPending(null);
     setRoundSettled(true);
-    void loadHistory();
-  }, [loadHistory]);
+    if (!demo) void loadHistory();
+  }, [demo, loadHistory]);
 
 
   const filterSelect = (value: string, onChange: (value: string) => void, label: string, options: { value: string; label: string }[], placeholder: string) => (
@@ -823,6 +895,8 @@ export function CardUpgradeGame() {
         </Badge>
       </div>
 
+      <PlayModeToggle th={th} />
+
       {!config.enabled && (
         <div role="status" className="mt-4 flex items-center gap-2.5 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3 text-xs text-white/55">
           <LockKeyhole className="h-4 w-4 shrink-0" />
@@ -831,6 +905,36 @@ export function CardUpgradeGame() {
       )}
 
       <div className="mt-3 grid min-h-0 flex-1 gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,340px)_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)] lg:gap-3">
+        {demo ? (
+          <Card className="order-2 flex min-h-0 flex-col overflow-hidden p-4 lg:order-1">
+            <div className="flex items-center gap-2 text-sm font-semibold text-white/85">
+              <Layers className="h-4 w-4 text-violet-200" />
+              {th ? "เดิมพันเดโม่" : "Demo stake"}
+            </div>
+            <div className="mt-3">
+              <StakeAmountInput
+                label={th ? "มูลค่าเดิมพัน (พอยต์จำลอง)" : "Stake value (pretend points)"}
+                value={demoStakeText}
+                onChange={setDemoStakeText}
+                disabled={busy || Boolean(pending)}
+                th={th}
+                accent="#7c5cff"
+                min={1}
+                max={demoBalance}
+              />
+            </div>
+            <div className="mt-3 rounded-lg border border-white/[0.07] bg-black/25 px-3 py-2 text-[10px] leading-4 text-white/50">
+              {th
+                ? "โหมดเดโม่ใช้มูลค่านี้แทนการ์ดในคลัง — เลือกการ์ดเป้าหมายจากแผงขวา แล้วกดอัปเกรดได้เลย โอกาสสำเร็จคิดด้วยสูตรเดียวกับของจริง"
+                : "Demo mode uses this value instead of vault cards — pick a target on the right and upgrade. The odds use the exact real formula."}
+            </div>
+            <div className="mt-3 flex items-center justify-between rounded-lg border border-violet/25 bg-violet/10 px-3 py-2">
+              <span className="text-[10px] text-violet-100/60">{th ? "มูลค่าที่ส่ง" : "Submitted"}</span>
+              <span className="font-display text-base font-extrabold tabular-nums text-violet-100">{fmt(submittedValue)}</span>
+            </div>
+          </Card>
+        ) : (
+          <>
         {/* ---------- vault / submitted cards ---------- */}
         <Card className="order-2 flex min-h-0 flex-col overflow-hidden p-0 lg:order-1">
           <div className="flex items-center justify-between gap-2 border-b border-white/[0.07] px-4 py-3">
@@ -976,6 +1080,8 @@ export function CardUpgradeGame() {
             )}
           </div>
         </Card>
+          </>
+        )}
 
         {/* ---------- odds wheel + action ---------- */}
         <Card className="order-1 flex min-h-0 flex-col overflow-hidden p-0 lg:order-2">
@@ -1270,19 +1376,21 @@ export function CardUpgradeGame() {
 
           {/* compact history strip: totals + last three rolls, inside the third column so the
               whole board fits one screen without scrolling the page */}
-          {profile && history && history.me && history.me.attempts > 0 && (
+          {((profile && history && history.me && history.me.attempts > 0) || (demo && demoItems.length > 0)) && (
             <div className="shrink-0 border-t border-white/[0.07] px-3 py-2">
               <div className="flex items-center justify-between gap-2">
                 <span className="flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-white/35">
                   <History className="h-3 w-3 text-gold/70" /> {t("games.upgrade.historyTitle")}
                 </span>
                 <span className="text-[10px] tabular-nums text-white/30">
-                  {fmt(history.me.attempts)} · {Math.round((history.me.wins / Math.max(1, history.me.attempts)) * 100)}% · x{Number(history.me.best_multiplier || 0).toFixed(1)}
+                  {history?.me
+                    ? `${fmt(history.me.attempts)} · ${Math.round((history.me.wins / Math.max(1, history.me.attempts)) * 100)}% · x${Number(history.me.best_multiplier || 0).toFixed(1)}`
+                    : `${demoItems.length} ${th ? "รอบเดโม่" : "demo rounds"}`}
                 </span>
               </div>
-              {history.items.length > 0 && (
+              {shownHistory && shownHistory.items.length > 0 && (
                 <div className="mt-1.5 grid grid-cols-3 gap-1.5">
-                  {history.items.slice(0, 3).map((item) => {
+                  {shownHistory.items.slice(0, 3).map((item) => {
                     const mult = item.submitted_value > 0 ? item.target_value / item.submitted_value : 0;
                     return (
                       <div

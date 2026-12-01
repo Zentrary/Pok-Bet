@@ -5,6 +5,9 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, Box, Check, Percent, ShieldQuestion } from "lucide-react";
 import { CardImage } from "@/components/card-image";
 import { EMPTY_STAKE, StakeBuilder, ConfigWarning, type StakeValue } from "@/components/stake-builder";
+import { PlayModeToggle } from "@/components/play-mode-toggle";
+import { StakeAmountInput } from "@/components/stake-amount-input";
+import { randomDemoCard, useDemoWallet, usePlayMode } from "@/lib/demo";
 import { useConfirm } from "@/components/confirm";
 import { useAuth, useToast } from "@/components/providers";
 import { Badge, Button, Card, Skeleton } from "@/components/ui";
@@ -58,6 +61,15 @@ export function CaseBreakGame() {
 
   const { config, loading: configLoading, usingDefaults: warnedDefaults, tierName, tierColor } = useGameConfig();
   const { rows: history, reload: reloadHistory } = useRoundHistory("casebreak", profile?.id ?? null);
+  // CHANGED (Round 50): demo mode — stake pretend points, win a catalog card on display
+  const { demo } = usePlayMode();
+  const demoWallet = useDemoWallet();
+  const demoSpend = demoWallet.spend;
+  const demoGain = demoWallet.gain;
+  const demoBalance = demoWallet.balance;
+  const [demoText, setDemoText] = useState("");
+  const demoAmount = Math.max(0, Math.floor(Number(demoText) || 0));
+  const [demoRounds, setDemoRounds] = useState<{ created_at: string; won: boolean; stake_value: number; payout_value: number }[]>([]);
   const [stake, setStake] = useState<StakeValue>(EMPTY_STAKE);
   const [phase, setPhase] = useState<Phase>("idle");
   const [result, setResult] = useState<CaseResult | null>(null);
@@ -85,6 +97,78 @@ export function CaseBreakGame() {
     setPhase("idle");
     setResult(null);
     operationKey.current = null;
+  };
+
+  const demoCanPlay =
+    demo &&
+    config.casebreak_enabled &&
+    !configLoading &&
+    !busy &&
+    phase === "idle" &&
+    demoAmount >= config.min_points &&
+    demoAmount <= demoBalance;
+
+  // CHANGED (Round 50): the demo round — same edge math; the prize is a real catalog card
+  // drawn from the same value window, shown for display and credited as pretend points.
+  const demoPlay = async () => {
+    if (!demoCanPlay) return;
+    setBusy(true);
+    demoSpend(demoAmount);
+    const target = Math.max(1, Math.floor((demoAmount * (100 - edge)) / 100));
+    let card = await randomDemoCard(null, Math.floor(target * 0.5), Math.ceil(target * 1.6));
+    if (!card) card = await randomDemoCard(null, 1, target * 3);
+    setBusy(false);
+    if (!card) {
+      demoGain(demoAmount);
+      push(th ? "หาการ์ดตัวอย่างไม่เจอ คืนยอดเดโม่ให้แล้ว" : "No sample card found — demo stake refunded", "error");
+      return;
+    }
+    const payload: CaseResult = {
+      ok: true,
+      stake_value: demoAmount,
+      cards_in: 0,
+      points_in: demoAmount,
+      rtp_percent: 100 - edge,
+      target_value: target,
+      payout_value: card.buyback_points,
+      card: {
+        vault_item_id: "demo",
+        card_id: card.id,
+        name: card.name,
+        image_small: card.image_small,
+        image_large: card.image_large,
+        tier: card.rarity_tier,
+        buyback_points: card.buyback_points,
+      },
+    };
+    setResult(payload);
+    setStake({ ...EMPTY_STAKE, points: demoAmount, stakeValue: demoAmount, ready: true });
+    setPhase("shaking");
+    sfx.open();
+    timers.current.push(
+      window.setTimeout(() => {
+        setPhase("bursting");
+        sfx.tear();
+      }, SHAKE_MS),
+    );
+    timers.current.push(
+      window.setTimeout(() => {
+        setPhase("revealed");
+        sfx.reveal(card.rarity_tier ?? "rare");
+        demoGain(card.buyback_points);
+        setDemoRounds((rows) =>
+          [
+            {
+              created_at: new Date().toISOString(),
+              won: card.buyback_points >= demoAmount,
+              stake_value: demoAmount,
+              payout_value: card.buyback_points,
+            },
+            ...rows,
+          ].slice(0, 8),
+        );
+      }, SHAKE_MS + OPEN_MS),
+    );
   };
 
   const play = async () => {
@@ -190,8 +274,39 @@ export function CaseBreakGame() {
         </Badge>
       </div>
 
+      <PlayModeToggle th={th} />
+
       <div className="relative mt-5 grid gap-4 lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)]">
         <Card className="p-3 lg:sticky lg:top-4 lg:self-start">
+          {demo ? (
+            <>
+              <StakeAmountInput
+                label={th ? "มูลค่ากองเดโม่ (พอยต์จำลอง)" : "Demo case value (pretend points)"}
+                value={demoText}
+                onChange={setDemoText}
+                disabled={busy || phase !== "idle"}
+                th={th}
+                accent="#22d3ee"
+                min={config.min_points}
+                max={demoBalance}
+              />
+              <div className="mt-2 flex items-center justify-between rounded-lg border border-white/10 bg-white/[0.02] px-2.5 py-2 text-[10px]">
+                <span className="flex items-center gap-1.5 text-white/55">
+                  <Percent className="h-3 w-3" /> {th ? "คาดว่าจะได้" : "Expected"}
+                </span>
+                <span className="font-mono text-xs font-bold tabular-nums text-cyan">
+                  {fmt(Math.max(1, Math.floor((demoAmount * (100 - edge)) / 100)))}
+                </span>
+              </div>
+              <Button className="mt-2 w-full" variant="gold" size="lg" loading={busy} disabled={!demoCanPlay} onClick={() => void demoPlay()}>
+                <Box className="h-4 w-4" /> {th ? "ทุบกอง (เดโม่)" : "Break the case (demo)"}
+              </Button>
+              <p className="mt-2 text-[9.5px] leading-4 text-amber-200/60">
+                {th ? "โหมดเดโม่: ใช้พอยต์จำลองแทนการ์ดจริง การ์ดที่เปิดได้เป็นตัวอย่าง ไม่เข้าคลัง" : "Demo: pretend points stand in for cards; the prize card is a sample and is not granted."}
+              </p>
+            </>
+          ) : (
+            <>
           <StakeBuilder
             userId={profile?.id ?? null}
             config={config}
@@ -221,6 +336,8 @@ export function CaseBreakGame() {
             >
               {th ? "เข้าสู่ระบบเพื่อเล่น" : "Sign in to play"}
             </Link>
+          )}
+            </>
           )}
         </Card>
 
@@ -387,15 +504,15 @@ export function CaseBreakGame() {
           <span className="text-[10px] font-semibold uppercase tracking-[0.16em] text-white/55">
             {th ? "รอบล่าสุด" : "Recent rounds"}
           </span>
-          <span className="text-[10px] tabular-nums text-white/55">{history.length}</span>
+          <span className="text-[10px] tabular-nums text-white/55">{(demo ? demoRounds : history).length}</span>
         </div>
-        {history.length === 0 ? (
+        {(demo ? demoRounds : history).length === 0 ? (
           <p className="mt-3 text-center text-[11px] text-white/55">
             {profile ? (th ? "ยังไม่มีประวัติ" : "No rounds yet") : th ? "เข้าสู่ระบบเพื่อเก็บประวัติ" : "Sign in to keep a history"}
           </p>
         ) : (
           <div className="mt-2 grid gap-1 sm:grid-cols-2 lg:grid-cols-4">
-            {history.map((row, index) => {
+            {(demo ? demoRounds : history).map((row, index) => {
               const delta = Number(row.payout_value) - Number(row.stake_value);
               return (
                 <div

@@ -5,6 +5,9 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, ShieldQuestion, Sparkles, X, Zap } from "lucide-react";
 import { CardImage } from "@/components/card-image";
 import { StakeBuilder, EMPTY_STAKE, ConfigWarning, type StakeValue } from "@/components/stake-builder";
+import { PlayModeToggle } from "@/components/play-mode-toggle";
+import { StakeAmountInput } from "@/components/stake-amount-input";
+import { randomDemoCard, useDemoWallet, usePlayMode } from "@/lib/demo";
 import { useAuth, useToast } from "@/components/providers";
 import { Badge, Button, Card, Skeleton } from "@/components/ui";
 import { useI18n } from "@/lib/i18n";
@@ -23,6 +26,11 @@ import { useGameConfig, useRoundHistory } from "@/lib/use-game-config";
  */
 
 const TIER_ORDER = ["common", "uncommon", "rare", "ultra", "illustration", "secret"] as const;
+
+/** Demo-only roll, kept at module scope (client simulation; real rounds roll server-side). */
+function rollPercent() {
+  return Math.random() * 100;
+}
 const REQUIRED = 5;
 const ANIM_MS = 2100;
 
@@ -50,6 +58,18 @@ export function TradeUpGame() {
 
   const { config, loading: configLoading, usingDefaults: warnedDefaults, tierName, tierColor } = useGameConfig();
   const { rows: history, reload: reloadHistory } = useRoundHistory("tradeup", profile?.id ?? null);
+  // CHANGED (Round 50): demo mode — pretend points stand in for the five cards
+  const { demo } = usePlayMode();
+  const demoWallet = useDemoWallet();
+  const demoSpend = demoWallet.spend;
+  const demoGain = demoWallet.gain;
+  const demoBalance = demoWallet.balance;
+  const [demoText, setDemoText] = useState("");
+  const demoAmount = Math.max(0, Math.floor(Number(demoText) || 0));
+  const [demoTier, setDemoTier] = useState<string>("common");
+  const [demoRounds, setDemoRounds] = useState<
+    { created_at: string; won: boolean; stake_value: number; payout_value: number; detail: { tier_from: string; tier_to: string } }[]
+  >([]);
   const [stake, setStake] = useState<StakeValue>(EMPTY_STAKE);
   const [phase, setPhase] = useState<Phase>("idle");
   const [result, setResult] = useState<TradeUpResult | null>(null);
@@ -74,7 +94,7 @@ export function TradeUpGame() {
    * Trade-Up is also cards-only now — the points top-up was removed by owner request, and the
    * server refuses points stakes for this game.
    */
-  const pickedTier = stake.tier ?? null;
+  const pickedTier = demo ? demoTier : (stake.tier ?? null);
   const [refreshSignal, setRefreshSignal] = useState(0);
 
   const targetTier = pickedTier && pickedTier !== "mixed" ? nextTierOf(pickedTier) : null;
@@ -83,7 +103,7 @@ export function TradeUpGame() {
   // best card that tier holds. The server refuses it (STAKE_ABOVE_TIER); mirror the cap here so
   // the player sees the limit and cannot burn points on a round that can only lose value.
   const tierCap = pickedTier ? Number(config.tradeup_tier_caps?.[pickedTier] ?? 0) : 0;
-  const overCap = tierCap > 0 && stake.stakeValue > tierCap;
+  const overCap = tierCap > 0 && (demo ? demoAmount : stake.stakeValue) > tierCap;
   const canPlay =
     Boolean(profile) &&
     config.tradeup_enabled &&
@@ -102,6 +122,84 @@ export function TradeUpGame() {
     setPhase("idle");
     setResult(null);
     operationKey.current = null;
+  };
+
+  const demoCanPlay =
+    demo &&
+    config.tradeup_enabled &&
+    !configLoading &&
+    !busy &&
+    phase === "idle" &&
+    Boolean(targetTier) &&
+    demoAmount >= config.min_points &&
+    demoAmount <= demoBalance &&
+    !overCap;
+
+  // CHANGED (Round 50): the demo round — same success chance (100 − fee), same tier
+  // ladder; a win draws a real catalog card of the next tier for display.
+  const demoPlay = async () => {
+    if (!demoCanPlay || !targetTier) return;
+    setBusy(true);
+    demoSpend(demoAmount);
+    const won = rollPercent() < chance;
+    let card = null as Awaited<ReturnType<typeof randomDemoCard>>;
+    if (won) {
+      card = await randomDemoCard(targetTier, 1, Math.max(100, tierCap || demoAmount * 2));
+      if (!card) card = await randomDemoCard(targetTier);
+    }
+    setBusy(false);
+    const payload: TradeUpResult = {
+      ok: true,
+      won: won && Boolean(card),
+      chance_percent: chance,
+      tier_from: demoTier,
+      tier_to: targetTier,
+      stake_value: demoAmount,
+      cards_in: REQUIRED,
+      points_in: demoAmount,
+      payout_value: won && card ? card.buyback_points : 0,
+      card:
+        won && card
+          ? {
+              id: card.id,
+              card_name: card.name,
+              tier: card.rarity_tier ?? targetTier,
+              image_small: card.image_small,
+              image_large: card.image_large,
+              value: card.buyback_points,
+            }
+          : null,
+      balance: 0,
+    };
+    setResult(payload);
+    setPhase("forging");
+    sfx.tear();
+    timers.current.push(
+      window.setTimeout(() => {
+        setPhase("revealing");
+        if (payload.won) sfx.reveal(payload.card?.tier ?? "rare");
+        else sfx.land(false);
+      }, ANIM_MS),
+    );
+    timers.current.push(
+      window.setTimeout(() => {
+        setPhase("done");
+        if (payload.won && card) demoGain(card.buyback_points);
+        setDemoRounds((rows) =>
+          [
+            {
+              created_at: new Date().toISOString(),
+              won: payload.won,
+              stake_value: demoAmount,
+              payout_value: payload.payout_value,
+              detail: { tier_from: demoTier, tier_to: targetTier },
+            },
+            ...rows,
+          ].slice(0, 8),
+        );
+        timers.current.push(window.setTimeout(resetBoard, 3500));
+      }, ANIM_MS + 900),
+    );
   };
 
   const play = async () => {
@@ -217,9 +315,73 @@ export function TradeUpGame() {
         </Badge>
       </div>
 
+      <PlayModeToggle th={th} />
+
       <div className="relative mt-5 grid gap-4 lg:grid-cols-[minmax(0,340px)_minmax(0,1fr)]">
         {/* ── left: stake ──────────────────────────────────────────────── */}
         <Card className="p-3 lg:sticky lg:top-4 lg:self-start">
+          {demo ? (
+            <>
+              <div className="mb-1.5 text-[10px] font-semibold uppercase tracking-wider text-white/55">
+                {th ? "ระดับต้นทาง (เดโม่)" : "From tier (demo)"}
+              </div>
+              <div className="grid grid-cols-3 gap-1">
+                {TIER_ORDER.slice(0, -1).map((code) => (
+                  <button
+                    key={code}
+                    type="button"
+                    disabled={busy || phase !== "idle"}
+                    aria-pressed={demoTier === code}
+                    onClick={() => setDemoTier(code)}
+                    className={`h-8 rounded-lg border text-[10px] font-bold transition disabled:opacity-40 ${
+                      demoTier === code
+                        ? "bg-violet/15 text-white"
+                        : "border-white/10 bg-white/[0.03] text-white/55 hover:text-white/80"
+                    }`}
+                    style={demoTier === code ? { borderColor: `${tierColor(code)}99` } : undefined}
+                  >
+                    <span style={{ color: tierColor(code) }}>{tierName(code, th)}</span>
+                  </button>
+                ))}
+              </div>
+              <div className="mt-3">
+                <StakeAmountInput
+                  label={th ? "มูลค่าเดิมพัน (พอยต์จำลอง)" : "Stake value (pretend points)"}
+                  value={demoText}
+                  onChange={setDemoText}
+                  disabled={busy || phase !== "idle"}
+                  th={th}
+                  accent="#7c5cff"
+                  min={config.min_points}
+                  max={demoBalance}
+                />
+              </div>
+              <div className="mt-2 rounded-lg border border-emerald-400/20 bg-emerald-400/[0.05] px-2.5 py-2 text-[10px] leading-4 text-emerald-200/70">
+                {th
+                  ? `พร้อมแลก: ${tierName(demoTier, th)} → ${tierName(targetTier, th)} · โอกาส ${chance.toFixed(0)}%`
+                  : `Ready: ${tierName(demoTier, th)} → ${tierName(targetTier, th)} · ${chance.toFixed(0)}% chance`}
+              </div>
+              {overCap && (
+                <p className="mt-1.5 text-[10px] leading-4 text-amber-200/80">
+                  {th ? `เดิมพันเกินเพดานระดับเป้าหมาย ${fmt(tierCap)}` : `Stake is over the target tier ceiling of ${fmt(tierCap)}`}
+                </p>
+              )}
+              <Button
+                className="mt-2 w-full"
+                variant="gold"
+                size="lg"
+                loading={busy}
+                disabled={!demoCanPlay}
+                onClick={() => void demoPlay()}
+              >
+                <Zap className="h-4 w-4" /> {th ? "แลกขั้น (เดโม่)" : "Trade up (demo)"}
+              </Button>
+              <p className="mt-2 text-[9.5px] leading-4 text-amber-200/60">
+                {th ? "โหมดเดโม่: ใช้พอยต์จำลองแทนการ์ด 5 ใบ การ์ดที่ได้เป็นตัวอย่าง ไม่เข้าคลัง" : "Demo: pretend points stand in for the 5 cards; the prize is a sample and is not granted."}
+              </p>
+            </>
+          ) : (
+            <>
           <StakeBuilder
             userId={profile?.id ?? null}
             config={config}
@@ -291,6 +453,8 @@ export function TradeUpGame() {
             >
               {th ? "เข้าสู่ระบบเพื่อเล่น" : "Sign in to play"}
             </Link>
+          )}
+            </>
           )}
         </Card>
 
@@ -376,12 +540,22 @@ export function TradeUpGame() {
                   </div>
                 </div>
                 <h2 className="mt-4 font-display text-lg font-bold text-white/85">
-                  {th ? "เลือก 5 การ์ดระดับเดียวกัน" : "Pick 5 cards of one tier"}
+                  {demo
+                    ? th
+                      ? "โหมดเดโม่ — เลือกระดับและยอดเดิมพัน"
+                      : "Demo — pick a tier and a stake"
+                    : th
+                      ? "เลือก 5 การ์ดระดับเดียวกัน"
+                      : "Pick 5 cards of one tier"}
                 </h2>
                 <p className="mt-1.5 max-w-sm text-xs leading-5 text-white/55">
-                  {th
-                    ? "การ์ดจะหลอมรวมกันเป็น 1 ใบในระดับถัดไป ถ้าพลาดการ์ดหายทั้งหมด"
-                    : "They melt into one card of the next tier. Miss, and the cards are gone."}
+                  {demo
+                    ? th
+                      ? "พอยต์จำลองแทนการ์ด 5 ใบ โอกาสสำเร็จเท่าของจริงทุกอย่าง"
+                      : "Pretend points stand in for the 5 cards; the odds are exactly the real ones."
+                    : th
+                      ? "การ์ดจะหลอมรวมกันเป็น 1 ใบในระดับถัดไป ถ้าพลาดการ์ดหายทั้งหมด"
+                      : "They melt into one card of the next tier. Miss, and the cards are gone."}
                 </p>
                 <div className="mt-4 flex items-center gap-2 text-[10px] text-white/55">
                   <span className="rounded-md border border-white/10 px-2 py-1">5 {th ? "ใบ" : "cards"}</span>
@@ -521,13 +695,13 @@ export function TradeUpGame() {
               <span className="text-[10px] font-semibold uppercase tracking-[0.16em] text-white/55">
                 {th ? "รอบล่าสุด" : "Recent rounds"}
               </span>
-              <span className="text-[10px] text-white/55">{history.length}</span>
+              <span className="text-[10px] text-white/55">{(demo ? demoRounds : history).length}</span>
             </div>
-            {history.length === 0 ? (
+            {(demo ? demoRounds : history).length === 0 ? (
               <p className="mt-3 text-center text-[11px] text-white/55">{th ? "ยังไม่มีประวัติ" : "No rounds yet"}</p>
             ) : (
               <div className="mt-2 space-y-1">
-                {history.map((row, index) => (
+                {(demo ? demoRounds : history).map((row, index) => (
                   <div
                     key={`${row.created_at}-${index}`}
                     className="flex items-center justify-between gap-2 rounded-lg border border-white/[0.06] bg-black/20 px-2.5 py-1.5 text-[10px]"

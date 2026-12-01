@@ -228,11 +228,6 @@ export function AdminEconomyPanel() {
                 {th ? "จ่ายคืนเฉลี่ย" : "Avg payout"} {payout.toFixed(1)}%
               </Badge>
             </div>
-            <p className="mt-1 max-w-2xl text-[11px] leading-4 text-white/40">
-              {th
-                ? "คำนวณจากน้ำหนักดรอปจริงคูณราคาการ์ดจริง — ตัวเลขเดียวกับที่ระบบจ่ายให้ผู้เล่น ถ้าจ่ายคืนเกินเป้า ที่นี่จะขึ้นสีแดง"
-                : "Computed from real drop weights against real card prices — the same maths the game pays out. Anything above target turns red here."}
-            </p>
           </div>
         </div>
         <Button variant="ghost" onClick={() => void load()} loading={loading}>
