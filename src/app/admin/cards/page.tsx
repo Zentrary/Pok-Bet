@@ -19,6 +19,7 @@ type CardRow = {
   buyback_points: number | null;
   buyback_override: boolean | null;
   is_chase: boolean | null;
+  image_status: string | null;
 };
 
 type Series = { id: string; name: string };
@@ -36,7 +37,7 @@ export default function AdminCards() {
   const [seriesId, setSeriesId] = useState("");
   const [setId, setSetId] = useState("");
   const [tier, setTier] = useState("");
-  const [quick, setQuick] = useState<"all" | "chase" | "override">("all");
+  const [quick, setQuick] = useState<"all" | "chase" | "override" | "noimage">("all");
   const [sort, setSort] = useState<"name" | "price" | "buyback">("name");
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
@@ -59,11 +60,12 @@ export default function AdminCards() {
     setRows(null);
     let query = supabase
       .from("tcg_cards")
-      .select("id,name,local_id,set_id,rarity,rarity_tier,image_small,market_price_thb,buyback_points,buyback_override,is_chase", { count: "exact" });
+      .select("id,name,local_id,set_id,rarity,rarity_tier,image_small,market_price_thb,buyback_points,buyback_override,is_chase,image_status", { count: "exact" });
     if (setId) query = query.eq("set_id", setId);
     if (tier) query = query.eq("rarity_tier", tier);
     if (quick === "chase") query = query.eq("is_chase", true);
     if (quick === "override") query = query.eq("buyback_override", true);
+    if (quick === "noimage") query = query.eq("image_status", "missing");
     const needle = q.trim();
     if (needle) {
       query = query.or(`name.ilike.%${needle}%,local_id.ilike.%${needle}%`);
@@ -108,6 +110,26 @@ export default function AdminCards() {
     }
     push(th ? "อัปเดตราคาขายคืนแล้ว" : "Buyback updated", "success");
     setEditing(null);
+    void search();
+  };
+
+  /**
+   * Round 55: park / restore one card. Status lives in image_status, the same flag the
+   * pack picker reads — parked cards stay in the catalog and in players' vaults; they
+   * just stop dropping while their scan is missing (or while the operator says so).
+   */
+  const toggleEnabled = async () => {
+    if (!editing || busy) return;
+    const enable = editing.image_status === "missing";
+    setBusy(true);
+    const { error } = await supabase.rpc("tcg_admin_set_card_enabled", { p_card: editing.id, p_enabled: enable });
+    setBusy(false);
+    if (error) {
+      push(error.message, "error");
+      return;
+    }
+    push(enable ? (th ? "เปิดการ์ดใบนี้กลับมาแล้ว" : "Card restored") : (th ? "พักการ์ดใบนี้ไว้แล้ว — จะไม่ดรอปจากซอง" : "Card parked — it will not drop from packs"), "success");
+    setEditing({ ...editing, image_status: enable ? "ok" : "missing" });
     void search();
   };
 
@@ -193,6 +215,7 @@ export default function AdminCards() {
         {chip("all", th ? "ทั้งหมด" : "All")}
         {chip("chase", th ? "★ การ์ดเด่น (Chase)" : "★ Chase")}
         {chip("override", th ? "ตั้งราคาเอง (Override)" : "Price override")}
+        {chip("noimage", th ? "พักไว้ · ไม่มีรูป" : "Parked · no image")}
         <span className="ml-auto" />
         <Select
           value={sort}
@@ -221,7 +244,7 @@ export default function AdminCards() {
                 setEditing(c);
                 setValue(String(c.buyback_points ?? 0));
               }}
-              className="group relative overflow-hidden rounded-xl border border-white/8 bg-black/30 p-1.5 text-left transition hover:border-violet-400/50"
+              className={`group relative overflow-hidden rounded-xl border border-white/8 bg-black/30 p-1.5 text-left transition hover:border-violet-400/50 ${c.image_status === "missing" ? "opacity-60" : ""}`}
             >
               {c.image_small ? (
                 <img src={c.image_small} alt={c.name} className="aspect-[5/7] w-full rounded-lg object-contain" loading="lazy" />
@@ -235,6 +258,7 @@ export default function AdminCards() {
                   <span className="flex shrink-0 items-center gap-0.5 text-gold"><Coins className="h-3 w-3" />{fmt(c.buyback_points ?? 0)}</span>
                 </div>
                 <div className="mt-1 flex items-center gap-1">
+                  {c.image_status === "missing" && <Badge className="border-red-400/30 bg-red-500/10 px-1.5 py-0 text-[9px] text-red-300">{th ? "พักไว้ · ไม่มีรูป" : "parked · no image"}</Badge>}
                   {c.is_chase && <Star className="h-3 w-3 text-gold" />}
                   {c.buyback_override && <Badge className="border-violet-400/30 bg-violet-500/10 px-1.5 py-0 text-[9px] text-violet-200">{th ? "ตั้งเอง" : "override"}</Badge>}
                 </div>
@@ -275,6 +299,26 @@ export default function AdminCards() {
             {th ? "ราคาขายคืน (พอยต์)" : "Buyback value (pts)"}
             <Input className="mt-1" type="number" value={value} onChange={(e) => setValue(e.target.value)} />
           </label>
+          <button
+            type="button"
+            onClick={() => void toggleEnabled()}
+            disabled={busy}
+            className="mt-4 flex w-full items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.03] px-3.5 py-3 text-left transition hover:border-white/25 disabled:opacity-50"
+          >
+            <span>
+              <span className="block text-sm font-semibold text-white/85">
+                {editing?.image_status === "missing" ? (th ? "การ์ดใบนี้พักอยู่" : "This card is parked") : (th ? "การ์ดใบนี้เปิดใช้งานอยู่" : "This card is live")}
+              </span>
+              <span className="mt-0.5 block text-[11px] leading-4 text-white/40">
+                {editing?.image_status === "missing"
+                  ? th ? "ไม่ดรอปจากซองและเกมสุ่ม (การ์ดยังอยู่ครบในเว็บ/คลัง) — กดเพื่อเปิดกลับ" : "Out of every pack/game draw (still in the catalog and vaults) — tap to restore"
+                  : th ? "กดเพื่อพักการ์ด: หยุดดรอปจากซองทันที โดยไม่ลบการ์ดออกจากเว็บ" : "Tap to park it: stops dropping from packs at once, without deleting it"}
+              </span>
+            </span>
+            <span className={`relative h-6 w-11 shrink-0 rounded-full transition ${editing?.image_status === "missing" ? "bg-white/15" : "bg-emerald-500/80"}`}>
+              <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white transition-all ${editing?.image_status === "missing" ? "left-0.5" : "left-[22px]"}`} />
+            </span>
+          </button>
           <div className="mt-5 flex justify-end gap-2">
             <Button variant="ghost" onClick={() => setEditing(null)}>{th ? "ยกเลิก" : "Cancel"}</Button>
             <Button onClick={save} loading={busy}>{th ? "บันทึก" : "Save"}</Button>
