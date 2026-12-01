@@ -373,7 +373,7 @@ export function OpeningStudio({
               setSoundEnabled(v);
               if (v) {
                 unlockAudio();
-                sfx.click();
+                sfx.coin();
               }
             }}
             className="flex h-9 w-9 items-center justify-center rounded-full bg-white/10 text-white/70 hover:text-white"

@@ -128,7 +128,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 setSoundEnabled(v);
                 if (v) {
                   unlockAudio();
-                  sfx.click();
+                  sfx.coin();
                 }
               }}
               className="hidden h-9 w-9 items-center justify-center rounded-lg text-white/60 hover:bg-white/5 hover:text-white sm:flex"

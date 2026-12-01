@@ -45,6 +45,12 @@ function on() {
 
 function ac() {
   if (typeof window === "undefined") return null;
+  if (ctx && (ctx.state as string) === "closed") {
+    // a closed context can never make sound again — rebuild it (next gesture unlocks)
+    ctx = null;
+    master = null;
+    analyser = null;
+  }
   if (!ctx) {
     const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     if (!AC) return null;
@@ -86,8 +92,11 @@ export function unlockAudio() {
 function installUnlock() {
   if (unlockInstalled || typeof window === "undefined") return;
   unlockInstalled = true;
-  const events: Array<keyof WindowEventMap> = ["pointerdown", "touchstart", "touchend", "click", "keydown"];
+  const events: Array<keyof WindowEventMap> = ["pointerdown", "pointerup", "mousedown", "touchstart", "touchend", "click", "keydown"];
   for (const ev of events) window.addEventListener(ev, unlockAudio, { capture: true, passive: true });
+  window.addEventListener("focus", () => {
+    if (ctx && ctx.state !== "running") void ctx.resume();
+  });
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden && ctx && ctx.state !== "running") void ctx.resume();
   });
