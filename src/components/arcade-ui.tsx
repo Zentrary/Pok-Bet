@@ -1,0 +1,212 @@
+"use client";
+
+import Link from "next/link";
+import { useState } from "react";
+import { ArrowLeft, Coins, FlaskConical, History } from "lucide-react";
+import { PlayModeToggle } from "@/components/play-mode-toggle";
+import { Card } from "@/components/ui";
+import { useDeferredEffect } from "@/lib/use-deferred-effect";
+import { useI18n } from "@/lib/i18n";
+import type { RoundRow } from "@/lib/use-game-config";
+import { supabase } from "@/lib/supabase";
+import { cn, fmt } from "@/lib/utils";
+
+/**
+ * Shared chrome for the Round-52 arcade games (Plinko, Limbo, Dice, Wheel, Keno,
+ * Coin Flip, Hi-Lo, Tower, Blackjack, Chicken). Points-only, one RPC per action,
+ * demo simulated locally with the same maths. Everything game-specific lives in
+ * each game's stage; this file is the frame, the wallet read, the error voice and
+ * the history list so ten games do not grow ten copies of them.
+ */
+
+/** The signed-in player's real point balance (null while loading / signed out). */
+export function useArcadeWallet(profileId: string | null) {
+  const [wallet, setWallet] = useState<number | null>(null);
+  useDeferredEffect(() => {
+    if (!profileId) {
+      setWallet(null);
+      return;
+    }
+    void supabase
+      .from("tcg_wallets")
+      .select("balance_points")
+      .eq("user_id", profileId)
+      .maybeSingle()
+      .then(({ data }) => {
+        const balance = (data as { balance_points: number } | null)?.balance_points;
+        setWallet(balance === undefined || balance === null ? null : Number(balance));
+      });
+  }, [profileId]);
+  return { wallet, setWallet };
+}
+
+type RpcError = { message?: string } | null | undefined;
+
+/** One voice for every arcade RPC failure. */
+export function arcadeError(error: RpcError, th: boolean): string {
+  const m = error?.message ?? "";
+  if (m.includes("INSUFFICIENT_POINTS")) return th ? "พอยต์ไม่พอ" : "Not enough points";
+  if (m.includes("POINTS_BELOW_MIN")) return th ? "เดิมพันต่ำกว่าขั้นต่ำ" : "Stake below the minimum";
+  if (m.includes("STAKE_ABOVE_MAX")) return th ? "เดิมพันเกินเพดานของเกมนี้" : "Stake above this game's maximum";
+  if (m.includes("GAME_DISABLED")) return th ? "เกมปิดชั่วคราว" : "Game is disabled";
+  if (m.includes("DAILY_LIMIT_REACHED")) return th ? "ถึงเพดานรอบต่อวันแล้ว" : "Daily round limit reached";
+  if (m.includes("AGE_RESTRICTED") || m.includes("ACCOUNT_INACTIVE")) return th ? "บัญชีนี้ยังเล่นไม่ได้" : "This account cannot play yet";
+  if (m.includes("AUTH_REQUIRED")) return th ? "กรุณาเข้าสู่ระบบก่อน" : "Please sign in first";
+  if (m.includes("NO_PICKS_YET")) return th ? "ต้องทายถูกอย่างน้อย 1 ครั้งก่อนถอน" : "Get one right before cashing out";
+  if (m.includes("ROUND_NOT_FOUND")) return th ? "ไม่พบรอบนี้แล้ว" : "That round is gone";
+  if (m.includes("INVALID")) return th ? "ตัวเลือกไม่ถูกต้อง" : "Invalid choice";
+  return th ? "เกิดข้อผิดพลาด ลองอีกครั้ง" : "Something went wrong — try again";
+}
+
+/** Page frame: back link, title, the real/demo switch, stage + side panel. */
+export function ArcadeLayout({
+  title,
+  sub,
+  stage,
+  panel,
+}: {
+  title: string;
+  sub: string;
+  stage: React.ReactNode;
+  panel: React.ReactNode;
+}) {
+  const { lang } = useI18n();
+  return (
+    <div className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 sm:py-8">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="flex items-start gap-3">
+          <Link
+            href="/games"
+            className="mt-1 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-white/[0.04] text-white/60 transition hover:bg-white/10 hover:text-white"
+            aria-label="Games"
+          >
+            <ArrowLeft className="h-4 w-4" />
+          </Link>
+          <div>
+            <h1 className="font-display text-2xl font-extrabold leading-tight sm:text-3xl">{title}</h1>
+            <p className="mt-0.5 text-sm text-white/40">{sub}</p>
+          </div>
+        </div>
+        <PlayModeToggle th={lang === "th"} />
+      </div>
+
+      <div className="mt-5 grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
+        <Card className="relative overflow-hidden p-0">{stage}</Card>
+        <div className="flex flex-col gap-4">{panel}</div>
+      </div>
+    </div>
+  );
+}
+
+/** Balance line used on every bet panel (real wallet or the pretend demo one). */
+export function BalanceLine({ balance, demo, th }: { balance: number | null; demo: boolean; th: boolean }) {
+  return (
+    <div className="flex items-center justify-between rounded-xl border border-white/[0.07] bg-black/25 px-3 py-2">
+      <span className="flex items-center gap-1.5 text-[11px] font-medium text-white/45">
+        {demo ? <FlaskConical className="h-3.5 w-3.5 text-gold" /> : <Coins className="h-3.5 w-3.5 text-gold" />}
+        {demo ? (th ? "ยอดทดลอง" : "Demo balance") : th ? "ยอดพอยต์" : "Balance"}
+      </span>
+      <span className="font-mono text-sm font-bold tabular-nums text-white">
+        {balance === null ? "…" : fmt(balance)}
+      </span>
+    </div>
+  );
+}
+
+/** Segmented pill control (risk levels, difficulty, sides...). */
+export function Seg<T extends string>({
+  value,
+  onChange,
+  options,
+  disabled,
+}: {
+  value: T;
+  onChange: (v: T) => void;
+  options: { value: T; label: string }[];
+  disabled?: boolean;
+}) {
+  return (
+    <div className="grid auto-cols-fr grid-flow-col gap-1 rounded-xl border border-white/[0.07] bg-black/25 p-1">
+      {options.map((o) => (
+        <button
+          key={o.value}
+          type="button"
+          disabled={disabled}
+          onClick={() => onChange(o.value)}
+          className={cn(
+            "rounded-lg px-2 py-1.5 text-xs font-semibold transition",
+            value === o.value ? "bg-violet text-white shadow-[0_4px_16px_-6px_#7c5cff]" : "text-white/50 hover:bg-white/[0.06] hover:text-white",
+            disabled && "cursor-not-allowed opacity-50",
+          )}
+        >
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Recent rounds, same shape for real rows and locally simulated demo rows. */
+export function ArcadeHistory({
+  rows,
+  th,
+  detail,
+}: {
+  rows: RoundRow[];
+  th: boolean;
+  detail?: (row: RoundRow) => string;
+}) {
+  if (rows.length === 0) return null;
+  return (
+    <Card className="p-4">
+      <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-white/40">
+        <History className="h-3.5 w-3.5" />
+        {th ? "รอบล่าสุด" : "Recent rounds"}
+      </div>
+      <div className="mt-3 flex flex-col divide-y divide-white/[0.05]">
+        {rows.slice(0, 8).map((row, i) => {
+          const net = Number(row.payout_value) - Number(row.stake_value);
+          return (
+            <div key={`${row.created_at}-${i}`} className="flex items-center gap-3 py-2 text-sm">
+              <span className={cn("h-1.5 w-1.5 shrink-0 rounded-full", row.won ? "bg-emerald-400" : "bg-red-400/70")} />
+              <span className="min-w-0 flex-1 truncate text-white/55">
+                {detail ? detail(row) : `${fmt(row.stake_value)} → ${fmt(row.payout_value)}`}
+              </span>
+              <span
+                className={cn(
+                  "font-mono text-xs font-bold tabular-nums",
+                  net > 0 ? "text-emerald-300" : net < 0 ? "text-red-300/80" : "text-white/40",
+                )}
+              >
+                {net > 0 ? `+${fmt(net)}` : fmt(net)}
+              </span>
+            </div>
+          );
+        })}
+      </div>
+    </Card>
+  );
+}
+
+/** The win/lose banner that flashes over a stage when a round settles. */
+export function ResultBanner({ won, text, sub }: { won: boolean | null; text: string; sub?: string }) {
+  if (won === null) return null;
+  return (
+    <div className="pointer-events-none absolute inset-x-0 top-4 z-20 flex justify-center px-4">
+      <div
+        className={cn(
+          "animate-[arcade-pop_0.35s_ease-out] rounded-2xl border px-5 py-2.5 text-center backdrop-blur-md",
+          won
+            ? "border-emerald-300/30 bg-emerald-500/[0.13] shadow-[0_0_44px_-10px_#34d39988]"
+            : "border-red-300/25 bg-red-500/[0.10] shadow-[0_0_44px_-12px_#f8717188]",
+        )}
+      >
+        <div className={cn("font-display text-lg font-extrabold leading-tight", won ? "text-emerald-200" : "text-red-200")}>
+          {text}
+        </div>
+        {sub && <div className="text-xs text-white/55">{sub}</div>}
+      </div>
+      <style>{`@keyframes arcade-pop { from { opacity: 0; transform: translateY(-8px) scale(0.96); } to { opacity: 1; transform: none; } }`}</style>
+    </div>
+  );
+}

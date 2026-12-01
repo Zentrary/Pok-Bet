@@ -404,6 +404,21 @@ h1, h2, h3, h4, .font-display {
 }
 .crash-flash { animation: crash-flash 520ms ease-out forwards; mix-blend-mode: screen; }
 
+/* Round 52: rocket flame flicker + bust explosion on the crash chart head */
+@keyframes crash-flame {
+  0%, 100% { transform: translateX(-50%) scaleY(1) scaleX(1); opacity: 0.95; }
+  35% { transform: translateX(-50%) scaleY(1.28) scaleX(0.88); opacity: 1; }
+  70% { transform: translateX(-50%) scaleY(0.82) scaleX(1.1); opacity: 0.85; }
+}
+.crash-flame { transform-origin: 50% 0%; animation: crash-flame 0.32s ease-in-out infinite; }
+
+@keyframes crash-boom {
+  0% { transform: translate(-50%, 50%) scale(0.3) rotate(0deg); opacity: 1; }
+  55% { transform: translate(-50%, 50%) scale(1.15) rotate(14deg); opacity: 1; }
+  100% { transform: translate(-50%, 50%) scale(1.35) rotate(22deg); opacity: 0; }
+}
+.crash-boom { animation: crash-boom 780ms ease-out forwards; }
+
 /* --- shared: shockwave + sparks when a card is won ------------------------- */
 @keyframes win-ring {
   0% { opacity: 0; transform: translate(-50%, -50%) scale(0.35); }
@@ -474,7 +489,7 @@ h1, h2, h3, h4, .font-display {
 .float-soft { animation: float-soft 3.4s ease-in-out infinite; }
 
 @media (prefers-reduced-motion: reduce) {
-  .crash-live, .crash-rise, .crash-bust, .crash-flash, .win-ring, .spark,
+  .crash-live, .crash-rise, .crash-bust, .crash-flash, .crash-flame, .crash-boom, .win-ring, .spark,
   .crate-shake, .crate-open, .reveal-sweep, .tier-glow, .slot-pop, .table-grid, .float-soft {
     animation: none !important;
   }

@@ -42,6 +42,56 @@ export function GameTile({ game, className }: { game: GameEntry; className?: str
       title: th ? "แลกการ์ด–พอยต์" : "Card ↔ point exchange",
       blurb: th ? "การ์ดขยะเป็นพอยต์ หรือพอยต์เป็นการ์ด" : "Turn bulk cards into points, or points into cards.",
     },
+    plinko: {
+      tag: th ? "พอยต์ · ปล่อยลูกบอล" : "POINTS · PLINKO",
+      title: th ? "Plinko" : "Plinko",
+      blurb: th ? "ปล่อยลูกบอลเด้งลงช่องตัวคูณ สูงสุด ×1,000" : "Drop the ball through the pegs — up to ×1,000.",
+    },
+    limbo: {
+      tag: th ? "พอยต์ · ตั้งเป้าตัวคูณ" : "POINTS · LIMBO",
+      title: th ? "Limbo" : "Limbo",
+      blurb: th ? "ตั้งเป้าตัวคูณที่อยากได้ กดทีเดียวรู้ผล" : "Set your target multiplier. One tap decides it.",
+    },
+    dice: {
+      tag: th ? "พอยต์ · ทายเลข" : "POINTS · DICE",
+      title: th ? "Dice" : "Dice",
+      blurb: th ? "เลื่อนแถบเลือกโอกาสชนะเอง ทอยให้ต่ำกว่าเป้า" : "Slide your win chance, roll under to win.",
+    },
+    wheel: {
+      tag: th ? "พอยต์ · วงล้อเสี่ยงโชค" : "POINTS · WHEEL",
+      title: th ? "วงล้อแรร์" : "Rarity wheel",
+      blurb: th ? "แทงแดง/ดำ ×2 หรือเขียว ×14 บนวงล้อ 15 ช่อง" : "Red/black pays ×2, green pays ×14 on a 15-slot wheel.",
+    },
+    keno: {
+      tag: th ? "พอยต์ · จับเลขนำโชค" : "POINTS · KENO",
+      title: th ? "Keno" : "Keno",
+      blurb: th ? "เลือกเลขสูงสุด 10 ตัว ยิ่งตรงเยอะยิ่งจ่ายหนัก" : "Pick up to 10 numbers — more hits, bigger pays.",
+    },
+    hilo: {
+      tag: th ? "พอยต์ · ไพ่สูงต่ำ" : "POINTS · HI-LO",
+      title: th ? "ไพ่สูง–ต่ำ" : "Hi-Lo",
+      blurb: th ? "ทายใบต่อไปสูงหรือต่ำ สะสมตัวคูณแล้วถอนเมื่อพอใจ" : "Call the next card higher or lower, stack the multiplier.",
+    },
+    tower: {
+      tag: th ? "พอยต์ · ปีนหอคอย" : "POINTS · TOWER",
+      title: th ? "ปีนหอคอยยิม" : "Gym tower",
+      blurb: th ? "ปีน 9 ชั้น หลบกับดักทุกชั้น ตัวคูณโตทุกก้าว" : "Climb 9 floors, dodge the trap on every one.",
+    },
+    blackjack: {
+      tag: th ? "พอยต์ · 21 แต้ม" : "POINTS · BLACKJACK",
+      title: th ? "Blackjack" : "Blackjack",
+      blurb: th ? "จั่ว/หยุด/ดับเบิล สู้ดีลเลอร์ แบล็คแจ็คจ่าย 3:2" : "Hit, stand or double against the dealer. Blackjack pays 3:2.",
+    },
+    coinflip: {
+      tag: th ? "พอยต์ · หัวก้อย" : "POINTS · COIN FLIP",
+      title: th ? "ทายหัวก้อย" : "Coin flip",
+      blurb: th ? "เลือกโปเกบอลหรือเหรียญดาว ถูกได้เกือบ ×2" : "Poké Ball or star coin — call it right for nearly ×2.",
+    },
+    chicken: {
+      tag: th ? "พอยต์ · ข้ามถนน" : "POINTS · CROSSING",
+      title: th ? "ไก่ข้ามถนน" : "Chicken road",
+      blurb: th ? "พาไก่ข้ามทีละก้าว หลบเลนอันตราย ถอนก่อนพลาด" : "Walk the chicken step by step — cash out before the bad lane.",
+    },
   };
   const label = labels[game.id] ?? {
     tag: th ? "เกม" : "GAME",

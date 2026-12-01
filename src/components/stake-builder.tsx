@@ -69,6 +69,37 @@ export type StakeConfig = {
   mines_edge_percent: number;
   mines_max_stake: number;
   mines_max_multiplier: number;
+  // CHANGED (Round 52): arcade pack knobs (points-only instant + stateful games)
+  plinko_enabled: boolean;
+  plinko_max_stake: number;
+  limbo_enabled: boolean;
+  limbo_edge_percent: number;
+  limbo_max_stake: number;
+  limbo_max_target: number;
+  dice_enabled: boolean;
+  dice_edge_percent: number;
+  dice_max_stake: number;
+  wheel_enabled: boolean;
+  wheel_max_stake: number;
+  keno_enabled: boolean;
+  keno_max_stake: number;
+  coinflip_enabled: boolean;
+  coinflip_edge_percent: number;
+  coinflip_max_stake: number;
+  hilo_enabled: boolean;
+  hilo_edge_percent: number;
+  hilo_max_stake: number;
+  hilo_max_multiplier: number;
+  tower_enabled: boolean;
+  tower_edge_percent: number;
+  tower_max_stake: number;
+  tower_max_multiplier: number;
+  blackjack_enabled: boolean;
+  blackjack_max_stake: number;
+  chicken_enabled: boolean;
+  chicken_edge_percent: number;
+  chicken_max_stake: number;
+  chicken_max_multiplier: number;
   exchange_enabled: boolean;
   adult_confirmed?: boolean;
   // CHANGED: max buyback of the target tier, keyed by the tier you trade up FROM (item 3)
@@ -95,6 +126,36 @@ export const DEFAULT_STAKE_CONFIG: StakeConfig = {
   mines_edge_percent: 3,
   mines_max_stake: 10000,
   mines_max_multiplier: 250,
+  plinko_enabled: false,
+  plinko_max_stake: 10000,
+  limbo_enabled: false,
+  limbo_edge_percent: 3,
+  limbo_max_stake: 20000,
+  limbo_max_target: 10000,
+  dice_enabled: false,
+  dice_edge_percent: 3,
+  dice_max_stake: 20000,
+  wheel_enabled: false,
+  wheel_max_stake: 10000,
+  keno_enabled: false,
+  keno_max_stake: 10000,
+  coinflip_enabled: false,
+  coinflip_edge_percent: 2,
+  coinflip_max_stake: 20000,
+  hilo_enabled: false,
+  hilo_edge_percent: 3,
+  hilo_max_stake: 10000,
+  hilo_max_multiplier: 1000,
+  tower_enabled: false,
+  tower_edge_percent: 3,
+  tower_max_stake: 10000,
+  tower_max_multiplier: 1000,
+  blackjack_enabled: false,
+  blackjack_max_stake: 20000,
+  chicken_enabled: false,
+  chicken_edge_percent: 3,
+  chicken_max_stake: 10000,
+  chicken_max_multiplier: 5000,
   exchange_enabled: false,
   adult_confirmed: false,
 };
