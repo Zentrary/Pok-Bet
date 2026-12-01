@@ -123,7 +123,7 @@ export function TowerGame() {
   const settleBanner = (v: View) => {
     if (v.status === "cashed") {
       const payout = Number(v.payout_points ?? v.payout_value ?? 0);
-      sfx.land(true);
+      sfx.cashout();
       setBanner({
         won: true,
         text: v.progress.floor >= FLOORS ? (th ? "พิชิตหอคอย!" : "Tower cleared!") : `${th ? "ปีนถึงชั้น" : "Floor"} ${v.progress.floor}`,
@@ -131,7 +131,7 @@ export function TowerGame() {
       });
       if (!demo) void reloadHistory();
     } else if (v.status === "busted") {
-      sfx.land(false);
+      sfx.boom();
       setBanner({
         won: false,
         text: th ? "เหยียบระเบิด!" : "Mine!",
@@ -173,7 +173,7 @@ export function TowerGame() {
       setStake(points);
       setProgress({ floor: 0, tiles: t, difficulty, picks: [], multiplier: 1 });
       setBusy(false);
-      sfx.flip();
+      sfx.bet();
       return;
     }
     const { data, error } = await supabase.rpc("tcg_tower_start", {
@@ -188,7 +188,7 @@ export function TowerGame() {
       sfx.error();
       return;
     }
-    sfx.flip();
+    sfx.bet();
     adopt(data as View);
   };
 
@@ -202,7 +202,7 @@ export function TowerGame() {
         setProgress(np);
         setRevealedMines([...demoMines.current]);
         setStatus("busted");
-        sfx.land(false);
+        sfx.boom();
         setBanner({ won: false, text: th ? "เหยียบระเบิด!" : "Mine!", sub: `-${fmt(stake)} ${th ? "พอยต์" : "points"}` });
         pushDemoRound(false, 0, stake, floor, mult);
       } else {
@@ -215,12 +215,12 @@ export function TowerGame() {
           setProgress(np);
           setRevealedMines([...demoMines.current]);
           setStatus("cashed");
-          sfx.land(true);
+          sfx.cashout();
           setBanner({ won: true, text: th ? "พิชิตหอคอย!" : "Tower cleared!", sub: `+${fmt(payout)} ${th ? "พอยต์" : "points"} · ×${nm.toFixed(2)}` });
           pushDemoRound(true, payout, stake, nf, nm);
         } else {
           setProgress(np);
-          sfx.tick();
+          sfx.pop(nf);
         }
       }
       setBusy(false);
@@ -235,7 +235,7 @@ export function TowerGame() {
     }
     const v = data as View;
     adopt(v);
-    if (v.status === "alive") sfx.tick();
+    if (v.status === "alive") sfx.pop(v.progress.floor);
     else settleBanner(v);
   };
 
@@ -248,7 +248,7 @@ export function TowerGame() {
       setRevealedMines([...demoMines.current]);
       setStatus("cashed");
       setBusy(false);
-      sfx.land(true);
+      sfx.cashout();
       setBanner({ won: true, text: `${th ? "ปีนถึงชั้น" : "Floor"} ${floor}`, sub: `+${fmt(payout)} ${th ? "พอยต์" : "points"} · ×${mult.toFixed(2)}` });
       pushDemoRound(payout > stake, payout, stake, floor, mult);
       return;

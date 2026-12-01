@@ -2,13 +2,13 @@
 
 import { Coins, FlaskConical, RotateCcw, Wallet } from "lucide-react";
 import { DEMO_START_BALANCE, useDemoWallet, usePlayMode } from "@/lib/demo";
+import { sfx } from "@/lib/sound";
 import { fmt } from "@/lib/utils";
 
 /**
  * The real/demo switch shown on every game page (hub games only — pack
  * opening never offer it). Demo is a full simulation against a pretend balance; see
- * `src/lib/demo.tsx`. The switch is deliberately loud about what demo is, so nobody can
- * mistake pretend winnings for real ones.
+ * `src/lib/demo.tsx`.
  */
 export function PlayModeToggle({ th }: { th: boolean }) {
   const { mode, setMode } = usePlayMode();
@@ -26,7 +26,10 @@ export function PlayModeToggle({ th }: { th: boolean }) {
           type="button"
           role="tab"
           aria-selected={!demo}
-          onClick={() => setMode("real")}
+          onClick={() => {
+            sfx.click();
+            setMode("real");
+          }}
           className={`flex h-8 items-center justify-center gap-1.5 rounded-lg text-[11px] font-bold transition ${
             !demo ? "bg-white text-ink shadow" : "text-white/50 hover:text-white/80"
           }`}
@@ -37,7 +40,10 @@ export function PlayModeToggle({ th }: { th: boolean }) {
           type="button"
           role="tab"
           aria-selected={demo}
-          onClick={() => setMode("demo")}
+          onClick={() => {
+            sfx.click();
+            setMode("demo");
+          }}
           className={`flex h-8 items-center justify-center gap-1.5 rounded-lg text-[11px] font-bold transition ${
             demo
               ? "bg-gradient-to-r from-amber-400 to-gold text-[#1a1405] shadow-[0_6px_18px_-6px_rgba(245,194,75,0.7)]"
@@ -56,14 +62,14 @@ export function PlayModeToggle({ th }: { th: boolean }) {
           </span>
           <button
             type="button"
-            onClick={refill}
+            onClick={() => {
+              sfx.click();
+              refill();
+            }}
             className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-[11px] font-semibold text-white/65 transition hover:bg-white/[0.08] hover:text-white"
           >
             <RotateCcw className="h-3 w-3" /> {th ? `เติม ${fmt(DEMO_START_BALANCE)}` : `Refill ${fmt(DEMO_START_BALANCE)}`}
           </button>
-          <span className="text-[10px] leading-4 text-amber-200/60">
-            {th ? "โหมดทดลอง — ไม่ใช้พอยต์หรือการ์ดจริง และไม่ได้รางวัลจริง" : "Practice mode — no real points or cards, no real prizes"}
-          </span>
         </>
       )}
     </div>

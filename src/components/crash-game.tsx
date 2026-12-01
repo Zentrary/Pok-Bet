@@ -272,7 +272,7 @@ export function CrashGame() {
       setShownMult(shownRef.current);
       setPeak((p) => Math.max(p, mult || 1));
       setPhase("busted");
-      sfx.land(false);
+      sfx.boom();
       if (roundDemoRef.current) {
         setDemoRounds((rows) =>
           [
@@ -302,7 +302,7 @@ export function CrashGame() {
       shownRef.current = Number(payload.multiplier) || 1;
       setShownMult(shownRef.current);
       setPhase("cashed");
-      sfx.coin();
+      sfx.cashout();
       void refresh();
       void reloadHistory();
       if (typeof payload.balance === "number") setWallet(payload.balance);
@@ -330,7 +330,7 @@ export function CrashGame() {
       setCashed({ ok: true, status: "cashed", step: 0, multiplier: mult, stake_value: stake, payout_points: payout, balance: 0 });
       setMultiplier(mult);
       setPhase("cashed");
-      sfx.coin();
+      sfx.cashout();
       setDemoRounds((rows) =>
         [
           {
@@ -417,7 +417,7 @@ export function CrashGame() {
       setNextMultiplier(1);
       setCashed(null);
       setPhase("running");
-      sfx.open();
+      sfx.bet();
       return;
     }
     roundDemoRef.current = false;
@@ -473,7 +473,7 @@ export function CrashGame() {
     // wiped here, which is why auto cash-out never fired and everyone had to press by hand.
     setPhase("running");
     setWallet((w) => (w === null ? w : w - points));
-    sfx.open();
+    sfx.bet();
     // CHANGED (Round 48): no step chain anymore — the animator runs on the server clock
     // (effect below) and a light poll asks the server oracle whether the round has busted.
   };

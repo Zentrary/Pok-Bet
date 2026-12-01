@@ -8,7 +8,7 @@ import { FacebookIcon, InstagramIcon, TikTokIcon } from "@/components/social-ico
 import { useAuth } from "@/components/providers";
 import { supabase } from "@/lib/supabase";
 import { useI18n, type Lang } from "@/lib/i18n";
-import { isSoundEnabled, setSoundEnabled } from "@/lib/sound";
+import { isSoundEnabled, setSoundEnabled, sfx, unlockAudio } from "@/lib/sound";
 import { fmt } from "@/lib/utils";
 import { Button, useBodyScrollLock } from "@/components/ui";
 
@@ -126,6 +126,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 const v = !sound;
                 setSound(v);
                 setSoundEnabled(v);
+                if (v) {
+                  unlockAudio();
+                  sfx.click();
+                }
               }}
               className="hidden h-9 w-9 items-center justify-center rounded-lg text-white/60 hover:bg-white/5 hover:text-white sm:flex"
             >

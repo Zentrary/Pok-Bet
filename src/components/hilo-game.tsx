@@ -176,7 +176,7 @@ export function HiloGame() {
   const settleBanner = (v: View) => {
     if (v.status === "cashed") {
       const payout = Number(v.payout_points ?? v.payout_value ?? 0);
-      sfx.land(true);
+      sfx.cashout();
       setBanner({
         won: true,
         text: `${th ? "ถอนที่" : "Cashed"} ×${(v.progress?.multiplier ?? mult).toFixed(2)}`,
@@ -184,7 +184,7 @@ export function HiloGame() {
       });
       if (!demo) void reloadHistory();
     } else if (v.status === "busted") {
-      sfx.land(false);
+      sfx.lose();
       setBanner({
         won: false,
         text: th ? "ผิด! ไพ่สวนทาง" : "Wrong call!",
@@ -226,7 +226,7 @@ export function HiloGame() {
       setStake(points);
       setProgress({ rank: c.rank, streak: 0, multiplier: 1, history: [c.rank], suits: [c.suit] });
       setBusy(false);
-      sfx.flip();
+      sfx.bet();
       return;
     }
     const { data, error } = await supabase.rpc("tcg_hilo_start", {
@@ -240,7 +240,7 @@ export function HiloGame() {
       sfx.error();
       return;
     }
-    sfx.flip();
+    sfx.bet();
     adopt(data as View);
   };
 
@@ -260,7 +260,7 @@ export function HiloGame() {
             ? "เสมอ! แต้มเท่ากันไม่แพ้ — ไพ่ใบนี้เป็นใบปัจจุบัน ทายต่อได้เลย"
             : "Tie! Equal ranks never lose — this card is now current, call again",
         );
-        sfx.flip();
+        sfx.push();
         setBusy(false);
         return;
       }
@@ -268,7 +268,7 @@ export function HiloGame() {
       if (!win) {
         setProgress({ ...appendCard(progress, next), bust: true });
         setStatus("busted");
-        sfx.land(false);
+        sfx.lose();
         setBanner({ won: false, text: th ? "ผิด!" : "Wrong call!", sub: `-${fmt(stake)} ${th ? "พอยต์" : "points"} · ${streak} ${th ? "ครั้งติด" : "streak"}` });
         setDemoRounds((r) =>
           [
@@ -291,7 +291,7 @@ export function HiloGame() {
           demoWallet.gain(payout);
           setProgress(nextProgress);
           setStatus("cashed");
-          sfx.land(true);
+          sfx.cashout();
           setBanner({ won: true, text: `${th ? "ครบ 25 ครั้ง!" : "25 streak!"} ×${newMult.toFixed(2)}`, sub: `+${fmt(payout)} ${th ? "พอยต์" : "points"}` });
           setDemoRounds((r) =>
             [
@@ -307,7 +307,7 @@ export function HiloGame() {
           );
         } else {
           setProgress(nextProgress);
-          sfx.tick();
+          sfx.pop(nextProgress.streak);
         }
       }
       setBusy(false);
@@ -328,8 +328,8 @@ export function HiloGame() {
           ? "เสมอ! แต้มเท่ากันไม่แพ้ — ไพ่ใบนี้เป็นใบปัจจุบัน ทายต่อได้เลย"
           : "Tie! Equal ranks never lose — this card is now current, call again",
       );
-      sfx.flip();
-    } else if (v.status === "alive") sfx.tick();
+      sfx.push();
+    } else if (v.status === "alive") sfx.pop(v.progress.streak);
     else settleBanner(v);
   };
 
@@ -341,7 +341,7 @@ export function HiloGame() {
       demoWallet.gain(payout);
       setStatus("cashed");
       setBusy(false);
-      sfx.land(true);
+      sfx.cashout();
       setBanner({ won: true, text: `${th ? "ถอนที่" : "Cashed"} ×${mult.toFixed(2)}`, sub: `+${fmt(payout)} ${th ? "พอยต์" : "points"}` });
       setDemoRounds((r) =>
         [

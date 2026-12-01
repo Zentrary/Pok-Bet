@@ -168,7 +168,7 @@ export function ChickenGame() {
   const settleBanner = (v: View) => {
     if (v.status === "cashed") {
       const payout = Number(v.payout_points ?? v.payout_value ?? 0);
-      sfx.land(true);
+      sfx.cashout();
       setBanner({
         won: true,
         text: v.progress.step >= STEPS ? (th ? "ข้ามถนนสำเร็จ!" : "Crossed the road!") : `${th ? "หยุดที่ก้าว" : "Stopped at step"} ${v.progress.step}`,
@@ -176,7 +176,7 @@ export function ChickenGame() {
       });
       if (!demo) void reloadHistory();
     } else if (v.status === "busted") {
-      sfx.land(false);
+      sfx.roast();
       setBanner({
         won: false,
         text: th ? "กลายเป็นไก่ย่าง!" : "Roasted chicken!",
@@ -218,7 +218,7 @@ export function ChickenGame() {
       setStake(points);
       setProgress({ step: 0, lanes: l, difficulty, path: [], multiplier: 1 });
       setBusy(false);
-      sfx.flip();
+      sfx.bet();
       return;
     }
     const { data, error } = await supabase.rpc("tcg_chicken_start", {
@@ -233,7 +233,7 @@ export function ChickenGame() {
       sfx.error();
       return;
     }
-    sfx.flip();
+    sfx.bet();
     adopt(data as View);
   };
 
@@ -246,7 +246,7 @@ export function ChickenGame() {
         setProgress(np);
         setRevealedKillers([...demoKillers.current]);
         setStatus("busted");
-        sfx.land(false);
+        sfx.roast();
         setBanner({ won: false, text: th ? "กลายเป็นไก่ย่าง!" : "Roasted chicken!", sub: `-${fmt(stake)} ${th ? "พอยต์" : "points"}` });
         pushDemoRound(false, 0, stake, step, mult);
       } else {
@@ -259,12 +259,12 @@ export function ChickenGame() {
           setProgress(np);
           setRevealedKillers([...demoKillers.current]);
           setStatus("cashed");
-          sfx.land(true);
+          sfx.cashout();
           setBanner({ won: true, text: th ? "ข้ามถนนสำเร็จ!" : "Crossed the road!", sub: `+${fmt(payout)} ${th ? "พอยต์" : "points"} · ×${nm.toFixed(2)}` });
           pushDemoRound(true, payout, stake, ns, nm);
         } else {
           setProgress(np);
-          sfx.tick();
+          sfx.cluck();
         }
       }
       setBusy(false);
@@ -279,7 +279,7 @@ export function ChickenGame() {
     }
     const v = data as View;
     adopt(v);
-    if (v.status === "alive") sfx.tick();
+    if (v.status === "alive") sfx.cluck();
     else settleBanner(v);
   };
 
@@ -292,7 +292,7 @@ export function ChickenGame() {
       setRevealedKillers([...demoKillers.current]);
       setStatus("cashed");
       setBusy(false);
-      sfx.land(true);
+      sfx.cashout();
       setBanner({ won: true, text: `${th ? "หยุดที่ก้าว" : "Stopped at step"} ${step}`, sub: `+${fmt(payout)} ${th ? "พอยต์" : "points"} · ×${mult.toFixed(2)}` });
       pushDemoRound(payout > stake, payout, stake, step, mult);
       return;

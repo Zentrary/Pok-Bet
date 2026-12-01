@@ -150,7 +150,8 @@ export function PlinkoGame() {
     setBalls((cur) => cur.filter((x) => x.id !== b.id));
     setFlash({ bin: b.bin, key: Date.now() });
     const won = b.payout > b.stake;
-    sfx.land(won);
+    if (b.payout >= b.stake * 10) sfx.win(true);
+    else sfx.land(won);
     if (b.payout >= b.stake * 10) {
       setBanner({ won: true, text: fmtM(table[b.bin]), sub: `+${fmt(b.payout)} ${th ? "พอยต์" : "points"}` });
       window.setTimeout(() => setBanner(null), 2400);
@@ -161,7 +162,7 @@ export function PlinkoGame() {
     const now = performance.now();
     if (now - lastTick.current > 65) {
       lastTick.current = now;
-      sfx.tick();
+      sfx.ball();
     }
   }, []);
 

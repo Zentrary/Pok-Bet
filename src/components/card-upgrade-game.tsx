@@ -26,6 +26,7 @@ import { PlayModeToggle } from "@/components/play-mode-toggle";
 import { StakeAmountInput } from "@/components/stake-amount-input";
 import { useDemoWallet, usePlayMode } from "@/lib/demo";
 import { UpgradeDial, type DialOutcome } from "@/components/upgrade-dial";
+import { sfx } from "@/lib/sound";
 import { PriceFilterBar, type PriceRange, type PriceSort } from "@/components/price-filter-bar";
 import { FilterDrawer } from "@/components/filter-drawer";
 import { useConfirm } from "@/components/confirm";
@@ -666,6 +667,7 @@ export function CardUpgradeGame() {
   }, [loadHistory, pending, resetBoard]);
 
   const attemptUpgrade = async () => {
+    sfx.bet();
     // CHANGED (Round 50): demo attempt — same chance formula, rolled locally; the stake
     // leaves the pretend wallet and a win credits the target's value back to it.
     if (demo) {

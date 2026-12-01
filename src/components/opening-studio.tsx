@@ -7,7 +7,7 @@ import { useAuth, useToast } from "@/components/providers";
 import { useConfirm } from "@/components/confirm";
 import { useI18n } from "@/lib/i18n";
 import { cn, fmt, uid } from "@/lib/utils";
-import { sfx, isSoundEnabled, setSoundEnabled } from "@/lib/sound";
+import { sfx, isSoundEnabled, setSoundEnabled, unlockAudio } from "@/lib/sound";
 import { Button, useBodyScrollLock } from "@/components/ui";
 import { CardImage } from "@/components/card-image";
 import { RevealDeck } from "@/components/reveal-deck";
@@ -371,6 +371,10 @@ export function OpeningStudio({
               const v = !sound;
               setSound(v);
               setSoundEnabled(v);
+              if (v) {
+                unlockAudio();
+                sfx.click();
+              }
             }}
             className="flex h-9 w-9 items-center justify-center rounded-full bg-white/10 text-white/70 hover:text-white"
             aria-label="sound"

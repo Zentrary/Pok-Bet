@@ -31,7 +31,11 @@ function readMode(): PlayMode {
 
 function readBalance(): number {
   try {
-    const n = Number(localStorage.getItem(BALANCE_KEY));
+    const raw = localStorage.getItem(BALANCE_KEY);
+    // Number(null) is 0, not NaN — without this a first-time demo player
+    // would start on 0 points and every start button would sit disabled.
+    if (raw === null) return DEMO_START_BALANCE;
+    const n = Number(raw);
     return Number.isFinite(n) && n >= 0 ? Math.floor(n) : DEMO_START_BALANCE;
   } catch {
     return DEMO_START_BALANCE;

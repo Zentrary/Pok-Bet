@@ -148,7 +148,7 @@ export function CaseBreakGame() {
     timers.current.push(
       window.setTimeout(() => {
         setPhase("bursting");
-        sfx.tear();
+        sfx.smash();
       }, SHAKE_MS),
     );
     timers.current.push(
@@ -215,7 +215,7 @@ export function CaseBreakGame() {
     timers.current.push(
       window.setTimeout(() => {
         setPhase("bursting");
-        sfx.tear();
+        sfx.smash();
       }, SHAKE_MS),
     );
     timers.current.push(

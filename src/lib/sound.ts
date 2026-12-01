@@ -1,10 +1,34 @@
 "use client";
 
+/**
+ * Procedural sound effects — every sound is synthesized with WebAudio, no
+ * audio files to download, so effects play identically on every device.
+ *
+ * Why pack sounds used to play on desktop but stay silent on phones/tablets:
+ * mobile browsers only let an AudioContext START inside a user gesture, and
+ * game/pack sounds are usually triggered after an `await` (the server round
+ * trip), long after the tap ended — so iOS/Android kept the context suspended
+ * forever while desktop Chrome let it through. The fix below unlocks the
+ * context (create + resume + one silent buffer) on the first pointer/touch/
+ * key gesture anywhere on the page, and re-resumes it on later gestures and
+ * when the tab becomes visible again. Once running, sounds may fire at any
+ * time, gesture or not.
+ *
+ * Round 59 gave every game its own voice (chicken clucks and gets roasted,
+ * the crash rocket explodes, mines boom, the wheel ticks down, coins cascade
+ * on cash-out...). Call sites live in each game component; this file is the
+ * instrument shop. Everything honours the navbar sound toggle.
+ */
+
 let ctx: AudioContext | null = null;
-let enabled = true;
+let master: GainNode | null = null;
+let analyser: AnalyserNode | null = null;
+let enabledCache: boolean | null = null;
+let unlockInstalled = false;
+let cluckFlip = false;
 
 export function setSoundEnabled(v: boolean) {
-  enabled = v;
+  enabledCache = v;
   if (typeof window !== "undefined") localStorage.setItem("tcg_sound", v ? "1" : "0");
 }
 
@@ -14,60 +38,295 @@ export function isSoundEnabled() {
   return saved === null ? true : saved === "1";
 }
 
+function on() {
+  if (enabledCache === null) enabledCache = isSoundEnabled();
+  return enabledCache;
+}
+
 function ac() {
   if (typeof window === "undefined") return null;
   if (!ctx) {
     const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    if (!AC) return null;
     ctx = new AC();
+    // master chain: everything -> analyser (dev meter, inaudible) -> gentle
+    // compressor (keeps cascades from clipping) -> speakers
+    master = ctx.createGain();
+    master.gain.value = 0.9;
+    analyser = ctx.createAnalyser();
+    analyser.fftSize = 512;
+    const comp = ctx.createDynamicsCompressor();
+    comp.threshold.value = -18;
+    comp.ratio.value = 6;
+    master.connect(analyser);
+    analyser.connect(comp);
+    comp.connect(ctx.destination);
   }
-  if (ctx.state === "suspended") void ctx.resume();
+  if (ctx.state !== "running") void ctx.resume();
   return ctx;
 }
 
+/** Create + resume the context inside a real user gesture (mobile unlock). */
+export function unlockAudio() {
+  const c = ac();
+  if (!c || !master) return;
+  if (c.state !== "running") void c.resume();
+  // One silent buffer started inside the gesture fully unlocks iOS audio.
+  try {
+    const buf = c.createBuffer(1, 1, c.sampleRate);
+    const src = c.createBufferSource();
+    src.buffer = buf;
+    src.connect(master);
+    src.start(0);
+  } catch {
+    /* older engines: the resume above is enough */
+  }
+}
+
+function installUnlock() {
+  if (unlockInstalled || typeof window === "undefined") return;
+  unlockInstalled = true;
+  const events: Array<keyof WindowEventMap> = ["pointerdown", "touchstart", "touchend", "click", "keydown"];
+  for (const ev of events) window.addEventListener(ev, unlockAudio, { capture: true, passive: true });
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && ctx && ctx.state !== "running") void ctx.resume();
+  });
+}
+installUnlock();
+
 function tone(freq: number, dur: number, type: OscillatorType, gain = 0.08, delay = 0, slideTo?: number) {
   const c = ac();
-  if (!c || !enabled) return;
+  if (!c || !master || !on()) return;
   const t0 = c.currentTime + delay;
   const osc = c.createOscillator();
   const g = c.createGain();
   osc.type = type;
-  osc.frequency.setValueAtTime(freq, t0);
-  if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, t0 + dur);
+  osc.frequency.setValueAtTime(Math.max(20, freq), t0);
+  if (slideTo) osc.frequency.exponentialRampToValueAtTime(Math.max(20, slideTo), t0 + dur);
   g.gain.setValueAtTime(0, t0);
   g.gain.linearRampToValueAtTime(gain, t0 + 0.012);
   g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-  osc.connect(g).connect(c.destination);
+  osc.connect(g);
+  g.connect(master);
   osc.start(t0);
   osc.stop(t0 + dur + 0.05);
 }
 
-function noise(dur: number, gain = 0.12, delay = 0) {
+type NoiseFilter = { type: BiquadFilterType; f0: number; f1?: number; q?: number };
+
+function noise(dur: number, gain = 0.12, delay = 0, filter: NoiseFilter = { type: "highpass", f0: 1200 }) {
   const c = ac();
-  if (!c || !enabled) return;
-  const len = Math.floor(c.sampleRate * dur);
+  if (!c || !master || !on()) return;
+  const t0 = c.currentTime + delay;
+  const len = Math.max(1, Math.floor(c.sampleRate * dur));
   const buf = c.createBuffer(1, len, c.sampleRate);
   const data = buf.getChannelData(0);
-  for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / len) ** 2;
+  for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / len) ** 1.5;
   const src = c.createBufferSource();
   src.buffer = buf;
+  const f = c.createBiquadFilter();
+  f.type = filter.type;
+  f.Q.value = filter.q ?? 0.8;
+  f.frequency.setValueAtTime(filter.f0, t0);
+  if (filter.f1) f.frequency.exponentialRampToValueAtTime(Math.max(30, filter.f1), t0 + dur);
   const g = c.createGain();
-  g.gain.value = gain;
-  const filter = c.createBiquadFilter();
-  filter.type = "highpass";
-  filter.frequency.value = 1200;
-  src.connect(filter).connect(g).connect(c.destination);
-  src.start(c.currentTime + delay);
+  g.gain.setValueAtTime(gain, t0);
+  g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  src.connect(f);
+  f.connect(g);
+  g.connect(master);
+  src.start(t0);
+}
+
+function arp(notes: number[], step: number, dur: number, type: OscillatorType, gain: number) {
+  notes.forEach((f, i) => tone(f, dur, type, gain, i * step));
+}
+
+/** Two quick coin pings — the classic "insert coin" of arcade cabinets. */
+function coinPing(delay: number) {
+  tone(1567.98, 0.07, "square", 0.055, delay);
+  tone(2093, 0.16, "square", 0.05, delay + 0.055);
 }
 
 export const sfx = {
+  /* ---------------- universal UI ---------------- */
+
+  /** Tiny press tick for in-game controls (selectors, chips, toggles). */
+  click() {
+    tone(1350, 0.03, "square", 0.035);
+    noise(0.025, 0.03, 0, { type: "highpass", f0: 3000 });
+  },
+
+  /** Selecting a card/option: a soft rising pop. */
+  select() {
+    tone(620, 0.08, "sine", 0.06, 0, 940);
+    tone(1240, 0.06, "sine", 0.025, 0.02);
+  },
+
+  /** Placing a bet / starting a round: coin in, machine clunks ready. */
+  bet() {
+    coinPing(0);
+    tone(165, 0.1, "triangle", 0.09, 0.01, 110);
+  },
+
+  /** Legacy single reward clink. */
+  coin() {
+    tone(988, 0.1, "square", 0.05);
+    tone(1319, 0.22, "square", 0.045, 0.08);
+  },
+
+  /** Cashing out: a little cascade of coins into the tray. */
+  cashout() {
+    [0, 1, 2, 3].forEach((i) => {
+      tone(i % 2 ? 1319 : 988, 0.09, "square", 0.045, i * 0.05);
+    });
+    tone(1568, 0.3, "sine", 0.06, 0.22);
+    tone(2093, 0.34, "sine", 0.045, 0.26);
+    noise(0.25, 0.02, 0.05, { type: "highpass", f0: 5000 });
+  },
+
+  /** Win jingle; big=true adds the sparkly top octave for jackpots. */
+  win(big = false) {
+    arp([523.25, 659.25, 783.99, 1046.5], 0.085, 0.5, "sine", 0.075);
+    tone(261.63, 0.6, "triangle", 0.04, 0);
+    if (big) {
+      arp([1318.5, 1568, 2093], 0.09, 0.7, "sine", 0.06);
+      noise(0.5, 0.035, 0.1, { type: "highpass", f0: 6000 });
+    }
+  },
+
+  /** Gentle descending "not this time". */
+  lose() {
+    arp([329.63, 293.66, 246.94], 0.13, 0.4, "triangle", 0.06);
+    tone(164.81, 0.5, "sine", 0.045, 0.26);
+  },
+
+  /** Neutral push/tie: card swish + two flat blips — neither win nor loss. */
+  push() {
+    sfx.card();
+    tone(440, 0.09, "sine", 0.05, 0.05);
+    tone(440, 0.14, "sine", 0.05, 0.17);
+  },
+
+  error() {
+    tone(175, 0.16, "square", 0.06, 0, 115);
+    tone(150, 0.2, "square", 0.05, 0.13, 95);
+  },
+
+  /** Explosion — mines, the crash rocket biting the dust. */
+  boom() {
+    noise(0.55, 0.3, 0, { type: "lowpass", f0: 3800, f1: 110 });
+    tone(150, 0.55, "sine", 0.3, 0, 36);
+    noise(0.09, 0.12, 0, { type: "bandpass", f0: 900, q: 1 });
+  },
+
+  /* ---------------- shared game atoms ---------------- */
+
+  /** Short tick (climbing counters, quick picks, needle sweeps). */
+  tick() {
+    tone(1250, 0.03, "square", 0.028);
+  },
+
+  /** Wheel notch click — woodier than tick(). */
+  spinTick() {
+    noise(0.018, 0.055, 0, { type: "bandpass", f0: 2500, q: 2 });
+    tone(1050, 0.02, "square", 0.02);
+  },
+
+  /** Card being dealt/flipped: a paper swish. */
+  card() {
+    noise(0.12, 0.1, 0, { type: "bandpass", f0: 750, f1: 2600, q: 1.1 });
+    tone(520, 0.05, "triangle", 0.02, 0.01);
+  },
+
+  /** Safe-step ladder: the ping climbs a semitone with every step. */
+  pop(step = 1) {
+    const f = 520 * Math.pow(2, Math.min(Math.max(step, 1), 14) / 12);
+    tone(f, 0.1, "sine", 0.07);
+    tone(f * 2, 0.07, "sine", 0.028, 0.015);
+  },
+
+  /** Dice rattling in the cup, then settling. */
+  dice() {
+    for (let i = 0; i < 6; i++) {
+      noise(0.022, 0.06, i * 0.055 + Math.random() * 0.02, { type: "bandpass", f0: 900 + Math.random() * 900, q: 2 });
+    }
+    tone(205, 0.09, "triangle", 0.09, 0.36, 130);
+  },
+
+  /** Plinko ball tapping a peg. */
+  ball() {
+    tone(1250 + Math.random() * 550, 0.05, "sine", 0.03);
+  },
+
+  /** Keno draw ball; a brighter ding when it matches a pick. */
+  drawPop(match: boolean) {
+    if (match) {
+      tone(1174.66, 0.12, "sine", 0.075);
+      tone(1760, 0.2, "sine", 0.05, 0.05);
+    } else {
+      tone(660, 0.06, "sine", 0.05, 0, 520);
+    }
+  },
+
+  /** Coin Flip: the coin spinning in the air, metallic and nervous. */
+  flipCoin() {
+    for (let i = 0; i < 7; i++) {
+      tone(i % 2 ? 2093 : 1568, 0.05, "square", 0.04 - i * 0.003, i * 0.052);
+    }
+    tone(1319, 0.16, "square", 0.045, 0.38);
+  },
+
+  /** Chicken step: a cheerful little bok, alternating two voices. */
+  cluck() {
+    cluckFlip = !cluckFlip;
+    const base = cluckFlip ? 660 : 590;
+    tone(base, 0.055, "square", 0.07, 0, base * 0.52);
+    noise(0.04, 0.045, 0, { type: "bandpass", f0: 1900, q: 1.5 });
+    if (Math.random() < 0.3) tone(base * 1.08, 0.05, "square", 0.055, 0.085, base * 0.55);
+  },
+
+  /** Chicken death: squawk, then the grill takes over. */
+  roast() {
+    tone(840, 0.22, "sawtooth", 0.09, 0, 170);
+    noise(0.85, 0.05, 0.1, { type: "highpass", f0: 6200 });
+    tone(120, 0.32, "sine", 0.16, 0.03, 42);
+    noise(0.3, 0.1, 0, { type: "lowpass", f0: 2400, f1: 300 });
+  },
+
+  /** Trade-Up / Upgrade tension: the forge heating up. */
+  forge() {
+    tone(160, 1.0, "sawtooth", 0.04, 0, 980);
+    tone(80, 1.0, "triangle", 0.05, 0, 490);
+    noise(0.9, 0.028, 0.05, { type: "bandpass", f0: 600, f1: 3400, q: 1.4 });
+  },
+
+  /** Upgrade failed: the piece cracks instead of improving. */
+  crack() {
+    noise(0.13, 0.15, 0, { type: "lowpass", f0: 2600 });
+    tone(233, 0.28, "square", 0.05, 0.02, 82);
+    tone(220, 0.28, "square", 0.05, 0.03, 76);
+  },
+
+  /** Case Break: the pile bursts open. */
+  smash() {
+    tone(128, 0.17, "sine", 0.22, 0, 46);
+    noise(0.11, 0.16, 0, { type: "lowpass", f0: 3200, f1: 700 });
+    [0.05, 0.11, 0.18].forEach((d, i) => noise(0.03, 0.05 - i * 0.012, d, { type: "highpass", f0: 3800 }));
+  },
+
+  /* ---------------- legacy pack-opening set (kept, rebalanced) ---------------- */
+
   tear() {
     noise(0.5, 0.16, 0);
     noise(0.25, 0.1, 0.05);
     tone(180, 0.2, "sawtooth", 0.04, 0.02, 90);
   },
+
   flip() {
     tone(760, 0.09, "triangle", 0.05, 0, 1180);
   },
+
   reveal(tier: string) {
     if (tier === "secret" || tier === "illustration") {
       [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => tone(f, 1.1, "sine", 0.09, i * 0.07));
@@ -81,27 +340,37 @@ export const sfx = {
       tone(330, 0.12, "sine", 0.03);
     }
   },
-  coin() {
-    tone(988, 0.1, "square", 0.05);
-    tone(1319, 0.22, "square", 0.045, 0.08);
-  },
-  error() {
-    tone(180, 0.18, "square", 0.05, 0, 120);
-  },
+
   open() {
     tone(220, 0.3, "triangle", 0.05, 0, 440);
     noise(0.3, 0.06);
   },
-  /** Short tick used while the upgrade needle sweeps past the wheel markings. */
-  tick() {
-    tone(1180, 0.03, "square", 0.018);
-  },
-  /** Needle landing: bright chime on a win, dull thud on a loss. */
+
+  /** Needle/round landing: bright chime on a win, soft descent on a loss. */
   land(success: boolean) {
-    if (success) {
-      [523.25, 783.99, 1046.5].forEach((f, i) => tone(f, 0.5, "sine", 0.07, i * 0.06));
-    } else {
-      tone(150, 0.35, "sawtooth", 0.045, 0, 90);
-    }
+    if (success) sfx.win(false);
+    else sfx.lose();
   },
 };
+
+/* Dev-only handle so the layout/sound test harness can prove the context is
+   running and every effect actually produces signal (no speakers in CI). */
+if (typeof window !== "undefined" && process.env.NODE_ENV !== "production") {
+  const w = window as unknown as { __tcgSfx?: unknown };
+  w.__tcgSfx = {
+    state: () => ctx?.state ?? "none",
+    unlock: () => unlockAudio(),
+    play: (name: string, arg?: number | boolean | string) => {
+      const fn = (sfx as unknown as Record<string, unknown>)[name];
+      if (typeof fn === "function") (fn as (a?: unknown) => void)(arg);
+    },
+    energy: () => {
+      if (!analyser || !ctx) return 0;
+      const data = new Float32Array(analyser.fftSize);
+      analyser.getFloatTimeDomainData(data);
+      let sum = 0;
+      for (let i = 0; i < data.length; i++) sum += data[i] * data[i];
+      return Math.sqrt(sum / data.length);
+    },
+  };
+}

@@ -242,7 +242,7 @@ export function MinesGame() {
       setPayout(0);
       setResumed(false);
       setPhase("playing");
-      sfx.open();
+      sfx.bet();
       return;
     }
     setBusy(true);
@@ -282,7 +282,7 @@ export function MinesGame() {
     setPhase("playing");
     if (typeof payload.balance === "number") setWallet(payload.balance);
     else setWallet((w) => (w === null ? w : w - points));
-    sfx.open();
+    sfx.bet();
   };
 
   const pick = async (tile: number) => {
@@ -294,7 +294,7 @@ export function MinesGame() {
         setPositions([...demoMinesRef.current]);
         setHitTile(tile);
         setPhase("busted");
-        sfx.land(false);
+        sfx.boom();
         setDemoRounds((rows) =>
           [
             {
@@ -313,7 +313,7 @@ export function MinesGame() {
       const mult = minesMultiplier(TILES, minesCount, nextPicks.length, edgeNow, config.mines_max_multiplier);
       setPicks(nextPicks);
       setMultiplier(mult);
-      sfx.flip();
+      sfx.pop(nextPicks.length);
       if (nextPicks.length >= TILES - minesCount) {
         // board cleared — the server cashes this automatically; mirror it
         const pay = Math.floor(stake * mult);
@@ -321,7 +321,7 @@ export function MinesGame() {
         setPayout(pay);
         demoGain(pay);
         setPhase("cashed");
-        sfx.coin();
+        sfx.cashout();
         setDemoRounds((rows) =>
           [
             {
@@ -354,7 +354,7 @@ export function MinesGame() {
       setPositions(payload.mine_positions ?? []);
       setHitTile(payload.hit_tile ?? tile);
       setPhase("busted");
-      sfx.land(false);
+      sfx.boom();
       void reloadHistory();
       return;
     }
@@ -362,14 +362,14 @@ export function MinesGame() {
       setPositions(payload.mine_positions ?? []);
       setPayout(Number(payload.payout_points) || 0);
       setPhase("cashed");
-      sfx.coin();
+      sfx.cashout();
       if (typeof payload.balance === "number") setWallet(payload.balance);
       void reloadHistory();
       void refresh();
       return;
     }
     setNextMultiplier(Number(payload.next_multiplier) || 1);
-    sfx.flip();
+    sfx.pop((payload.picks ?? []).length);
   };
 
   const cashOut = async () => {
@@ -387,7 +387,7 @@ export function MinesGame() {
       setPayout(pay);
       demoGain(pay);
       setPhase("cashed");
-      sfx.coin();
+      sfx.cashout();
       setDemoRounds((rows) =>
         [
           {
@@ -420,7 +420,7 @@ export function MinesGame() {
     setPayout(Number(payload.payout_points) || 0);
     setMultiplier(Number(payload.multiplier) || 1);
     setPhase("cashed");
-    sfx.coin();
+    sfx.cashout();
     if (typeof payload.balance === "number") setWallet(payload.balance);
     void reloadHistory();
     void refresh();
