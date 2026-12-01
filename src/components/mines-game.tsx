@@ -302,7 +302,7 @@ export function MinesGame() {
 
   if (authLoading || configLoading) {
     return (
-      <div className="mx-auto w-full px-3 py-4 sm:px-4">
+      <div className="mx-auto w-full max-w-6xl px-3 py-4 sm:px-4">
         <Skeleton className="h-9 w-48" />
         <Skeleton className="mt-6 h-[26rem]" />
       </div>
@@ -313,7 +313,7 @@ export function MinesGame() {
   const ended = phase === "busted" || phase === "cashed";
 
   return (
-    <div className="relative mx-auto w-full px-3 py-4 sm:px-4">
+    <div className="relative mx-auto w-full max-w-6xl px-3 py-4 sm:px-4">
       <ConfigWarning show={warnedDefaults} th={th} />
       <div className="pointer-events-none absolute inset-0 table-grid opacity-40" aria-hidden />
 
@@ -348,9 +348,19 @@ export function MinesGame() {
         </div>
       </div>
 
-      <div className="relative mt-5 grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,300px)]">
-        {/* ── the board ─────────────────────────────────────────────────── */}
-        <Card className="relative overflow-hidden p-0">
+      <div className="relative mt-5 grid items-start gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
+        {/* ── the stage (first on mobile, right-hand side on desktop) ──── */}
+        <Card className="relative overflow-hidden p-0 lg:order-2">
+          {/* CHANGED (Round 48): the game's cover art as a faint stage backdrop, so the
+              board sits in a scene instead of on a flat oversized frame */}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/games/mines.png"
+            alt=""
+            aria-hidden
+            className="pointer-events-none absolute inset-0 h-full w-full object-cover opacity-[0.13]"
+          />
+          <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-[#0a0c13]/70 via-[#0a0c13]/20 to-[#0a0c13]/85" />
           <div
             className="pointer-events-none absolute inset-0 opacity-60"
             style={{
@@ -400,10 +410,10 @@ export function MinesGame() {
             </div>
           </div>
 
-          <div className="relative p-3 sm:p-4">
+          <div className="relative p-3 sm:p-5">
             {/* CHANGED (Round 47): cap the board width — uncapped, the five aspect-square
                 columns stretched with the desktop layout and pushed the board off-screen. */}
-            <div className="mx-auto grid w-full max-w-[24rem] grid-cols-5 gap-1.5 sm:max-w-[27rem] sm:gap-2">
+            <div className="mx-auto grid w-full max-w-[26rem] grid-cols-5 gap-1.5 sm:max-w-[31rem] sm:gap-2.5">
               {Array.from({ length: TILES }).map((_, tile) => {
                 const isPicked = picks.includes(tile);
                 const isMine = positions !== null && positions.includes(tile);
@@ -416,7 +426,7 @@ export function MinesGame() {
                     disabled={phase !== "playing" || picking !== null || isPicked}
                     onClick={() => void pick(tile)}
                     aria-label={`${th ? "ช่อง" : "Tile"} ${tile + 1}`}
-                    className={`relative flex aspect-square items-center justify-center rounded-lg border transition ${
+                    className={`relative flex aspect-square items-center justify-center rounded-xl border shadow-[0_10px_24px_-12px_rgba(0,0,0,0.9)] transition ${
                       isHit
                         ? "crash-bust border-red-500 bg-red-500/25"
                         : isPicked
@@ -432,17 +442,17 @@ export function MinesGame() {
                   >
                     {isPicked ? (
                       <span className="flex flex-col items-center">
-                        <Gem className="h-5 w-5 text-emerald-300" />
+                        <Gem className="h-6 w-6 text-emerald-300" />
                         <span className="mt-0.5 text-[8px] font-bold tabular-nums text-emerald-200/70">
                           {picks.indexOf(tile) + 1}
                         </span>
                       </span>
                     ) : isMine && revealed ? (
-                      <Bomb className={`h-5 w-5 ${isHit ? "text-red-300" : "text-red-300/60"}`} />
+                      <Bomb className={`h-6 w-6 ${isHit ? "text-red-300" : "text-red-300/60"}`} />
                     ) : revealed ? (
                       <Gem className="h-4 w-4 text-white/25" />
                     ) : (
-                      <Gem className="h-5 w-5 text-white/25" />
+                      <Gem className="h-6 w-6 text-white/25" />
                     )}
                     {picking === tile && (
                       <span className="absolute inset-0 animate-pulse rounded-lg bg-white/10" aria-hidden />
@@ -451,6 +461,51 @@ export function MinesGame() {
                 );
               })}
             </div>
+
+            {/* CHANGED (Round 48): next-tile ladder — the multiplier (and payout) of every
+                upcoming safe tile, like the reference sites show under the board */}
+            {(phase === "idle" || phase === "playing") &&
+              (() => {
+                const lMines = phase === "idle" ? minesChoice : minesCount;
+                const lPicks = phase === "idle" ? 0 : picks.length;
+                const lStake = phase === "idle" ? points : stake;
+                const safe = TILES - lMines;
+                const count = Math.max(0, Math.min(8, safe - lPicks));
+                if (count === 0) return null;
+                return (
+                  <div className="mt-4">
+                    <div className="mb-1.5 flex items-center justify-between text-[9px] font-semibold uppercase tracking-[0.16em] text-white/40">
+                      <span>{th ? "ตัวคูณช่องถัดไป" : "Next tiles"}</span>
+                      <span>
+                        {th ? "ระเบิด" : "Mines"} {lMines} · {th ? "ปลอดภัย" : "Safe"} {safe}
+                      </span>
+                    </div>
+                    <div className="flex gap-1.5 overflow-x-auto pb-1">
+                      {Array.from({ length: count }).map((_, i) => {
+                        const k = lPicks + i + 1;
+                        const m = minesMultiplier(TILES, lMines, k, Number(config.mines_edge_percent || 3), config.mines_max_multiplier);
+                        const first = i === 0 && phase === "playing";
+                        return (
+                          <div
+                            key={k}
+                            className={`min-w-[4.6rem] shrink-0 rounded-lg border px-2 py-1.5 text-center ${
+                              first ? "border-pink-300/50 bg-pink-400/15" : "border-white/[0.08] bg-black/30"
+                            }`}
+                          >
+                            <div className="text-[8.5px] uppercase tracking-wider text-white/40">
+                              {th ? "ช่อง" : "Tile"} {k}
+                            </div>
+                            <div className={`font-display text-[13px] font-extrabold tabular-nums ${first ? "text-pink-200" : "text-white/80"}`}>
+                              ×{m.toFixed(2)}
+                            </div>
+                            {lStake > 0 && <div className="text-[9px] tabular-nums text-emerald-300/80">{fmt(Math.floor(lStake * m))}</div>}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                );
+              })()}
 
             {phase === "idle" && (
               <p className="mt-3 text-center text-[11px] text-white/55">
@@ -493,8 +548,8 @@ export function MinesGame() {
           </div>
         </Card>
 
-        {/* ── bet panel ─────────────────────────────────────────────────── */}
-        <div className="flex flex-col gap-3">
+        {/* ── bet panel (left rail on desktop, below the stage on mobile) ── */}
+        <div className="flex flex-col gap-3 lg:order-1">
           <Card className="p-3">
             <div className="mb-1.5 flex items-center justify-between">
               <span className="text-[10px] font-semibold uppercase tracking-wider text-white/55">
@@ -592,6 +647,16 @@ export function MinesGame() {
                   ? `ระเบิดเยอะ = ตัวคูณโตเร็ว แต่พลาดง่าย · เปิดช่องแรกโดนระเบิดโอกาส ${(100 / TILES) * (phase === "idle" ? minesChoice : minesCount)}%`
                   : `More mines = faster multiplier, easier to bust · first-tile bust chance ${(100 / TILES) * (phase === "idle" ? minesChoice : minesCount)}%`}
               </p>
+            </div>
+
+            {/* CHANGED (Round 48): safe tiles remaining, mirroring the reference panel */}
+            <div className="mt-3 flex items-center justify-between rounded-lg border border-white/[0.07] bg-black/25 px-2.5 py-2">
+              <span className="flex items-center gap-1.5 text-[10px] text-white/55">
+                <Gem className="h-3.5 w-3.5 text-emerald-300/80" /> {th ? "ช่องปลอดภัยที่เหลือ" : "Safe tiles left"}
+              </span>
+              <span className="font-mono text-xs font-bold tabular-nums text-emerald-300">
+                {TILES - (phase === "idle" ? minesChoice : minesCount) - picks.length}
+              </span>
             </div>
 
             {(tooSmall || tooBig) && (
