@@ -82,6 +82,16 @@ export function GameTile({ game, className }: { game: GameEntry; className?: str
       title: th ? "ทายหัวก้อย" : "Coin flip",
       blurb: th ? "เลือกโปเกบอลหรือเหรียญดาว ถูกได้เกือบ ×2" : "Poké Ball or star coin — call it right for nearly ×2.",
     },
+    baccarat: {
+      tag: th ? "พอยต์ · โต๊ะไพ่คาสิโน" : "POINTS · BACCARAT",
+      title: th ? "บาคาร่า" : "Baccarat",
+      blurb: th ? "ผู้เล่น vs เจ้ามือ — ฝั่งใกล้เก้าแต้มชนะ เสมอจ่าย ×9" : "Player vs banker — closest to nine wins, ties pay ×9.",
+    },
+    lootbox: {
+      tag: th ? "พอยต์ · เปิดกล่องสุ่ม" : "POINTS · CASE OPENING",
+      title: th ? "กล่องสุ่มสมบัติ" : "Loot boxes",
+      blurb: th ? "เปิดกล่องลุ้นไอเทม ยิ่งแรร์ยิ่งจ่ายพอยต์คืนเยอะ" : "Crack a case and win items that pay points back — rarer pays more.",
+    },
     chicken: {
       tag: th ? "พอยต์ · ข้ามถนน" : "POINTS · CROSSING",
       title: th ? "ไก่ข้ามถนน" : "Chicken road",

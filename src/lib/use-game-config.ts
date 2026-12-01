@@ -77,6 +77,8 @@ export function useGameConfig() {
             chicken_edge_percent: clamp(row.chicken_edge_percent, 0, 20, 3),
             chicken_max_stake: clamp(row.chicken_max_stake, 1, 100_000, 100_000),
             chicken_max_multiplier: clamp(row.chicken_max_multiplier, 1, 100_000, 5000),
+            // CHANGED (Round 64): Baccarat + lootbox knobs, clamped like the server
+            baccarat_max_stake: clamp(row.baccarat_max_stake, 1, 100_000, 100_000),
             tradeup_fee_percent: clamp(row.tradeup_fee_percent, 0, 90, 10),
             // CHANGED: per-tier trade-up caps from the server (item 3 overpay guard)
             tradeup_tier_caps:
@@ -148,7 +150,7 @@ export type RoundRow = {
 export type HistoryGame =
   | "tradeup" | "casebreak" | "crash" | "mines"
   | "plinko" | "limbo" | "dice" | "wheel" | "keno" | "coinflip"
-  | "hilo" | "tower" | "blackjack" | "chicken";
+  | "hilo" | "tower" | "blackjack" | "chicken" | "baccarat" | "lootbox";
 
 export function useRoundHistory(game: HistoryGame, profileId: string | null) {
   const [rows, setRows] = useState<RoundRow[]>([]);
