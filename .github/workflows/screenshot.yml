@@ -2,18 +2,23 @@ name: screenshot
 on:
   push:
     paths: ['.github/workflows/screenshot.yml']
+permissions:
+  contents: write
 jobs:
   shot:
     runs-on: ubuntu-latest
     steps:
-      - name: Screenshot live homepage
+      - uses: actions/checkout@v4
+      - name: Screenshot live homepage and commit it back
         run: |
           google-chrome --headless=new --disable-gpu --no-sandbox --hide-scrollbars \
             --window-size=1440,900 --force-device-scale-factor=2 \
             --virtual-time-budget=20000 \
-            --screenshot=homepage.jpg https://tcg-bet.vercel.app/
-          ls -la homepage.jpg
-      - uses: actions/upload-artifact@v4
-        with:
-          name: homepage
-          path: homepage.jpg
+            --screenshot="$RUNNER_TEMP/homepage.jpg" https://tcg-bet.vercel.app/
+          ls -la "$RUNNER_TEMP/homepage.jpg"
+          cp "$RUNNER_TEMP/homepage.jpg" public/homepage.jpg
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add public/homepage.jpg
+          git commit -m "ci: homepage screenshot"
+          git push
