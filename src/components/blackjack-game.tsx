@@ -165,8 +165,9 @@ export function BlackjackGame() {
   const showResult = (result: string, payout: number, total: number) => {
     const wonSide = payout > total;
     const pushRound = payout === total && total > 0;
-    if (wonSide || pushRound) sfx.land(true);
-    else sfx.land(false);
+    if (wonSide) sfx.win();
+    else if (pushRound) sfx.push();
+    else sfx.lose();
     setBanner({
       won: wonSide || pushRound,
       text: resultText(result),
@@ -342,7 +343,7 @@ export function BlackjackGame() {
     if (demo) {
       demoStart();
       setBusy(false);
-      sfx.flip();
+      sfx.bet();
       return;
     }
     const { data, error } = await supabase.rpc("tcg_blackjack_start", {
@@ -356,7 +357,7 @@ export function BlackjackGame() {
       sfx.error();
       return;
     }
-    sfx.flip();
+    sfx.bet();
     adopt(data as View);
   };
 
@@ -366,7 +367,7 @@ export function BlackjackGame() {
     if (demo) {
       demoAction(a);
       setBusy(false);
-      sfx.tick();
+      sfx.card();
       return;
     }
     const { data, error } = await supabase.rpc("tcg_blackjack_action", { p_round_id: roundId.current, p_action: a });
@@ -376,7 +377,7 @@ export function BlackjackGame() {
       sfx.error();
       return;
     }
-    sfx.tick();
+    sfx.card();
     adopt(data as View);
   };
 

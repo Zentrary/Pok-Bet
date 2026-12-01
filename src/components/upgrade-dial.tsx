@@ -147,7 +147,8 @@ export function UpgradeDial({
           if (!mounted.current) return;
           setPhase("settled");
           setLanded(success);
-          sfx.land(success);
+          if (success) sfx.land(true);
+          else sfx.crack();
           onSettled?.();
           // The wheel is a round-by-round readout: park it shortly after the landing so the
           // next attempt starts clean instead of a permanent ✓ / ✕ sitting on the dial.

@@ -187,12 +187,12 @@ export function TradeUpGame() {
     };
     setResult(payload);
     setPhase("forging");
-    sfx.tear();
+    sfx.forge();
     timers.current.push(
       window.setTimeout(() => {
         setPhase("revealing");
         if (payload.won) sfx.reveal(payload.card?.tier ?? "rare");
-        else sfx.land(false);
+        else sfx.crack();
       }, ANIM_MS),
     );
     timers.current.push(
@@ -254,12 +254,12 @@ export function TradeUpGame() {
     const payload = data as TradeUpResult;
     setResult(payload);
     setPhase("forging");
-    sfx.tear();
+    sfx.forge();
     timers.current.push(
       window.setTimeout(() => {
         setPhase("revealing");
         if (payload.won) sfx.reveal(payload.card?.tier ?? "rare");
-        else sfx.land(false);
+        else sfx.crack();
       }, ANIM_MS),
     );
     timers.current.push(

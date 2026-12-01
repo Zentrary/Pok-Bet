@@ -9,6 +9,7 @@ import { useDeferredEffect } from "@/lib/use-deferred-effect";
 import { useI18n } from "@/lib/i18n";
 import type { RoundRow } from "@/lib/use-game-config";
 import { supabase } from "@/lib/supabase";
+import { sfx } from "@/lib/sound";
 import { cn, fmt } from "@/lib/utils";
 
 /**
@@ -135,7 +136,10 @@ export function Seg<T extends string>({
           key={o.value}
           type="button"
           disabled={disabled}
-          onClick={() => onChange(o.value)}
+          onClick={() => {
+            sfx.click();
+            onChange(o.value);
+          }}
           className={cn(
             "rounded-lg px-2 py-1.5 text-xs font-semibold transition",
             value === o.value ? "bg-violet text-white shadow-[0_4px_16px_-6px_#7c5cff]" : "text-white/50 hover:bg-white/[0.06] hover:text-white",

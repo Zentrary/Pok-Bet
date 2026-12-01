@@ -88,6 +88,10 @@ export function WheelGame() {
       const delta = ((desiredMod - (cur % 360)) % 360 + 360) % 360;
       return cur + 360 * 5 + delta;
     });
+    // Round 59: notch clicks that decelerate with the wheel (same 4.3s ease-out)
+    for (let k = 1; k <= 30; k++) {
+      window.setTimeout(() => sfx.spinTick(), 4350 * Math.pow(k / 30, 1.7));
+    }
     window.setTimeout(() => {
       setSpinning(false);
       setLanded(seg);
@@ -125,7 +129,7 @@ export function WheelGame() {
     setBanner(null);
     setLanded(null);
     setSpinning(true);
-    sfx.flip();
+    sfx.bet();
     if (demo) {
       demoWallet.spend(points);
       const seg = 1 + Math.floor(Math.random() * SEGMENTS);

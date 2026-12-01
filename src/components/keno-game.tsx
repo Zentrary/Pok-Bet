@@ -69,6 +69,8 @@ export function KenoGame() {
     setDrawn([]);
     setRevealed(0);
     setLastHits(null);
+    if (picks.includes(n)) sfx.click();
+    else if (picks.length < MAX_PICKS) sfx.select();
     setPicks((cur) => {
       if (cur.includes(n)) return cur.filter((x) => x !== n);
       if (cur.length >= MAX_PICKS) return cur;
@@ -88,17 +90,17 @@ export function KenoGame() {
     setRevealed(0);
     setLastHits(null);
     setPicks(pool.slice(0, MAX_PICKS).sort((a, b) => a - b));
-    sfx.tick();
+    sfx.select();
   };
 
   const revealDraw = (draw: number[], hits: number, payout: number, stakeValue: number, myPicks: number[]) => {
     setDrawn(draw);
     setRevealed(0);
-    draw.forEach((_, i) => {
+    draw.forEach((n, i) => {
       timers.current.push(
         window.setTimeout(() => {
           setRevealed(i + 1);
-          sfx.tick();
+          sfx.drawPop(myPicks.includes(n));
         }, 160 * (i + 1)),
       );
     });
@@ -144,7 +146,7 @@ export function KenoGame() {
     setBanner(null);
     setLastHits(null);
     setPlaying(true);
-    sfx.flip();
+    sfx.bet();
     if (demo) {
       demoWallet.spend(points);
       const pool = Array.from({ length: 40 }, (_, i) => i + 1);

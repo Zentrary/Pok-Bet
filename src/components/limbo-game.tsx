@@ -116,6 +116,7 @@ export function LimboGame() {
     setBanner(null);
     setOutcome(null);
     setBusy(true);
+    sfx.bet();
     if (demo) {
       demoWallet.spend(points);
       const u = Math.max(Math.random(), 1e-9);

@@ -388,7 +388,7 @@ export function StakeBuilder({
       return;
     }
     const nextIds = has ? value.vaultIds.filter((id) => id !== row.id) : [...value.vaultIds, row.id];
-    if (!has) sfx.flip();
+    if (!has) sfx.select();
     const registry = {
       ...known,
       [row.id]: {
@@ -442,7 +442,7 @@ export function StakeBuilder({
       };
     });
     setKnown(registry);
-    sfx.flip();
+    sfx.select();
     emit([...value.vaultIds, ...picks.map((row) => row.id)], value.points, registry);
   };
 

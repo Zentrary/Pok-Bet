@@ -81,7 +81,7 @@ export function CoinflipGame() {
     window.setTimeout(() => {
       setFlipping(false);
       if (won) {
-        sfx.coin();
+        sfx.win();
         setBanner({ won: true, text: th ? "ทายถูก!" : "Called it!", sub: `+${fmt(payout)} ${th ? "พอยต์" : "points"}` });
       } else {
         sfx.land(false);
@@ -110,7 +110,7 @@ export function CoinflipGame() {
     if (!canPlay) return;
     setBanner(null);
     setFlipping(true);
-    sfx.flip();
+    sfx.flipCoin();
     if (demo) {
       demoWallet.spend(points);
       const result: Side = Math.random() < 0.5 ? "heads" : "tails";

@@ -2,6 +2,7 @@
 
 import type { CSSProperties } from "react";
 import { Coins } from "lucide-react";
+import { sfx } from "@/lib/sound";
 import { fmt } from "@/lib/utils";
 
 /**
@@ -42,7 +43,10 @@ export function StakeAmountInput({
 }) {
   const amount = Math.max(0, Math.floor(Number(value) || 0));
   const clampMax = (n: number) => (max !== undefined ? Math.min(n, Math.max(0, Math.floor(max))) : n);
-  const set = (n: number) => onChange(String(clampMax(Math.max(0, Math.floor(n)))) || "");
+  const set = (n: number) => {
+    sfx.click();
+    onChange(String(clampMax(Math.max(0, Math.floor(n)))) || "");
+  };
 
   const chipCls = `rounded-lg border font-semibold tabular-nums transition disabled:opacity-40 ${
     compact ? "h-7 text-[10px]" : "h-8 text-[11px]"

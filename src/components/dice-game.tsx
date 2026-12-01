@@ -101,7 +101,7 @@ export function DiceGame() {
     setBanner(null);
     setOutcome(null);
     setBusy(true);
-    sfx.flip();
+    sfx.dice();
     if (demo) {
       demoWallet.spend(points);
       const result = Math.floor(Math.random() * 10000) / 100;
