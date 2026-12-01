@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, Bomb, Gem, Info, ShieldQuestion, X } from "lucide-react";
+import { ArrowLeft, Bomb, Gem, Info, ShieldQuestion } from "lucide-react";
 import { ConfigWarning } from "@/components/stake-builder";
+import { StakeAmountInput } from "@/components/stake-amount-input";
 import { useAuth, useToast } from "@/components/providers";
-import { Badge, Button, Card, Input, Skeleton } from "@/components/ui";
+import { Badge, Button, Card, Skeleton } from "@/components/ui";
 import { useDeferredEffect } from "@/lib/use-deferred-effect";
 import { useI18n } from "@/lib/i18n";
 import { supabase } from "@/lib/supabase";
@@ -380,6 +381,13 @@ export function MinesGame() {
                   className={`font-display text-4xl font-black tabular-nums leading-none ${
                     phase === "busted" ? "text-red-400" : phase === "cashed" ? "text-emerald-300" : "text-pink-300"
                   }`}
+                  style={
+                    phase === "playing"
+                      ? { textShadow: "0 0 26px rgba(244,114,182,0.45)" }
+                      : phase === "cashed"
+                        ? { textShadow: "0 0 26px rgba(52,211,153,0.4)" }
+                        : undefined
+                  }
                 >
                   ×{multiplier.toFixed(2)}
                 </div>
@@ -402,11 +410,18 @@ export function MinesGame() {
                 )}
               </div>
             </div>
-            <div className="mt-2.5 h-1 overflow-hidden rounded-full bg-white/10">
-              <div
-                className="h-full bg-gradient-to-r from-pink-400 to-violet transition-all duration-300"
-                style={{ width: `${Math.min(100, (picks.length / Math.max(1, safeTotal)) * 100)}%` }}
-              />
+            {/* CHANGED (Round 49): one segment per safe tile — the run-up is countable */}
+            <div className="mt-2.5 flex gap-[3px]" aria-hidden>
+              {Array.from({ length: Math.max(1, safeTotal) }).map((_, i) => (
+                <span
+                  key={i}
+                  className={`h-1.5 flex-1 rounded-full transition-all duration-300 ${
+                    i < picks.length
+                      ? "bg-gradient-to-r from-emerald-400 to-cyan shadow-[0_0_6px_rgba(52,211,153,0.55)]"
+                      : "bg-white/10"
+                  }`}
+                />
+              ))}
             </div>
           </div>
 
@@ -436,12 +451,12 @@ export function MinesGame() {
                             : revealed
                               ? "border-white/[0.06] bg-white/[0.02] opacity-50"
                               : phase === "playing"
-                                ? "border-white/12 bg-gradient-to-br from-violet/25 via-white/[0.04] to-cyan/15 hover:border-pink-300/50 hover:from-violet/35 hover:to-cyan/25 active:scale-95"
+                                ? "border-white/12 bg-gradient-to-br from-violet/25 via-white/[0.04] to-cyan/15 hover:-translate-y-0.5 hover:border-pink-300/60 hover:from-violet/35 hover:to-cyan/25 hover:shadow-[0_14px_28px_-12px_rgba(244,114,182,0.5)] active:scale-95"
                                 : "border-white/[0.08] bg-gradient-to-br from-violet/15 to-cyan/10 opacity-60"
                     }`}
                   >
                     {isPicked ? (
-                      <span className="flex flex-col items-center">
+                      <span className="slot-pop flex flex-col items-center">
                         <Gem className="h-6 w-6 text-emerald-300" />
                         <span className="mt-0.5 text-[8px] font-bold tabular-nums text-emerald-200/70">
                           {picks.indexOf(tile) + 1}
@@ -551,63 +566,18 @@ export function MinesGame() {
         {/* ── bet panel (left rail on desktop, below the stage on mobile) ── */}
         <div className="flex flex-col gap-3 lg:order-1">
           <Card className="p-3">
-            <div className="mb-1.5 flex items-center justify-between">
-              <span className="text-[10px] font-semibold uppercase tracking-wider text-white/55">
-                {th ? "เดิมพัน (พอยต์)" : "Stake (points)"}
-              </span>
-              {wallet !== null && (
-                <button
-                  type="button"
-                  onClick={() => setPointsText(String(Math.min(wallet, maxStake)))}
-                  className="text-[10px] font-semibold text-pink-300/80 underline decoration-pink-300/30 underline-offset-2"
-                >
-                  MAX
-                </button>
-              )}
-            </div>
-            <Input
-              className="h-11 text-center font-display text-lg font-bold tabular-nums"
-              inputMode="numeric"
-              disabled={phase !== "idle" || busy}
+            {/* CHANGED (Round 49): BC-style amount control (field + ½/2× + presets)
+                replaces the old +100…/−100… chip rows; same pointsText state underneath */}
+            <StakeAmountInput
+              label={th ? "เดิมพัน (พอยต์)" : "Stake (points)"}
               value={pointsText}
-              onChange={(e) => setPointsText(e.target.value.replace(/[^0-9]/g, ""))}
-              placeholder={String(config.min_points)}
+              onChange={setPointsText}
+              disabled={phase !== "idle" || busy}
+              th={th}
+              accent="#f472b6"
+              min={config.min_points}
+              max={Math.min(maxStake, wallet ?? maxStake)}
             />
-            <div className="mt-1.5 grid grid-cols-4 gap-1">
-              {[100, 500, 1000, 5000].map((amount) => (
-                <button
-                  key={amount}
-                  type="button"
-                  disabled={phase !== "idle" || busy}
-                  onClick={() => setPointsText(String(points + amount))}
-                  className="h-8 rounded-lg border border-white/10 bg-white/[0.03] text-[10px] font-semibold tabular-nums text-white/55 transition hover:border-pink-300/40 hover:text-pink-200 disabled:opacity-40"
-                >
-                  +{amount >= 1000 ? `${amount / 1000}k` : amount}
-                </button>
-              ))}
-            </div>
-            <div className="mt-1 grid grid-cols-5 gap-1">
-              {[100, 500, 1000, 5000].map((amount) => (
-                <button
-                  key={amount}
-                  type="button"
-                  disabled={phase !== "idle" || busy || points === 0}
-                  onClick={() => setPointsText(String(Math.max(0, points - amount)))}
-                  className="h-8 rounded-lg border border-white/10 bg-white/[0.03] text-[10px] font-semibold tabular-nums text-white/55 transition hover:border-red-400/40 hover:text-red-300 disabled:opacity-40"
-                >
-                  −{amount >= 1000 ? `${amount / 1000}k` : amount}
-                </button>
-              ))}
-              <button
-                type="button"
-                disabled={phase !== "idle" || busy || points === 0}
-                onClick={() => setPointsText("")}
-                aria-label={th ? "ล้างเดิมพัน" : "Clear stake"}
-                className="flex h-8 items-center justify-center rounded-lg border border-white/10 bg-white/[0.03] text-white/55 transition hover:border-red-400/40 hover:text-red-300 disabled:opacity-40"
-              >
-                <X className="h-3 w-3" />
-              </button>
-            </div>
 
             <div className="mt-3">
               <div className="mb-1.5 flex items-center justify-between text-[10px]">

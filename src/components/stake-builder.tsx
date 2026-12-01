@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Check, Coins, Layers, Search, Sparkles, X } from "lucide-react";
 import { CardImage } from "@/components/card-image";
 import { Button, Card, Input, Skeleton } from "@/components/ui";
+import { StakeAmountInput } from "@/components/stake-amount-input";
 import { supabase } from "@/lib/supabase";
 import { useI18n } from "@/lib/i18n";
 import { fmt } from "@/lib/utils";
@@ -348,15 +349,6 @@ export function StakeBuilder({
     emit(value.vaultIds, clamped);
   };
 
-  const addPoints = (delta: number) => {
-    const next = Math.max(0, value.points + delta);
-    if (delta > 0) {
-      sfx.coin();
-      setBonusFlash((n) => n + 1);
-    }
-    setPoints(next);
-  };
-
   /**
    * Fill the round with the cheapest cards on screen — the single most common setup ("just take
    * my five cheapest"). Cards are always taken from one tier, because a mixed selection is
@@ -471,41 +463,27 @@ export function StakeBuilder({
             </span>
           )}
         </div>
-        <div className="flex gap-1.5">
-          <Input
-            className="h-9 flex-1 text-xs tabular-nums"
-            inputMode="numeric"
-            value={pointsText}
-            disabled={disabled}
-            onChange={(e) => setPoints(Number(e.target.value.replace(/[^0-9]/g, "")) || 0)}
-            placeholder={th ? `ขั้นต่ำ ${config.min_points}` : `min ${config.min_points}`}
-            aria-label={th ? "จำนวนพอยต์" : "Points"}
-          />
-          <div className="flex gap-1">
-            {quickPoints.map((amount) => (
-              <button
-                key={amount}
-                type="button"
-                disabled={disabled}
-                onClick={() => addPoints(amount)}
-                className="h-9 rounded-lg border border-white/10 bg-white/[0.03] px-2 text-[10px] font-semibold tabular-nums text-white/55 transition hover:border-gold/40 hover:text-gold disabled:opacity-40"
-              >
-                +{amount >= 1000 ? `${amount / 1000}k` : amount}
-              </button>
-            ))}
-            {value.points > 0 && (
-              <button
-                type="button"
-                disabled={disabled}
-                onClick={() => setPoints(0)}
-                aria-label={th ? "ล้างพอยต์" : "Clear points"}
-                className="h-9 rounded-lg border border-white/10 px-2 text-white/55 transition hover:border-red-400/40 hover:text-red-300"
-              >
-                <X className="h-3 w-3" />
-              </button>
-            )}
-          </div>
-        </div>
+        {/* CHANGED (Round 49): BC-style amount control (field + ½/2× + preset chips)
+            replaces the +100/+500/+1k/+5k add-chips; raising the amount still refreshes
+            the wallet readout, as the old add-buttons did */}
+        <StakeAmountInput
+          compact
+          value={pointsText}
+          onChange={(text) => {
+            const next = Number(text.replace(/[^0-9]/g, "")) || 0;
+            if (next > value.points) {
+              sfx.coin();
+              setBonusFlash((n) => n + 1);
+            }
+            setPoints(next);
+          }}
+          disabled={disabled}
+          th={th}
+          accent="#f5c24b"
+          min={config.min_points}
+          max={wallet ?? undefined}
+          presets={quickPoints}
+        />
       </div>
       )}
 

@@ -466,9 +466,16 @@ h1, h2, h3, h4, .font-display {
 }
 .slot-pop { animation: slot-pop 260ms cubic-bezier(0.2, 0.9, 0.2, 1) both; }
 
+/* CHANGED (Round 49): gentle hover for stage centrepieces (crate, forge, exchange) */
+@keyframes float-soft {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-7px); }
+}
+.float-soft { animation: float-soft 3.4s ease-in-out infinite; }
+
 @media (prefers-reduced-motion: reduce) {
   .crash-live, .crash-rise, .crash-bust, .crash-flash, .win-ring, .spark,
-  .crate-shake, .crate-open, .reveal-sweep, .tier-glow, .slot-pop, .table-grid {
+  .crate-shake, .crate-open, .reveal-sweep, .tier-glow, .slot-pop, .table-grid, .float-soft {
     animation: none !important;
   }
   .table-grid { mask-image: none; -webkit-mask-image: none; }

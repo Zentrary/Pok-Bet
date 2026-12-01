@@ -55,10 +55,12 @@ type Me = {
 
 type TabId = "value" | "cards" | "secret" | "opens" | "hot";
 
+{/* CHANGED (Round 49): single tier names everywhere — the secret tab is labelled just
+     "ซีเคร็ต" like the tier itself (the stat still counts secret + illustration hits) */}
 const TABS: { id: TabId; th: string; en: string; icon: typeof Trophy }[] = [
   { id: "value", th: "มูลค่าคลัง", en: "Vault value", icon: Coins },
   { id: "cards", th: "จำนวนการ์ด", en: "Cards", icon: Layers },
-  { id: "secret", th: "Secret / Illustration", en: "Secret hits", icon: Gem },
+  { id: "secret", th: "ซีเคร็ต", en: "Secret hits", icon: Gem },
   { id: "opens", th: "ซองที่เปิด", en: "Packs opened", icon: Package },
   { id: "hot", th: "มาแรง 30 วัน", en: "Hot · 30 days", icon: Flame },
 ];
