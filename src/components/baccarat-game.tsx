@@ -32,13 +32,21 @@ const rankLabel = (rank: number) => RANK_LABEL[rank] ?? String(rank);
 const cardValue = (rank: number) => Math.min(rank, 10) % 10;
 const handTotal = (cards: BCard[]) => cards.reduce((sum, c) => sum + cardValue(c.rank), 0) % 10;
 
-/** The demo engine: identical tableau to the server's. */
+/** The demo engine: identical tableau (and shoe) to the server's. */
 function dealLocal(): { player: BCard[]; banker: BCard[] } {
-  const draw = (): BCard => ({ suit: Math.floor(Math.random() * 4), rank: 1 + Math.floor(Math.random() * 13) });
-  const player: BCard[] = [draw()];
-  const banker: BCard[] = [draw()];
-  player.push(draw());
-  banker.push(draw());
+  // Six distinct cards out of one 52-card deck — a hand can never show the
+  // same card twice, exactly like the server's tcg_baccarat_play.
+  const shoe: number[] = [];
+  while (shoe.length < 6) {
+    const idx = Math.floor(Math.random() * 52);
+    if (!shoe.includes(idx)) shoe.push(idx);
+  }
+  const toCard = (idx: number): BCard => ({ suit: Math.floor(idx / 13) % 4, rank: (idx % 13) + 1 });
+  const cards = shoe.map(toCard);
+  let next = 4;
+  const draw = (): BCard => cards[next++];
+  const player: BCard[] = [cards[0], cards[2]];
+  const banker: BCard[] = [cards[1], cards[3]];
   let pt = handTotal(player);
   const bt = handTotal(banker);
   if (pt >= 8 || bt >= 8) return { player, banker };
@@ -83,17 +91,22 @@ function PlayCardView({ card, index }: { card: BCard; index: number }) {
   const red = card.suit === 1 || card.suit === 2;
   return (
     <div
-      className="bacc-deal relative flex h-[6.75rem] w-[3.9rem] shrink-0 flex-col justify-between overflow-hidden rounded-lg bg-gradient-to-br from-white to-slate-200 p-1.5 shadow-[0_10px_24px_-8px_rgba(0,0,0,0.7)] sm:h-32 sm:w-[4.6rem] sm:p-2"
-      style={{ animationDelay: `${index * 90}ms` }}
+      // On phones the three cards fan with a slight overlap — full-size cards
+      // would spill out of the hand zone (owner screenshot, Round 64 fix).
+      className={cn(
+        "bacc-deal relative flex h-[5.4rem] w-[3.15rem] shrink-0 flex-col justify-between overflow-hidden rounded-lg bg-gradient-to-br from-white to-slate-200 p-1 shadow-[0_10px_24px_-8px_rgba(0,0,0,0.7)] sm:h-32 sm:w-[4.6rem] sm:p-2",
+        index > 0 && "-ml-[1.15rem] sm:ml-0",
+      )}
+      style={{ animationDelay: `${index * 90}ms`, zIndex: index + 1 }}
     >
-      <div className={cn("font-display text-sm font-black leading-[1.05] sm:text-base", red ? "text-red-600" : "text-slate-900")}>
+      <div className={cn("font-display text-xs font-black leading-[1.05] sm:text-base", red ? "text-red-600" : "text-slate-900")}>
         {rankLabel(card.rank)}
-        <div className="text-xs sm:text-sm">{SUITS[card.suit]}</div>
+        <div className="text-[10px] sm:text-sm">{SUITS[card.suit]}</div>
       </div>
-      <div className={cn("self-center text-2xl sm:text-[1.7rem]", red ? "text-red-500/90" : "text-slate-800/90")}>{SUITS[card.suit]}</div>
-      <div className={cn("rotate-180 self-end font-display text-sm font-black leading-[1.05] sm:text-base", red ? "text-red-600" : "text-slate-900")}>
+      <div className={cn("self-center text-xl sm:text-[1.7rem]", red ? "text-red-500/90" : "text-slate-800/90")}>{SUITS[card.suit]}</div>
+      <div className={cn("rotate-180 self-end font-display text-xs font-black leading-[1.05] sm:text-base", red ? "text-red-600" : "text-slate-900")}>
         {rankLabel(card.rank)}
-        <div className="text-xs sm:text-sm">{SUITS[card.suit]}</div>
+        <div className="text-[10px] sm:text-sm">{SUITS[card.suit]}</div>
       </div>
     </div>
   );
@@ -119,7 +132,7 @@ function HandZone({
   return (
     <div
       className={cn(
-        "flex min-w-0 flex-1 flex-col items-center rounded-2xl border px-3 py-4 transition-all duration-500 sm:px-4",
+        "flex min-w-0 flex-1 flex-col items-center rounded-2xl border px-1.5 py-4 transition-all duration-500 sm:px-4",
         winner
           ? tone === "blue"
             ? "border-sky-300/50 bg-sky-400/[0.10] shadow-[0_0_40px_-8px_rgba(56,189,248,0.55)]"
@@ -141,9 +154,9 @@ function HandZone({
         </span>
         <span className="text-[10px] text-white/35">{th ? "แต้ม" : "pts"}</span>
       </div>
-      <div className="mt-3 flex min-h-[6.75rem] items-start justify-center gap-1.5 sm:min-h-[8rem] sm:gap-2">
+      <div className="mt-3 flex min-h-[5.4rem] items-start justify-center sm:min-h-[8rem] sm:gap-2">
         {visible.length === 0 ? (
-          <div className="flex h-[6.75rem] w-[3.9rem] items-center justify-center rounded-lg border border-dashed border-white/10 text-white/20 sm:h-32 sm:w-[4.6rem]">
+          <div className="flex h-[5.4rem] w-[3.15rem] items-center justify-center rounded-lg border border-dashed border-white/10 text-white/20 sm:h-32 sm:w-[4.6rem]">
             <span className="text-2xl">🂠</span>
           </div>
         ) : (
@@ -226,15 +239,18 @@ export function BaccaratGame() {
     later(() => {
       setBusy(false);
       setWinner(win);
-      const profit = payout - stakeValue;
-      if (profit > 0) {
-        sfx.win(win === "tie" && betSide === "tie");
+      // Classify by the bet itself, never by the profit sign: a Banker win at
+      // a 1-point stake pays back exactly the stake after commission rounding
+      // and is still a win, not a tie.
+      const outcome = win === betSide ? "win" : win === "tie" ? "push" : "lose";
+      if (outcome === "win") {
+        sfx.win(win === "tie");
         setBanner({
           won: true,
           text: `${sideName(win)}${th ? "ชนะ!" : " wins!"}`,
           sub: `+${fmt(payout)} ${th ? "พอยต์" : "points"}`,
         });
-      } else if (profit === 0) {
+      } else if (outcome === "push") {
         sfx.push();
         setBanner({ won: true, text: th ? "เสมอ — คืนทุน" : "Tie — stake back", sub: `${fmt(payout)} ${th ? "พอยต์" : "points"}` });
       } else {
@@ -251,7 +267,7 @@ export function BaccaratGame() {
           [
             {
               created_at: new Date().toISOString(),
-              won: payout >= stakeValue,
+              won: outcome !== "lose",
               stake_value: stakeValue,
               payout_value: payout,
               detail: { bet_side: betSide, winner: win, player_total: handTotal(player), banker_total: handTotal(banker) },
@@ -322,7 +338,7 @@ export function BaccaratGame() {
           <ResultBanner won={banner ? banner.won : null} text={banner?.text ?? ""} sub={banner?.sub} />
           <style>{`@keyframes bacc-deal { from { opacity: 0; transform: translateY(-16px) rotate(-4deg) scale(0.92); } to { opacity: 1; transform: none; } } .bacc-deal { animation: bacc-deal 0.34s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }`}</style>
 
-          <div className="relative flex items-stretch gap-3 sm:gap-4">
+          <div className="relative mt-9 flex items-stretch gap-2 sm:mt-0 sm:gap-4">
             <HandZone label={th ? "ผู้เล่น" : "Player"} cards={playerHand} shown={shownP} tone="blue" winner={winner === "player"} th={th} />
             <div className="flex flex-col items-center justify-center">
               <span className="font-display text-sm font-black italic text-white/25">VS</span>
@@ -398,7 +414,7 @@ export function BaccaratGame() {
             detail={(row) => {
               const d = row.detail as { bet_side?: Side; winner?: Side; player_total?: number; banker_total?: number } | null;
               if (!d?.winner) return `${fmt(row.stake_value)} → ${fmt(row.payout_value)}`;
-              return `${sideName(d.bet_side ?? "player")} · ${th ? "ผู้เล่น" : "P"} ${d.player_total ?? "?"} – ${d.banker_total ?? "?"} ${th ? "เจ้ามือ" : "B"} → ${fmt(row.payout_value)}`;
+              return `${th ? "แทง" : "Bet"} ${sideName(d.bet_side ?? "player")} · ${d.player_total ?? "?"} – ${d.banker_total ?? "?"} → ${fmt(row.payout_value)}`;
             }}
           />
         </>
