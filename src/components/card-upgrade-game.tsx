@@ -176,6 +176,10 @@ export function CardUpgradeGame() {
   const [demoStakeText, setDemoStakeText] = useState("");
   const demoStake = Math.max(0, Math.floor(Number(demoStakeText) || 0));
   const [demoItems, setDemoItems] = useState<HistoryItem[]>([]);
+  // A demo round's history line (and any winnings) stays hidden until the needle
+  // lands — recording it at tap time spoiled the spin (fixed with the real mode,
+  // which already waited for settleAttempt).
+  const pendingDemoSettle = useRef<{ item: HistoryItem; gain: number } | null>(null);
   const AGE_GATE_KEY = useMemo(() => (profile ? `tcg_age_gate_v1_${profile.id}` : null), [profile]);
 
   const [config, setConfig] = useState<UpgradeConfig>(DEFAULT_CONFIG);
@@ -654,6 +658,14 @@ export function CardUpgradeGame() {
     return () => window.clearTimeout(id);
   }, [resetBoard, roundSettled]);
 
+  const flushDemoSettle = useCallback(() => {
+    const held = pendingDemoSettle.current;
+    if (!held) return;
+    pendingDemoSettle.current = null;
+    if (held.gain > 0) demoGain(held.gain);
+    setDemoItems((items) => [held.item, ...items].slice(0, 8));
+  }, [demoGain]);
+
   // Watchdog: if the inner <canvas>/rAF loop ever fails to finish (tab backgrounded, browser
   // throttling), clear the round anyway so the board can never lock itself.
   useEffect(() => {
@@ -661,10 +673,14 @@ export function CardUpgradeGame() {
     const id = window.setTimeout(() => {
       setRoundSettled(false);
       resetBoard();
-      void loadHistory();
+      if (demo) flushDemoSettle();
+      else {
+        void loadHistory();
+        void refresh();
+      }
     }, SPIN_MS + 2500);
     return () => window.clearTimeout(id);
-  }, [loadHistory, pending, resetBoard]);
+  }, [demo, flushDemoSettle, loadHistory, pending, refresh, resetBoard]);
 
   const attemptUpgrade = async () => {
     sfx.bet();
@@ -677,7 +693,6 @@ export function CardUpgradeGame() {
       demoSpend(demoStake);
       const roll = 1 + Math.floor(Math.random() * 100);
       const success = roll <= chance;
-      if (success) demoGain(target.buyback_points);
       const attempt: UpgradeResponse = {
         ok: true,
         success,
@@ -688,21 +703,19 @@ export function CardUpgradeGame() {
         consumed_count: 0,
         reward_vault_id: null,
       };
-      setDemoItems((items) =>
-        [
-          {
-            created_at: new Date().toISOString(),
-            success,
-            chance,
-            roll,
-            submitted_value: demoStake,
-            target_value: target.buyback_points,
-            reward_name: success ? target.name : null,
-            reward_image: success ? target.image_small : null,
-          },
-          ...items,
-        ].slice(0, 8),
-      );
+      pendingDemoSettle.current = {
+        gain: success ? target.buyback_points : 0,
+        item: {
+          created_at: new Date().toISOString(),
+          success,
+          chance,
+          roll,
+          submitted_value: demoStake,
+          target_value: target.buyback_points,
+          reward_name: success ? target.name : null,
+          reward_image: success ? target.image_small : null,
+        },
+      };
       setRoundSettled(false);
       setPending({ attempt, target });
       setDialOutcome({
@@ -799,7 +812,8 @@ export function CardUpgradeGame() {
     setSelectedInputs([]);
     setSelectedTarget(null);
     void loadInventory(0);
-    void refresh();
+    // The wallet refresh waits for settleAttempt: applying it now would move the
+    // balance mid-spin and give the result away before the needle lands.
   };
 
   // The needle landing is the result — no result panel and no "upgrade failed / cards consumed"
@@ -807,8 +821,12 @@ export function CardUpgradeGame() {
   const settleAttempt = useCallback(() => {
     setPending(null);
     setRoundSettled(true);
-    if (!demo) void loadHistory();
-  }, [demo, loadHistory]);
+    if (demo) flushDemoSettle();
+    else {
+      void loadHistory();
+      void refresh();
+    }
+  }, [demo, flushDemoSettle, loadHistory, refresh]);
 
 
   const filterSelect = (value: string, onChange: (value: string) => void, label: string, options: { value: string; label: string }[], placeholder: string) => (

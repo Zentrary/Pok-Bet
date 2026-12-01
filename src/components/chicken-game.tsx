@@ -475,11 +475,11 @@ export function ChickenGame() {
                     onChange={setDifficulty}
                     disabled={busy}
                     options={[
-                      { value: "easy", label: th ? "ง่าย · 6" : "Easy · 6" },
-                      { value: "normal", label: th ? "ปกติ · 5" : "Norm · 5" },
-                      { value: "medium", label: th ? "กลาง · 4" : "Med · 4" },
-                      { value: "hard", label: th ? "ยาก · 3" : "Hard · 3" },
-                      { value: "extreme", label: th ? "โหด · 2" : "Extreme · 2" },
+                      { value: "easy", label: th ? "ง่าย" : "Easy" },
+                      { value: "normal", label: th ? "ปกติ" : "Normal" },
+                      { value: "medium", label: th ? "กลาง" : "Medium" },
+                      { value: "hard", label: th ? "ยาก" : "Hard" },
+                      { value: "extreme", label: th ? "โหด" : "Extreme" },
                     ]}
                   />
                   <p className="mt-1.5 text-[11px] text-white/35">

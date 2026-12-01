@@ -305,11 +305,10 @@ export function TowerGame() {
                         : "border-white/[0.05] bg-white/[0.02]",
                   )}
                 >
-                  <div className="w-16 shrink-0 text-right">
-                    <div className={cn("font-mono text-[10px] font-bold tabular-nums", isCurrent ? "text-cyan-200" : "text-white/40")}>
-                      F{f + 1}
+                  <div className="w-12 shrink-0 text-right">
+                    <div className={cn("font-mono text-[11px] font-bold tabular-nums", isCurrent ? "text-cyan-200" : "text-white/40")}>
+                      ×{multAt(f + 1, tiles).toFixed(2)}
                     </div>
-                    <div className="font-mono text-[10px] tabular-nums text-white/30">×{multAt(f + 1, tiles).toFixed(2)}</div>
                   </div>
                   <div className={cn("grid flex-1 gap-1.5", tiles === 3 ? "grid-cols-3" : "grid-cols-2")}>
                     {Array.from({ length: tiles }, (_, t) => {

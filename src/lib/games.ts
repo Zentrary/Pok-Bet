@@ -16,6 +16,8 @@ export type GameEntry = {
   focus: string;
   /** banner accent, used for the play button glow and the status dot */
   accent: "violet" | "gold" | "cyan" | "pink";
+  /** what the round is staked with — drives the hub's two shelves */
+  category: "cards" | "points";
 };
 
 export const games: GameEntry[] = [
@@ -25,6 +27,7 @@ export const games: GameEntry[] = [
     image: "/games/upgrade.webp",
     focus: "center 45%",
     accent: "violet",
+    category: "cards",
   },
   {
     id: "tradeup",
@@ -32,6 +35,7 @@ export const games: GameEntry[] = [
     image: "/games/tradeup.webp",
     focus: "center 52%",
     accent: "gold",
+    category: "cards",
   },
   {
     id: "casebreak",
@@ -39,6 +43,7 @@ export const games: GameEntry[] = [
     image: "/games/casebreak.webp",
     focus: "center 50%",
     accent: "cyan",
+    category: "cards",
   },
   {
     id: "crash",
@@ -46,6 +51,7 @@ export const games: GameEntry[] = [
     image: "/games/crash.webp",
     focus: "center 55%",
     accent: "cyan",
+    category: "points",
   },
   {
     id: "mines",
@@ -53,17 +59,18 @@ export const games: GameEntry[] = [
     image: "/games/mines.png",
     focus: "center 50%",
     accent: "pink",
+    category: "points",
   },
   // CHANGED (Round 52): the arcade pack — ten points-only games modelled on the
   // BC.Game / Stake originals and the CSGO500 classics shelf.
-  { id: "plinko", href: "/games/plinko", image: "/games/plinko.jpg", focus: "center 50%", accent: "cyan" },
-  { id: "limbo", href: "/games/limbo", image: "/games/limbo.jpg", focus: "center 50%", accent: "violet" },
-  { id: "dice", href: "/games/dice", image: "/games/dice.jpg", focus: "center 50%", accent: "gold" },
-  { id: "wheel", href: "/games/wheel", image: "/games/wheel.jpg", focus: "center 50%", accent: "pink" },
-  { id: "keno", href: "/games/keno", image: "/games/keno.jpg", focus: "center 50%", accent: "gold" },
-  { id: "hilo", href: "/games/hilo", image: "/games/hilo.jpg", focus: "center 50%", accent: "violet" },
-  { id: "tower", href: "/games/tower", image: "/games/tower.jpg", focus: "center 50%", accent: "cyan" },
-  { id: "blackjack", href: "/games/blackjack", image: "/games/blackjack.jpg", focus: "center 50%", accent: "gold" },
-  { id: "coinflip", href: "/games/coinflip", image: "/games/coinflip.jpg", focus: "center 50%", accent: "pink" },
-  { id: "chicken", href: "/games/chicken", image: "/games/chicken.jpg", focus: "center 50%", accent: "cyan" },
+  { id: "plinko", href: "/games/plinko", image: "/games/plinko.jpg", focus: "center 50%", accent: "cyan", category: "points" },
+  { id: "limbo", href: "/games/limbo", image: "/games/limbo.jpg", focus: "center 50%", accent: "violet", category: "points" },
+  { id: "dice", href: "/games/dice", image: "/games/dice.jpg", focus: "center 50%", accent: "gold", category: "points" },
+  { id: "wheel", href: "/games/wheel", image: "/games/wheel.jpg", focus: "center 50%", accent: "pink", category: "points" },
+  { id: "keno", href: "/games/keno", image: "/games/keno.jpg", focus: "center 50%", accent: "gold", category: "points" },
+  { id: "hilo", href: "/games/hilo", image: "/games/hilo.jpg", focus: "center 50%", accent: "violet", category: "points" },
+  { id: "tower", href: "/games/tower", image: "/games/tower.jpg", focus: "center 50%", accent: "cyan", category: "points" },
+  { id: "blackjack", href: "/games/blackjack", image: "/games/blackjack.jpg", focus: "center 50%", accent: "gold", category: "points" },
+  { id: "coinflip", href: "/games/coinflip", image: "/games/coinflip.jpg", focus: "center 50%", accent: "pink", category: "points" },
+  { id: "chicken", href: "/games/chicken", image: "/games/chicken.jpg", focus: "center 50%", accent: "cyan", category: "points" },
 ];
