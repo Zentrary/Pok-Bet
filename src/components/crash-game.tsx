@@ -27,8 +27,10 @@ import { useGameConfig, useRoundHistory } from "@/lib/use-game-config";
  * rather than at a dead end.
  */
 
-const STEP_MS = 1100;
-const STEP_CAP = 400;
+// CHANGED (Round 44): server steps are 10x finer (migration 20261130000800) — one step every
+// ~100ms instead of ~1.1s, same odds — so the multiplier flows from the first second.
+const STEP_MS = 100;
+const STEP_CAP = 20000;
 
 type CrashStart = {
   ok: boolean;
@@ -285,7 +287,8 @@ export function CrashGame() {
     // the counter currently is to this step's multiplier over the next STEP_MS, which is what
     // makes the climb look continuous (slow at the bottom, faster as it grows).
     animRef.current = { from: shownRef.current, to: Number(payload.multiplier) || 1, startedAt: performance.now() };
-    sfx.tick();
+    // CHANGED (Round 44): steps now land ~10x/second — tick once per 10 steps (~1s), not per step
+    if (Number(payload.step) % 10 === 0) sfx.tick();
     // auto cash-out targets are in displayed terms (0.00-based), so compare against multiplier − 1
     const target = autoCashRef.current;
     if (target !== null && payload.multiplier - 1 >= target) {
@@ -437,6 +440,9 @@ export function CrashGame() {
   }
 
   const progress = Math.min(100, (step / Math.max(1, round?.max_step ?? 100)) * 100);
+  // CHANGED (Round 44): fine steps land ~10x/second, so the raw step counter is noise —
+  // show elapsed round time instead (from the chart samples, which are state, not a ref).
+  const elapsedSec = chartPts.length ? Math.floor(chartPts[chartPts.length - 1].t) : 0;
 
   return (
     <div className="relative mx-auto w-full px-3 py-4 sm:px-4">
@@ -476,7 +482,7 @@ export function CrashGame() {
       {stale && phase === "idle" && (
         <div className="relative mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-400/30 bg-amber-400/[0.07] px-3 py-2.5">
           <div className="text-[11px] leading-4 text-amber-100/85">
-            {th ? "มีรอบค้างอยู่" : "Unfinished round"} ×{Math.max(0, Math.pow(1 / (1 - stale.edge_percent / 100), stale.survives_to) - 1).toFixed(2)}
+            {th ? "มีรอบค้างอยู่" : "Unfinished round"} ×{Math.max(0, Math.pow(1 / (1 - stale.edge_percent / 100), stale.survives_to / 10) - 1).toFixed(2)}
             {" · "}{th ? "เดิมพัน" : "stake"} {fmt(stale.stake_value)}
             <span className="block text-[10px] text-amber-200/60">
               {th ? "เริ่มรอบใหม่จะทิ้งรอบนี้ — ถอนก่อนถ้ายังอยากได้" : "A new round forfeits this one — cash out first if you want it"}
@@ -636,7 +642,7 @@ export function CrashGame() {
                         <div className="h-full bg-gradient-to-r from-cyan to-violet transition-all duration-500" style={{ width: `${progress}%` }} />
                       </div>
                       <div className="mt-1.5 flex justify-between text-[9.5px] tabular-nums text-white/55">
-                        <span>{th ? "ขั้น" : "step"} {step}</span>
+                        <span>{th ? "เวลา" : "time"} {elapsedSec}s</span>
                         <span>{th ? "ถัดไป" : "next"} ×{Math.max(0, nextMultiplier - 1).toFixed(2)}</span>
                       </div>
                     </div>
