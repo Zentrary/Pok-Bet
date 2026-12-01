@@ -16,21 +16,23 @@ import { useGameConfig, useRoundHistory } from "@/lib/use-game-config";
 /**
  * Crash.
  *
- * The multiplier climbs one step every `STEP_MS`; the player presses cash out before it busts.
- * Each step is one server call, because the survival of every step is decided and signed by the
- * database — the client only draws the result. Auto-step keeps going even if the tab is
- * backgrounded (the timer is only the *display* clock; the steps queue up server-side), and a
- * dropped connection is resolved on the next visit by `tcg_crash_start` (which closes any round
- * left alive).
+ * The multiplier climbs the exponential curve (1/s)^(steps/10), one step every `STEP_MS` of
+ * real time. The bust step is drawn and committed by the server at round start — with
+ * probability = edge it is 0, so the round busts on entry (that is where the house edge
+ * lives; RTP = 1 - edge). The client animates the curve continuously from the server's
+ * start timestamp and polls `tcg_crash_step` only as the bust oracle; cash-out is settled
+ * by the server against its own clock, so a slow connection can neither slow the climb
+ * nor stretch a cash-out. A dropped connection is resolved on the next visit by
+ * `tcg_crash_start` (which closes any round left alive).
  *
  * Points only: Crash takes a points stake, but a player with no points is pointed at the exchange
  * rather than at a dead end.
  */
 
-// CHANGED (Round 44): server steps are 10x finer (migration 20261130000800) — one step every
-// ~100ms instead of ~1.1s, same odds — so the multiplier flows from the first second.
+// CHANGED (Round 48): rounds are clock-driven (migration 20261130001200) — one step every
+// STEP_MS of server time, animated continuously; POLL_MS is only the bust-oracle cadence.
 const STEP_MS = 100;
-const STEP_CAP = 20000;
+const POLL_MS = 400;
 
 type CrashStart = {
   ok: boolean;
@@ -43,6 +45,10 @@ type CrashStart = {
   next_multiplier?: number;
   balance?: number;
   replayed?: boolean;
+  // CHANGED (Round 48): server clock sync for the continuous display
+  started_at_ms?: number;
+  server_now_ms?: number;
+  step_ms?: number;
 };
 
 type CrashStep = {
@@ -56,7 +62,8 @@ type CrashStep = {
 
 type CrashCashout = {
   ok: boolean;
-  status: "cashed";
+  // CHANGED (Round 48): a cash-out that lands after the bust comes back as a bust settle
+  status: "cashed" | "busted";
   step: number;
   multiplier: number;
   stake_value: number;
@@ -82,7 +89,6 @@ export function CrashGame() {
   const [pointsText, setPointsText] = useState("");
   const [phase, setPhase] = useState<Phase>("idle");
   const [round, setRound] = useState<CrashStart | null>(null);
-  const [step, setStep] = useState(0);
   const [multiplier, setMultiplier] = useState(1);
   const [nextMultiplier, setNextMultiplier] = useState(1);
   const [cashed, setCashed] = useState<CrashCashout | null>(null);
@@ -92,38 +98,48 @@ export function CrashGame() {
   // curve flow continuously instead of jumping once a second. Server values stay the truth;
   // this is purely the display interpolation between the last two of them.
   const [shownMult, setShownMult] = useState(1);
-  const animRef = useRef({ from: 1, to: 1, startedAt: 0 });
+  // CHANGED (Round 48): the display clock. t0 is the round's start on the SERVER clock;
+  // offset converts Date.now() to that clock, so the curve is identical on every device.
+  const clockRef = useRef({ t0: 0, offset: 0 });
+  const maxStepRef = useRef(1056);
+  const capRef = useRef(25);
+  const cashingRef = useRef(false);
+  const tickStepRef = useRef(0);
   const shownRef = useRef(1);
   // sampled { t: seconds since round start, d: displayed multiplier } points for the chart.
   // The animator accumulates into the ref buffer and mirrors it to state for rendering
   // (refs may not be read during render).
   const chartBufRef = useRef<{ t: number; d: number }[]>([]);
   const [chartPts, setChartPts] = useState<{ t: number; d: number }[]>([]);
-  const roundStartRef = useRef(0);
   const rafRef = useRef<number | null>(null);
   const resetTimerRef = useRef<number | null>(null);
-  const stepping = useRef(false);
+  const pollTimer = useRef<number | null>(null);
   // reading the edge inside the interval callback must not restart the interval
   const edgeRef = useRef(3);
-  // The tick loop used to call a `useCallback` captured before the round existed, so `advance`
-  // always saw `round === null` and returned "error" — the multiplier never moved and only
-  // cash-out (a different callback) ever worked. The loop now reads the round from refs.
+  // Loops and callbacks read the live round from refs, never from a captured render —
+  // a stale closure once froze the old step loop on `round === null` for a whole round.
   const roundRef = useRef<{ round_id: string } | null>(null);
   const aliveRef = useRef(false);
   // "take me out at x" — the server still decides each step, the client just presses cash-out
   const [autoCashAt, setAutoCashAt] = useState<number | null>(null);
   const autoCashRef = useRef<number | null>(null);
   const operationKey = useRef<string | null>(null);
-  const timer = useRef<number | null>(null);
 
-  const clearTimer = () => {
-    if (timer.current !== null) {
-      window.clearTimeout(timer.current);
-      timer.current = null;
+  const clearPoll = () => {
+    if (pollTimer.current !== null) {
+      window.clearTimeout(pollTimer.current);
+      pollTimer.current = null;
     }
   };
 
-  useEffect(() => () => clearTimer(), []);
+  useEffect(() => () => clearPoll(), []);
+
+  // CHANGED (Round 48): clock helpers — the multiplier is a pure function of server time.
+  const serverNow = () => Date.now() + clockRef.current.offset;
+  const elapsedStepsFloat = () =>
+    Math.max(0, Math.min(maxStepRef.current, (serverNow() - clockRef.current.t0) / STEP_MS));
+  const multAt = (stepsFloat: number) =>
+    Math.min(capRef.current, Math.pow(1 / (1 - edgeRef.current / 100), stepsFloat / 10));
 
   useDeferredEffect(() => {
     if (!profile) {
@@ -180,6 +196,14 @@ export function CrashGame() {
       return;
     }
     const payload = data as CrashCashout;
+    // CHANGED (Round 48): rounds run on the clock now, so a leftover round has usually
+    // already busted — the cash-out RPC settles it and reports the bust instead of paying.
+    if (payload.status === "busted") {
+      push(th ? "รอบค้างแตกไปแล้วตามเวลา — ปิดรอบให้แล้ว" : "The unfinished round already busted on the clock — settled", "error");
+      setStale(null);
+      void reloadHistory();
+      return;
+    }
     push(th ? `ถอนรอบค้าง +${fmt(payload.payout_points)} พอยต์` : `Cashed unfinished round +${fmt(payload.payout_points)} pts`, "success");
     if (typeof payload.balance === "number") setWallet(payload.balance);
     setStale(null);
@@ -198,7 +222,8 @@ export function CrashGame() {
   const edge = Number(config.crash_edge_percent || 3);
   useEffect(() => {
     edgeRef.current = edge;
-  }, [edge]);
+    capRef.current = Number(config.crash_max_multiplier || 25);
+  }, [edge, config.crash_max_multiplier]);
   const maxStake = Number(config.crash_max_stake || 20000);
   const tooSmall = points > 0 && points < config.min_points;
   const tooBig = points > Math.min(maxStake, wallet ?? maxStake);
@@ -212,92 +237,79 @@ export function CrashGame() {
     points <= maxStake &&
     (wallet === null || points <= wallet);
 
+  // CHANGED (Round 48): one shared bust settle for the oracle poll and a late cash-out.
+  const finishBust = useCallback(
+    (mult: number) => {
+      aliveRef.current = false;
+      clearPoll();
+      setMultiplier(mult || 1);
+      shownRef.current = mult || 1;
+      setShownMult(shownRef.current);
+      setPeak((p) => Math.max(p, mult || 1));
+      setPhase("busted");
+      sfx.land(false);
+      void reloadHistory();
+    },
+    [reloadHistory],
+  );
+
+  const applyCashed = useCallback(
+    (payload: CrashCashout) => {
+      aliveRef.current = false;
+      clearPoll();
+      setCashed(payload);
+      setMultiplier(Number(payload.multiplier) || 1);
+      shownRef.current = Number(payload.multiplier) || 1;
+      setShownMult(shownRef.current);
+      setPhase("cashed");
+      sfx.coin();
+      void refresh();
+      void reloadHistory();
+      if (typeof payload.balance === "number") setWallet(payload.balance);
+    },
+    [refresh, reloadHistory],
+  );
+
   const cashOut = useCallback(async () => {
     const current = roundRef.current;
-    if (!current || !aliveRef.current || busy) return;
-    clearTimer();
-    aliveRef.current = false;
+    if (!current || !aliveRef.current || cashingRef.current) return;
+    cashingRef.current = true;
     setBusy(true);
     const { data, error } = await supabase.rpc("tcg_crash_cashout", { p_round_id: current.round_id });
     setBusy(false);
     if (error) {
+      cashingRef.current = false;
+      if (error.message.includes("NOTHING_TO_CASH")) {
+        // pressed within the first tick — the round is still alive, just say so
+        push(th ? "รอตัวคูณขึ้นก่อนค่อยถอน" : "Let the multiplier climb first", "error");
+        return;
+      }
       push(th ? "ถอนไม่สำเร็จ กรุณาลองใหม่" : "Cash-out failed, try again", "error");
       // the round may still be alive; let the server settle it on the next start
+      aliveRef.current = false;
       setPhase("busted");
       return;
     }
     const payload = data as CrashCashout;
-    setCashed(payload);
-    setStep(Number(payload.step) || 0);
-    setMultiplier(Number(payload.multiplier) || 1);
-    // CHANGED: freeze the animated counter on the settled multiplier
-    shownRef.current = Number(payload.multiplier) || 1;
-    setShownMult(shownRef.current);
-    setPhase("cashed");
-    sfx.coin();
-    void refresh();
-    void reloadHistory();
-    if (typeof payload.balance === "number") setWallet(payload.balance);
-  }, [busy, push, refresh, reloadHistory, th]);
-
-
-  /** One server step. Returns the new status so the loop can stop. */
-  const advance = useCallback(async (): Promise<"alive" | "busted" | "cashed" | "error"> => {
-    const current = roundRef.current;
-    if (!current || !aliveRef.current) return "error";
-    if (stepping.current) return "alive";
-    stepping.current = true;
-    const { data, error } = await supabase.rpc("tcg_crash_step", { p_round_id: current.round_id });
-    stepping.current = false;
-    if (error) {
-      // A dropped step means the client no longer knows the truth. Stop the ladder and let the
-      // player press cash-out, which asks the server to settle whatever state the round is in.
-      clearTimer();
-      push(th ? "สัญญาณขาด — กดถอนเพื่อปิดรอบ" : "Connection lost — press cash out to settle", "error");
-      return "error";
-    }
-    const payload = data as CrashStep;
+    // CHANGED (Round 48): the server settles against its own clock — if the bust landed
+    // first, the reply is a bust settle, not a payout.
     if (payload.status === "busted") {
-      aliveRef.current = false;
-      setMultiplier(Number(payload.multiplier) || 1);
-      // CHANGED: freeze the animated counter on the bust multiplier
-      shownRef.current = Number(payload.multiplier) || 1;
-      setShownMult(shownRef.current);
-      setStep(Number(payload.step) || 0);
-      // peak is a multiplier, not a step index — this used to store the step count and print
-      // nonsense like "peak ×24.00"
-      setPeak((p) => Math.max(p, payload.multiplier));
-      setPhase("busted");
-      clearTimer();
-      sfx.land(false);
-      void reloadHistory();
-      return "busted";
+      finishBust(Number(payload.multiplier) || 1);
+      return;
     }
-    if (payload.status === "cashed") {
-      // the round was settled elsewhere (another tab, or the auto-cash-out below)
-      aliveRef.current = false;
-      clearTimer();
-      return "cashed";
-    }
-    setStep(Number(payload.step) || 0);
-    setMultiplier(Number(payload.multiplier) || 1);
-    setPeak((p) => Math.max(p, payload.multiplier));
-    setNextMultiplier(payload.next_multiplier ?? payload.multiplier);
-    // CHANGED: hand the display animator a new segment — it eases geometrically from wherever
-    // the counter currently is to this step's multiplier over the next STEP_MS, which is what
-    // makes the climb look continuous (slow at the bottom, faster as it grows).
-    animRef.current = { from: shownRef.current, to: Number(payload.multiplier) || 1, startedAt: performance.now() };
-    // CHANGED (Round 44): steps now land ~10x/second — tick once per 10 steps (~1s), not per step
-    if (Number(payload.step) % 10 === 0) sfx.tick();
-    // auto cash-out targets are in displayed terms (0.00-based), so compare against multiplier − 1
-    const target = autoCashRef.current;
-    if (target !== null && payload.multiplier - 1 >= target) {
-      void cashOut();
-      return "cashed";
-    }
-    if (payload.step >= STEP_CAP) clearTimer();
-    return "alive";
-  }, [cashOut, push, reloadHistory, th]);
+    applyCashed(payload);
+  }, [applyCashed, finishBust, push, th]);
+
+  // the round was settled in another tab: fetch the settlement and show it
+  const settleFromServer = useCallback(async () => {
+    const current = roundRef.current;
+    if (!current || cashingRef.current) return;
+    cashingRef.current = true;
+    const { data } = await supabase.rpc("tcg_crash_cashout", { p_round_id: current.round_id });
+    const payload = data as CrashCashout | null;
+    if (payload && payload.status === "cashed") applyCashed(payload);
+    else if (payload && payload.status === "busted") finishBust(Number(payload.multiplier) || 1);
+  }, [applyCashed, finishBust]);
 
   useEffect(() => {
     autoCashRef.current = autoCashAt;
@@ -335,67 +347,107 @@ export function CrashGame() {
     setRound(payload);
     roundRef.current = { round_id: payload.round_id };
     aliveRef.current = true;
-    setStep(0);
+    cashingRef.current = false;
+    tickStepRef.current = 0;
+    // CHANGED (Round 48): sync the display clock to the server's start timestamp
+    const nowMs = Date.now();
+    clockRef.current = {
+      t0: typeof payload.started_at_ms === "number" ? payload.started_at_ms : nowMs,
+      offset: typeof payload.server_now_ms === "number" ? payload.server_now_ms - nowMs : 0,
+    };
+    maxStepRef.current = Number(payload.max_step) || 1056;
     setMultiplier(1);
     setPeak(1);
     // CHANGED: reset the animated counter + chart; the climb starts at 0.00
     shownRef.current = 1;
     setShownMult(1);
-    animRef.current = { from: 1, to: 1, startedAt: performance.now() };
-    roundStartRef.current = performance.now();
     chartBufRef.current = [{ t: 0, d: 0 }];
     setChartPts([{ t: 0, d: 0 }]);
     setNextMultiplier(Number(payload.next_multiplier ?? 1));
     setCashed(null);
-    setAutoCashAt(null);
+    // CHANGED (Round 48): the auto cash-out target now SURVIVES the start — it used to be
+    // wiped here, which is why auto cash-out never fired and everyone had to press by hand.
     setPhase("running");
     setWallet((w) => (w === null ? w : w - points));
     sfx.open();
-    clearTimer();
-    // A timeout chain, not an interval: a slow round trip must never let two steps overlap
-    // (the old 1100 ms interval could fire a second step while the first was still in flight).
-    const tick = () => {
-      timer.current = null;
-      void advance().then((status) => {
-        if (status === "alive" && aliveRef.current) {
-          timer.current = window.setTimeout(tick, STEP_MS);
-        }
-      });
-    };
-    timer.current = window.setTimeout(tick, STEP_MS);
+    // CHANGED (Round 48): no step chain anymore — the animator runs on the server clock
+    // (effect below) and a light poll asks the server oracle whether the round has busted.
   };
 
-  // the loop lives on a ref-backed timer; make sure it stops with the phase
+  // make sure the round is marked dead whenever we leave the running phase
   useEffect(() => {
-    if (phase !== "running") {
-      clearTimer();
-      aliveRef.current = false;
-    }
+    if (phase !== "running") aliveRef.current = false;
   }, [phase]);
 
-  // CHANGED: display animator. Between server steps the counter eases geometrically from the
-  // previous multiplier to the latest one (multiplier ∝ growth^t, so the climb is slow at the
-  // bottom and accelerates — the same exponential shape real crash sites draw). ~30fps state
-  // updates keep re-renders cheap while reading as continuous motion.
+  // CHANGED (Round 48): bust-oracle poll. The display never waits on this — it only learns
+  // the round's fate (and re-syncs the display clock if the two drift apart).
+  useEffect(() => {
+    if (phase !== "running") return;
+    let stop = false;
+    const poll = async () => {
+      const current = roundRef.current;
+      if (!current || stop) return;
+      const { data, error } = await supabase.rpc("tcg_crash_step", { p_round_id: current.round_id });
+      if (stop) return;
+      if (!error && data) {
+        const p = data as CrashStep;
+        if (p.status === "busted") {
+          finishBust(Number(p.multiplier) || 1);
+          return;
+        }
+        if (p.status === "cashed") {
+          void settleFromServer();
+          return;
+        }
+        setMultiplier(Number(p.multiplier) || 1);
+        setPeak((pk) => Math.max(pk, Number(p.multiplier) || 1));
+        setNextMultiplier(Number(p.next_multiplier ?? p.multiplier) || 1);
+        // drift correction: if the server clock-step and the local one disagree by >2s
+        // of steps, trust the server and re-anchor the display clock.
+        if (Math.abs(Number(p.step) - elapsedStepsFloat()) > 20) {
+          clockRef.current.t0 = serverNow() - Number(p.step) * STEP_MS;
+        }
+      }
+      if (!stop && aliveRef.current) pollTimer.current = window.setTimeout(poll, POLL_MS);
+    };
+    pollTimer.current = window.setTimeout(poll, 350);
+    return () => {
+      stop = true;
+      clearPoll();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase, finishBust, settleFromServer]);
+
+  // CHANGED (Round 48): display animator. The multiplier is the exponential curve of the
+  // server clock — value = (1/s)^(elapsed steps / 10) — sampled fresh every frame, so the
+  // counter and the chart flow continuously at any connection speed (the old version eased
+  // between RPC hops and froze whenever the network lagged). Auto cash-out is checked here
+  // against the continuous value, so it fires on the frame the target is crossed.
   useEffect(() => {
     if (phase !== "running") return;
     let lastPaint = 0;
-    let lastValue = -1;
     const loop = (now: number) => {
-      const seg = animRef.current;
-      const k = Math.min(1, Math.max(0, (now - seg.startedAt) / STEP_MS));
-      const value = seg.from * Math.pow(seg.to / Math.max(1, seg.from), k);
-      shownRef.current = value;
-      // skip paints once the segment has landed and the value stopped moving (slow network)
-      if (now - lastPaint >= 33 && value !== lastValue) {
-        lastValue = value;
-        lastPaint = now;
-        setShownMult(value);
-        const t = (now - roundStartRef.current) / 1000;
-        const buf = chartBufRef.current;
-        buf.push({ t, d: Math.max(0, value - 1) });
-        while (buf.length > 2 && buf[1].t < t - 30) buf.shift();
-        setChartPts([...buf]);
+      if (aliveRef.current) {
+        const stepsF = elapsedStepsFloat();
+        const value = multAt(stepsF);
+        shownRef.current = value;
+        const whole = Math.floor(stepsF / 10);
+        if (whole !== tickStepRef.current) {
+          tickStepRef.current = whole;
+          sfx.tick();
+        }
+        if (now - lastPaint >= 33) {
+          lastPaint = now;
+          setShownMult(value);
+          const buf = chartBufRef.current;
+          buf.push({ t: stepsF / 10, d: Math.max(0, value - 1) });
+          while (buf.length > 2 && buf[1].t < stepsF / 10 - 30) buf.shift();
+          setChartPts([...buf]);
+        }
+        const target = autoCashRef.current;
+        if (target !== null && value - 1 >= target && !cashingRef.current) {
+          void cashOut();
+        }
       }
       rafRef.current = window.requestAnimationFrame(loop);
     };
@@ -404,6 +456,7 @@ export function CrashGame() {
       if (rafRef.current !== null) window.cancelAnimationFrame(rafRef.current);
       rafRef.current = null;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase]);
 
   // CHANGED: win or lose, the board resets itself after ~3.5s — no "play again" tap, and the
@@ -414,7 +467,6 @@ export function CrashGame() {
       setPhase("idle");
       setRound(null);
       roundRef.current = null;
-      setStep(0);
       setMultiplier(1);
       setNextMultiplier(1);
       setPeak(1);
@@ -439,7 +491,11 @@ export function CrashGame() {
     );
   }
 
-  const progress = Math.min(100, (step / Math.max(1, round?.max_step ?? 100)) * 100);
+  // CHANGED (Round 48): progress is the climb through the log-scaled multiplier range
+  const progress = Math.min(
+    100,
+    (Math.log(Math.max(1, shownMult)) / Math.log(Math.max(1.01, Number(config.crash_max_multiplier || 25)))) * 100,
+  );
   // CHANGED (Round 44): fine steps land ~10x/second, so the raw step counter is noise —
   // show elapsed round time instead (from the chart samples, which are state, not a ref).
   const elapsedSec = chartPts.length ? Math.floor(chartPts[chartPts.length - 1].t) : 0;
@@ -496,7 +552,32 @@ export function CrashGame() {
 
       <div className="relative mt-5 grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,300px)]">
         {/* ── the climb ─────────────────────────────────────────────────── */}
-        <Card className="relative min-h-[24rem] overflow-hidden p-0">
+        <div className="flex min-w-0 flex-col gap-3">
+          {/* CHANGED (Round 48): recent bust/cash points, like the reference sites' chip row */}
+          {history.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-[9px] font-semibold uppercase tracking-[0.16em] text-white/40">
+                {th ? "รอบก่อนหน้า" : "Previous"}
+              </span>
+              {history.slice(0, 12).map((row, i) => {
+                const m = Number(row.detail?.multiplier);
+                if (!m) return null;
+                return (
+                  <span
+                    key={`${row.created_at}-${i}`}
+                    className={`rounded-md border px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums ${
+                      row.won
+                        ? "border-emerald-400/25 bg-emerald-400/10 text-emerald-300"
+                        : "border-red-400/20 bg-red-400/[0.07] text-red-300/80"
+                    }`}
+                  >
+                    ×{Math.max(0, m - 1).toFixed(2)}
+                  </span>
+                );
+              })}
+            </div>
+          )}
+        <Card className="relative min-h-[24rem] flex-1 overflow-hidden p-0">
           <div
             className={`pointer-events-none absolute inset-0 transition-opacity duration-500 ${
               phase === "running" ? "opacity-100" : "opacity-40"
@@ -589,6 +670,16 @@ export function CrashGame() {
                     ×{d}
                   </span>
                 ))}
+                {/* CHANGED (Round 48): elapsed-time axis, like the reference charts */}
+                {[0.25, 0.5, 0.75, 1].map((f) => (
+                  <span
+                    key={f}
+                    className="absolute text-[8px] tabular-nums text-white/40"
+                    style={{ left: `${f * 100}%`, bottom: -13, transform: "translateX(-50%)" }}
+                  >
+                    {(t0 + f * 26).toFixed(0)}s
+                  </span>
+                ))}
               </div>
             );
           })()}
@@ -612,7 +703,7 @@ export function CrashGame() {
                 </p>
                 <div className="mt-5 grid grid-cols-3 gap-2 text-center">
                   {[
-                    { label: th ? "ต่อขั้น" : "per step", value: `+${((1 / (1 - edge / 100) - 1) * 100).toFixed(1)}%` },
+                    { label: th ? "โตต่อวินาที" : "growth / sec", value: `+${((1 / (1 - edge / 100) - 1) * 100).toFixed(1)}%` },
                     { label: th ? "สูงสุด" : "max", value: `x${config.crash_max_multiplier}` },
                     { label: th ? "เพดานเดิมพัน" : "stake cap", value: fmt(maxStake) },
                   ].map((cell) => (
@@ -715,6 +806,7 @@ export function CrashGame() {
             )}
           </div>
         </Card>
+        </div>
 
         {/* ── bet panel ─────────────────────────────────────────────────── */}
         <div className="flex flex-col gap-3">
@@ -798,7 +890,7 @@ export function CrashGame() {
                   <button
                     key={at}
                     type="button"
-                    disabled={phase === "running" || busy || at > Number(config.crash_max_multiplier || 25) - 1}
+                    disabled={busy || at > Number(config.crash_max_multiplier || 25) - 1}
                     aria-pressed={autoCashAt === at}
                     onClick={() => setAutoCashAt(autoCashAt === at ? null : at)}
                     className={`h-8 rounded-lg border text-[10px] font-semibold tabular-nums transition disabled:opacity-30 ${
@@ -810,6 +902,24 @@ export function CrashGame() {
                     ×{at}
                   </button>
                 ))}
+              </div>
+              {/* CHANGED (Round 48): custom target, same 0.00-based scale as the counter */}
+              <div className="mt-1.5 flex items-center gap-1.5">
+                <span className="shrink-0 text-[9px] text-white/45">{th ? "ตั้งเอง" : "Custom"}</span>
+                <input
+                  type="number"
+                  min={0}
+                  step={0.1}
+                  inputMode="decimal"
+                  placeholder="×0.00"
+                  disabled={busy}
+                  onChange={(e) => {
+                    const v = Number(e.target.value);
+                    setAutoCashAt(Number.isFinite(v) && v > 0 ? v : null);
+                  }}
+                  className="h-7 w-24 rounded-lg border border-white/10 bg-white/[0.03] px-2 text-[11px] tabular-nums text-white/80 outline-none focus:border-emerald-400/40 disabled:opacity-40"
+                />
+                <span className="text-[9px] leading-3 text-white/40">{th ? "ตั้งระหว่างรอบวิ่งก็ได้ มีผลทันที" : "applies instantly, even mid-round"}</span>
               </div>
               <p className="mt-1 text-[9px] leading-3 text-white/55">
                 {autoCashAt === null
@@ -888,8 +998,8 @@ export function CrashGame() {
           <div className="flex items-start gap-1.5 rounded-lg border border-cyan/15 bg-cyan/[0.04] px-2.5 py-2 text-[10px] leading-4 text-cyan-100/60">
             <Info className="mt-0.5 h-3 w-3 shrink-0" />
             {th
-              ? `โอกาสรอดแต่ละขั้น ${(100 - edge).toFixed(0)}% — ยิ่งขึ้นสูง ยิ่งเสี่ยงแตก`
-              : `Each step survives ${(100 - edge).toFixed(0)}% of the time — higher means riskier`}
+              ? `ตัวคูณวิ่งตามเวลาจริง (10 ขั้น/วินาที) · รอบมีโอกาส ${edge.toFixed(0)}% แตกทันทีตอนเริ่ม ส่วนที่เหลือโอกาสรอดถึงตัวคูณ M คือ ${100 - edge}/M — RTP รวม ${100 - edge}%`
+              : `The multiplier runs on real time (10 steps/sec) · ${edge.toFixed(0)}% of rounds bust on entry; beyond that, survival to M is ${100 - edge}/M — total RTP ${100 - edge}%`}
           </div>
 
           <p className="flex items-center gap-1.5 text-[10px] leading-4 text-white/55">
