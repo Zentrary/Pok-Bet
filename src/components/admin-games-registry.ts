@@ -33,7 +33,7 @@ export const GAMES: GameEntry[] = [
   {
     id: "upgrade",
     keys: UPGRADE_KEYS,
-    label: ["ตีบวกการ์ด · กติกาและโอกาส", "Card upgrade · rules and odds"],
+    label: ["ตีบวกการ์ด", "Card upgrade"],
     route: "/games/upgrade",
     icon: Zap,
     fields: [
@@ -110,7 +110,7 @@ export const GAMES: GameEntry[] = [
   {
     id: "tradeup",
     keys: ["tradeup_enabled", "tradeup_fee_percent", "tradeup_max_chance_percent"],
-    label: ["แลกขั้นการ์ด · กติกา", "Card trade-up · rules"],
+    label: ["แลกขั้นการ์ด", "Card trade-up"],
     route: "/games/tradeup",
     icon: Repeat,
     fields: [
@@ -161,7 +161,7 @@ export const GAMES: GameEntry[] = [
   {
     id: "casebreak",
     keys: ["casebreak_enabled", "casebreak_edge_percent", "casebreak_max_cards"],
-    label: ["ทุบกองการ์ด · กติกา", "Case break · rules"],
+    label: ["ทุบกองการ์ด", "Case break"],
     route: "/games/casebreak",
     icon: Layers,
     fields: [
@@ -209,7 +209,7 @@ export const GAMES: GameEntry[] = [
   {
     id: "crash",
     keys: ["crash_enabled", "crash_edge_percent", "crash_max_multiplier", "crash_max_stake"],
-    label: ["Crash · กติกา", "Crash · rules"],
+    label: ["แครช", "Crash"],
     route: "/games/crash",
     icon: TrendingUp,
     fields: [
@@ -244,13 +244,13 @@ export const GAMES: GameEntry[] = [
         key: "crash_max_stake",
         label: ["เดิมพันสูงสุดต่อรอบ (พอยต์)", "Max stake per round (points)"],
         type: "number",
-        min: 100,
-        max: 10000000,
+        min: 1,
+        max: 100000,
         step: 100,
-        hint: ["100–10,000,000", "100–10,000,000"],
+        hint: ["1–100,000", "1–100,000"],
       },
     ],
-    defaults: { crash_enabled: "1", crash_edge_percent: "3", crash_max_multiplier: "25", crash_max_stake: "20000" },
+    defaults: { crash_enabled: "1", crash_edge_percent: "3", crash_max_multiplier: "25", crash_max_stake: "100000" },
     validate: (values) => {
       const edge = Number(values.crash_edge_percent);
       if (!Number.isInteger(edge) || edge < 0 || edge > 20) {
@@ -261,8 +261,8 @@ export const GAMES: GameEntry[] = [
         return { ok: false, message: ["เพดานตัวคูณต้องอยู่ระหว่าง 2–100", "The multiplier cap must be between 2 and 100."] };
       }
       const stake = Number(values.crash_max_stake);
-      if (!Number.isInteger(stake) || stake < 100 || stake > 10000000) {
-        return { ok: false, message: ["เดิมพันสูงสุดต้องอยู่ระหว่าง 100–10,000,000", "Max stake must be between 100 and 10,000,000."] };
+      if (!Number.isInteger(stake) || stake < 1 || stake > 100000) {
+        return { ok: false, message: ["เดิมพันสูงสุดต้องอยู่ระหว่าง 1–100,000", "Max stake must be between 1 and 100,000."] };
       }
       return { ok: true };
     },
@@ -270,7 +270,7 @@ export const GAMES: GameEntry[] = [
   {
     id: "mines",
     keys: ["mines_enabled", "mines_edge_percent", "mines_max_stake", "mines_max_multiplier"],
-    label: ["กับระเบิดการ์ด · กติกา", "Card mines · rules"],
+    label: ["กับระเบิดการ์ด", "Card mines"],
     route: "/games/mines",
     icon: Bomb,
     fields: [
@@ -297,9 +297,9 @@ export const GAMES: GameEntry[] = [
         label: ["เดิมพันสูงสุดต่อรอบ (พอยต์)", "Max stake per round (points)"],
         type: "number",
         min: 1,
-        max: 10000000,
+        max: 100000,
         step: 100,
-        hint: ["1–10,000,000", "1–10,000,000"],
+        hint: ["1–100,000", "1–100,000"],
       },
       {
         key: "mines_max_multiplier",
@@ -311,15 +311,15 @@ export const GAMES: GameEntry[] = [
         hint: ["1–10,000", "1–10,000"],
       },
     ],
-    defaults: { mines_enabled: "1", mines_edge_percent: "3", mines_max_stake: "10000", mines_max_multiplier: "250" },
+    defaults: { mines_enabled: "1", mines_edge_percent: "3", mines_max_stake: "100000", mines_max_multiplier: "250" },
     validate: (values) => {
       const edge = Number(values.mines_edge_percent);
       if (!Number.isInteger(edge) || edge < 0 || edge > 20) {
         return { ok: false, message: ["ค่าธรรมเนียมต้องเป็นจำนวนเต็ม 0–20", "The fee must be a whole number from 0 to 20."] };
       }
       const stake = Number(values.mines_max_stake);
-      if (!Number.isInteger(stake) || stake < 1 || stake > 10000000) {
-        return { ok: false, message: ["เดิมพันสูงสุดต้องอยู่ระหว่าง 1–10,000,000", "Max stake must be between 1 and 10,000,000."] };
+      if (!Number.isInteger(stake) || stake < 1 || stake > 100000) {
+        return { ok: false, message: ["เดิมพันสูงสุดต้องอยู่ระหว่าง 1–100,000", "Max stake must be between 1 and 100,000."] };
       }
       const cap = Number(values.mines_max_multiplier);
       if (!Number.isInteger(cap) || cap < 1 || cap > 10000) {
@@ -331,7 +331,7 @@ export const GAMES: GameEntry[] = [
   {
     id: "buyback",
     keys: ["buyback_fee_enabled", "buyback_fee_percent"],
-    label: ["ขายคืนการ์ด · ค่าธรรมเนียม", "Card buyback · resale fee"],
+    label: ["ขายคืนการ์ด", "Card buyback"],
     route: "/account/vault",
     icon: Coins,
     fields: [
@@ -373,7 +373,7 @@ export const GAMES: GameEntry[] = [
   {
     id: "plinko",
     keys: ["plinko_enabled", "plinko_max_stake"],
-    label: ["Plinko · กติกา", "Plinko · rules"],
+    label: ["พลิงโก้", "Plinko"],
     route: "/games/plinko",
     icon: CircleDot,
     fields: [
@@ -390,17 +390,17 @@ export const GAMES: GameEntry[] = [
         key: "plinko_max_stake",
         label: ["เดิมพันสูงสุดต่อรอบ (พอยต์)", "Max stake per round (points)"],
         type: "number",
-        min: 100,
-        max: 10000000,
+        min: 1,
+        max: 100000,
         step: 100,
         hint: ["RTP คงที่จากตารางจ่าย", "RTP คงที่จากตารางจ่าย"],
       },
     ],
-    defaults: { plinko_enabled: "1", plinko_max_stake: "10000" },
+    defaults: { plinko_enabled: "1", plinko_max_stake: "100000" },
     validate: (values) => {
       const stake = Number(values.plinko_max_stake);
-      if (!Number.isInteger(stake) || stake < 100 || stake > 10000000) {
-        return { ok: false, message: ["เดิมพันสูงสุดต้องอยู่ระหว่าง 100–10,000,000", "Max stake must be between 100 and 10,000,000."] };
+      if (!Number.isInteger(stake) || stake < 1 || stake > 100000) {
+        return { ok: false, message: ["เดิมพันสูงสุดต้องอยู่ระหว่าง 1–100,000", "Max stake must be between 1 and 100,000."] };
       }
       return { ok: true };
     },
@@ -408,7 +408,7 @@ export const GAMES: GameEntry[] = [
   {
     id: "limbo",
     keys: ["limbo_enabled", "limbo_edge_percent", "limbo_max_target", "limbo_max_stake"],
-    label: ["Limbo · กติกา", "Limbo · rules"],
+    label: ["ลิมโบ", "Limbo"],
     route: "/games/limbo",
     icon: Gauge,
     fields: [
@@ -443,12 +443,12 @@ export const GAMES: GameEntry[] = [
         key: "limbo_max_stake",
         label: ["เดิมพันสูงสุดต่อรอบ (พอยต์)", "Max stake per round (points)"],
         type: "number",
-        min: 100,
-        max: 10000000,
+        min: 1,
+        max: 100000,
         step: 100,
       },
     ],
-    defaults: { limbo_enabled: "1", limbo_edge_percent: "3", limbo_max_target: "10000", limbo_max_stake: "20000" },
+    defaults: { limbo_enabled: "1", limbo_edge_percent: "3", limbo_max_target: "10000", limbo_max_stake: "100000" },
     validate: (values) => {
       const edge = Number(values.limbo_edge_percent);
       if (!Number.isInteger(edge) || edge < 0 || edge > 20) {
@@ -459,8 +459,8 @@ export const GAMES: GameEntry[] = [
         return { ok: false, message: ["เป้าตัวคูณต้องอยู่ระหว่าง 2–1,000,000", "The target cap must be between 2 and 1,000,000."] };
       }
       const stake = Number(values.limbo_max_stake);
-      if (!Number.isInteger(stake) || stake < 100 || stake > 10000000) {
-        return { ok: false, message: ["เดิมพันสูงสุดต้องอยู่ระหว่าง 100–10,000,000", "Max stake must be between 100 and 10,000,000."] };
+      if (!Number.isInteger(stake) || stake < 1 || stake > 100000) {
+        return { ok: false, message: ["เดิมพันสูงสุดต้องอยู่ระหว่าง 1–100,000", "Max stake must be between 1 and 100,000."] };
       }
       return { ok: true };
     },
@@ -468,7 +468,7 @@ export const GAMES: GameEntry[] = [
   {
     id: "dice",
     keys: ["dice_enabled", "dice_edge_percent", "dice_max_stake"],
-    label: ["Dice · กติกา", "Dice · rules"],
+    label: ["ไดซ์", "Dice"],
     route: "/games/dice",
     icon: Dices,
     fields: [
@@ -494,20 +494,20 @@ export const GAMES: GameEntry[] = [
         key: "dice_max_stake",
         label: ["เดิมพันสูงสุดต่อรอบ (พอยต์)", "Max stake per round (points)"],
         type: "number",
-        min: 100,
-        max: 10000000,
+        min: 1,
+        max: 100000,
         step: 100,
       },
     ],
-    defaults: { dice_enabled: "1", dice_edge_percent: "3", dice_max_stake: "20000" },
+    defaults: { dice_enabled: "1", dice_edge_percent: "3", dice_max_stake: "100000" },
     validate: (values) => {
       const edge = Number(values.dice_edge_percent);
       if (!Number.isInteger(edge) || edge < 0 || edge > 20) {
         return { ok: false, message: ["ส่วนต่างเจ้ามือต้องเป็นจำนวนเต็ม 0–20", "The edge must be a whole number from 0 to 20."] };
       }
       const stake = Number(values.dice_max_stake);
-      if (!Number.isInteger(stake) || stake < 100 || stake > 10000000) {
-        return { ok: false, message: ["เดิมพันสูงสุดต้องอยู่ระหว่าง 100–10,000,000", "Max stake must be between 100 and 10,000,000."] };
+      if (!Number.isInteger(stake) || stake < 1 || stake > 100000) {
+        return { ok: false, message: ["เดิมพันสูงสุดต้องอยู่ระหว่าง 1–100,000", "Max stake must be between 1 and 100,000."] };
       }
       return { ok: true };
     },
@@ -515,7 +515,7 @@ export const GAMES: GameEntry[] = [
   {
     id: "wheel",
     keys: ["wheel_enabled", "wheel_max_stake"],
-    label: ["วงล้อแรร์ · กติกา", "Rarity wheel · rules"],
+    label: ["วงล้อแรร์", "Rarity wheel"],
     route: "/games/wheel",
     icon: Disc3,
     fields: [
@@ -532,17 +532,17 @@ export const GAMES: GameEntry[] = [
         key: "wheel_max_stake",
         label: ["เดิมพันสูงสุดต่อรอบ (พอยต์)", "Max stake per round (points)"],
         type: "number",
-        min: 100,
-        max: 10000000,
+        min: 1,
+        max: 100000,
         step: 100,
         hint: ["RTP คงที่ ~93.3% จากผังวงล้อ", "RTP คงที่ ~93.3% จากผังวงล้อ"],
       },
     ],
-    defaults: { wheel_enabled: "1", wheel_max_stake: "10000" },
+    defaults: { wheel_enabled: "1", wheel_max_stake: "100000" },
     validate: (values) => {
       const stake = Number(values.wheel_max_stake);
-      if (!Number.isInteger(stake) || stake < 100 || stake > 10000000) {
-        return { ok: false, message: ["เดิมพันสูงสุดต้องอยู่ระหว่าง 100–10,000,000", "Max stake must be between 100 and 10,000,000."] };
+      if (!Number.isInteger(stake) || stake < 1 || stake > 100000) {
+        return { ok: false, message: ["เดิมพันสูงสุดต้องอยู่ระหว่าง 1–100,000", "Max stake must be between 1 and 100,000."] };
       }
       return { ok: true };
     },
@@ -550,7 +550,7 @@ export const GAMES: GameEntry[] = [
   {
     id: "keno",
     keys: ["keno_enabled", "keno_max_stake"],
-    label: ["Keno · กติกา", "Keno · rules"],
+    label: ["คีโน", "Keno"],
     route: "/games/keno",
     icon: Hash,
     fields: [
@@ -567,17 +567,17 @@ export const GAMES: GameEntry[] = [
         key: "keno_max_stake",
         label: ["เดิมพันสูงสุดต่อรอบ (พอยต์)", "Max stake per round (points)"],
         type: "number",
-        min: 100,
-        max: 10000000,
+        min: 1,
+        max: 100000,
         step: 100,
         hint: ["RTP คงที่จากตารางจ่าย", "RTP คงที่จากตารางจ่าย"],
       },
     ],
-    defaults: { keno_enabled: "1", keno_max_stake: "10000" },
+    defaults: { keno_enabled: "1", keno_max_stake: "100000" },
     validate: (values) => {
       const stake = Number(values.keno_max_stake);
-      if (!Number.isInteger(stake) || stake < 100 || stake > 10000000) {
-        return { ok: false, message: ["เดิมพันสูงสุดต้องอยู่ระหว่าง 100–10,000,000", "Max stake must be between 100 and 10,000,000."] };
+      if (!Number.isInteger(stake) || stake < 1 || stake > 100000) {
+        return { ok: false, message: ["เดิมพันสูงสุดต้องอยู่ระหว่าง 1–100,000", "Max stake must be between 1 and 100,000."] };
       }
       return { ok: true };
     },
@@ -585,7 +585,7 @@ export const GAMES: GameEntry[] = [
   {
     id: "coinflip",
     keys: ["coinflip_enabled", "coinflip_edge_percent", "coinflip_max_stake"],
-    label: ["ทายหัวก้อย · กติกา", "Coin flip · rules"],
+    label: ["ทายหัวก้อย", "Coin flip"],
     route: "/games/coinflip",
     icon: Coins,
     fields: [
@@ -611,20 +611,20 @@ export const GAMES: GameEntry[] = [
         key: "coinflip_max_stake",
         label: ["เดิมพันสูงสุดต่อรอบ (พอยต์)", "Max stake per round (points)"],
         type: "number",
-        min: 100,
-        max: 10000000,
+        min: 1,
+        max: 100000,
         step: 100,
       },
     ],
-    defaults: { coinflip_enabled: "1", coinflip_edge_percent: "2", coinflip_max_stake: "20000" },
+    defaults: { coinflip_enabled: "1", coinflip_edge_percent: "2", coinflip_max_stake: "100000" },
     validate: (values) => {
       const edge = Number(values.coinflip_edge_percent);
       if (!Number.isInteger(edge) || edge < 0 || edge > 20) {
         return { ok: false, message: ["ส่วนต่างเจ้ามือต้องเป็นจำนวนเต็ม 0–20", "The edge must be a whole number from 0 to 20."] };
       }
       const stake = Number(values.coinflip_max_stake);
-      if (!Number.isInteger(stake) || stake < 100 || stake > 10000000) {
-        return { ok: false, message: ["เดิมพันสูงสุดต้องอยู่ระหว่าง 100–10,000,000", "Max stake must be between 100 and 10,000,000."] };
+      if (!Number.isInteger(stake) || stake < 1 || stake > 100000) {
+        return { ok: false, message: ["เดิมพันสูงสุดต้องอยู่ระหว่าง 1–100,000", "Max stake must be between 1 and 100,000."] };
       }
       return { ok: true };
     },
@@ -632,7 +632,7 @@ export const GAMES: GameEntry[] = [
   {
     id: "hilo",
     keys: ["hilo_enabled", "hilo_edge_percent", "hilo_max_multiplier", "hilo_max_stake"],
-    label: ["ไพ่สูง–ต่ำ · กติกา", "Hi-Lo · rules"],
+    label: ["ไพ่สูง–ต่ำ", "Hi-Lo"],
     route: "/games/hilo",
     icon: ArrowUpDown,
     fields: [
@@ -667,12 +667,12 @@ export const GAMES: GameEntry[] = [
         key: "hilo_max_stake",
         label: ["เดิมพันสูงสุดต่อรอบ (พอยต์)", "Max stake per round (points)"],
         type: "number",
-        min: 100,
-        max: 10000000,
+        min: 1,
+        max: 100000,
         step: 100,
       },
     ],
-    defaults: { hilo_enabled: "1", hilo_edge_percent: "3", hilo_max_multiplier: "1000", hilo_max_stake: "10000" },
+    defaults: { hilo_enabled: "1", hilo_edge_percent: "3", hilo_max_multiplier: "1000", hilo_max_stake: "100000" },
     validate: (values) => {
       const edge = Number(values.hilo_edge_percent);
       if (!Number.isInteger(edge) || edge < 0 || edge > 20) {
@@ -683,8 +683,8 @@ export const GAMES: GameEntry[] = [
         return { ok: false, message: ["เพดานตัวคูณต้องอยู่ระหว่าง 1–10,000", "The multiplier cap must be between 1 and 10,000."] };
       }
       const stake = Number(values.hilo_max_stake);
-      if (!Number.isInteger(stake) || stake < 100 || stake > 10000000) {
-        return { ok: false, message: ["เดิมพันสูงสุดต้องอยู่ระหว่าง 100–10,000,000", "Max stake must be between 100 and 10,000,000."] };
+      if (!Number.isInteger(stake) || stake < 1 || stake > 100000) {
+        return { ok: false, message: ["เดิมพันสูงสุดต้องอยู่ระหว่าง 1–100,000", "Max stake must be between 1 and 100,000."] };
       }
       return { ok: true };
     },
@@ -692,7 +692,7 @@ export const GAMES: GameEntry[] = [
   {
     id: "tower",
     keys: ["tower_enabled", "tower_edge_percent", "tower_max_multiplier", "tower_max_stake"],
-    label: ["ปีนหอคอยยิม · กติกา", "Gym tower · rules"],
+    label: ["ปีนหอคอยยิม", "Gym tower"],
     route: "/games/tower",
     icon: Castle,
     fields: [
@@ -727,12 +727,12 @@ export const GAMES: GameEntry[] = [
         key: "tower_max_stake",
         label: ["เดิมพันสูงสุดต่อรอบ (พอยต์)", "Max stake per round (points)"],
         type: "number",
-        min: 100,
-        max: 10000000,
+        min: 1,
+        max: 100000,
         step: 100,
       },
     ],
-    defaults: { tower_enabled: "1", tower_edge_percent: "3", tower_max_multiplier: "1000", tower_max_stake: "10000" },
+    defaults: { tower_enabled: "1", tower_edge_percent: "3", tower_max_multiplier: "1000", tower_max_stake: "100000" },
     validate: (values) => {
       const edge = Number(values.tower_edge_percent);
       if (!Number.isInteger(edge) || edge < 0 || edge > 20) {
@@ -743,8 +743,8 @@ export const GAMES: GameEntry[] = [
         return { ok: false, message: ["เพดานตัวคูณต้องอยู่ระหว่าง 1–10,000", "The multiplier cap must be between 1 and 10,000."] };
       }
       const stake = Number(values.tower_max_stake);
-      if (!Number.isInteger(stake) || stake < 100 || stake > 10000000) {
-        return { ok: false, message: ["เดิมพันสูงสุดต้องอยู่ระหว่าง 100–10,000,000", "Max stake must be between 100 and 10,000,000."] };
+      if (!Number.isInteger(stake) || stake < 1 || stake > 100000) {
+        return { ok: false, message: ["เดิมพันสูงสุดต้องอยู่ระหว่าง 1–100,000", "Max stake must be between 1 and 100,000."] };
       }
       return { ok: true };
     },
@@ -752,7 +752,7 @@ export const GAMES: GameEntry[] = [
   {
     id: "chicken",
     keys: ["chicken_enabled", "chicken_edge_percent", "chicken_max_multiplier", "chicken_max_stake"],
-    label: ["ไก่ข้ามถนน · กติกา", "Chicken road · rules"],
+    label: ["ไก่ข้ามถนน", "Chicken road"],
     route: "/games/chicken",
     icon: Bird,
     fields: [
@@ -787,12 +787,12 @@ export const GAMES: GameEntry[] = [
         key: "chicken_max_stake",
         label: ["เดิมพันสูงสุดต่อรอบ (พอยต์)", "Max stake per round (points)"],
         type: "number",
-        min: 100,
-        max: 10000000,
+        min: 1,
+        max: 100000,
         step: 100,
       },
     ],
-    defaults: { chicken_enabled: "1", chicken_edge_percent: "3", chicken_max_multiplier: "5000", chicken_max_stake: "10000" },
+    defaults: { chicken_enabled: "1", chicken_edge_percent: "3", chicken_max_multiplier: "5000", chicken_max_stake: "100000" },
     validate: (values) => {
       const edge = Number(values.chicken_edge_percent);
       if (!Number.isInteger(edge) || edge < 0 || edge > 20) {
@@ -803,8 +803,8 @@ export const GAMES: GameEntry[] = [
         return { ok: false, message: ["เพดานตัวคูณต้องอยู่ระหว่าง 1–100,000", "The multiplier cap must be between 1 and 100,000."] };
       }
       const stake = Number(values.chicken_max_stake);
-      if (!Number.isInteger(stake) || stake < 100 || stake > 10000000) {
-        return { ok: false, message: ["เดิมพันสูงสุดต้องอยู่ระหว่าง 100–10,000,000", "Max stake must be between 100 and 10,000,000."] };
+      if (!Number.isInteger(stake) || stake < 1 || stake > 100000) {
+        return { ok: false, message: ["เดิมพันสูงสุดต้องอยู่ระหว่าง 1–100,000", "Max stake must be between 1 and 100,000."] };
       }
       return { ok: true };
     },
@@ -812,7 +812,7 @@ export const GAMES: GameEntry[] = [
   {
     id: "blackjack",
     keys: ["blackjack_enabled", "blackjack_max_stake"],
-    label: ["Blackjack · กติกา", "Blackjack · rules"],
+    label: ["แบล็คแจ็ค", "Blackjack"],
     route: "/games/blackjack",
     icon: Spade,
     fields: [
@@ -829,17 +829,17 @@ export const GAMES: GameEntry[] = [
         key: "blackjack_max_stake",
         label: ["เดิมพันสูงสุดต่อรอบ (พอยต์)", "Max stake per round (points)"],
         type: "number",
-        min: 100,
-        max: 10000000,
+        min: 1,
+        max: 100000,
         step: 100,
         hint: ["แบล็คแจ็คจ่าย 3:2 · ดีลเลอร์หยุดที่ 17", "แบล็คแจ็คจ่าย 3:2 · ดีลเลอร์หยุดที่ 17"],
       },
     ],
-    defaults: { blackjack_enabled: "1", blackjack_max_stake: "20000" },
+    defaults: { blackjack_enabled: "1", blackjack_max_stake: "100000" },
     validate: (values) => {
       const stake = Number(values.blackjack_max_stake);
-      if (!Number.isInteger(stake) || stake < 100 || stake > 10000000) {
-        return { ok: false, message: ["เดิมพันสูงสุดต้องอยู่ระหว่าง 100–10,000,000", "Max stake must be between 100 and 10,000,000."] };
+      if (!Number.isInteger(stake) || stake < 1 || stake > 100000) {
+        return { ok: false, message: ["เดิมพันสูงสุดต้องอยู่ระหว่าง 1–100,000", "Max stake must be between 1 and 100,000."] };
       }
       return { ok: true };
     },

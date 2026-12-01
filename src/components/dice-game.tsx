@@ -138,7 +138,7 @@ export function DiceGame() {
 
   return (
     <ArcadeLayout
-      title="Dice"
+      title={th ? "ไดซ์" : "Dice"}
       sub={th ? "เลื่อนเลือกโอกาสชนะ ทอยให้ต่ำกว่าเส้นถึงจะได้เงิน" : "Slide your win chance — roll under the line to win"}
       stage={
         <div className="relative flex min-h-[24rem] flex-col items-center justify-center overflow-hidden px-5 py-10 sm:px-10">

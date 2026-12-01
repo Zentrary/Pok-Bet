@@ -371,7 +371,7 @@ export function HiloGame() {
 
   return (
     <ArcadeLayout
-      title="Hi-Lo"
+      title={th ? "ไพ่สูง–ต่ำ" : "Hi-Lo"}
       sub={th ? "ทายว่าไพ่ใบต่อไปจะสูงหรือต่ำกว่า — นับเฉพาะแต้ม ไม่สนดอก แต้มเท่ากันไม่แพ้ (ใบนั้นเป็นใบปัจจุบันแทน) ถูกต่อเนื่องตัวคูณพุ่ง ถอนได้ทุกเมื่อ" : "Call the next card higher or lower — rank only, suits never count; an equal rank pushes and becomes the current card. Chain multipliers, cash out anytime"}
       stage={
         <div className="relative flex min-h-[24rem] flex-col items-center justify-center overflow-hidden px-4 py-8">

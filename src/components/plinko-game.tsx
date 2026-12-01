@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { CircleDot } from "lucide-react";
+import { CircleDot, Hand, Square, Zap } from "lucide-react";
 import { ArcadeHistory, ArcadeLayout, BalanceLine, ResultBanner, Seg, arcadeError, useArcadeWallet } from "@/components/arcade-ui";
 import { useAuth, useToast } from "@/components/providers";
 import { StakeAmountInput } from "@/components/stake-amount-input";
@@ -64,7 +64,9 @@ function Ball({ ball, onDone, onTick }: { ball: BallState; onDone: (b: BallState
     const perRow = 105;
     const total = perRow * (ball.pts.length - 1);
     const tick = (now: number) => {
-      const t = Math.min(1, (now - started) / total);
+      // rAF timestamps are the frame's start time and can predate `started`
+      // by a hair — an unclamped negative t indexed pts[-1] and crashed the fall.
+      const t = Math.min(1, Math.max(0, (now - started) / total));
       const f = t * (ball.pts.length - 1);
       const seg = Math.min(ball.pts.length - 2, Math.floor(f));
       const local = f - seg;
@@ -118,6 +120,19 @@ export function PlinkoGame() {
   const [banner, setBanner] = useState<{ won: boolean; text: string; sub?: string } | null>(null);
   const lastTick = useRef(0);
 
+  // Auto mode: drop N balls on a timer instead of tapping per ball. The runner
+  // always calls the freshest drop() through a ref, and stops on its own when a
+  // drop is refused (board full, balance short, game disabled) or on unmount.
+  const [mode, setMode] = useState<"manual" | "auto">("manual");
+  const [autoCountText, setAutoCountText] = useState("10");
+  const [autoRunning, setAutoRunning] = useState(false);
+  const [autoLeft, setAutoLeft] = useState(0);
+  const autoStop = useRef(false);
+  const dropRef = useRef<() => Promise<boolean>>(async () => false);
+  useEffect(() => () => {
+    autoStop.current = true;
+  }, []);
+
   const points = Math.max(0, Math.floor(Number(pointsText) || 0));
   const maxStake = Number(config.plinko_max_stake || 10000);
   const balance = demo ? demoWallet.balance : wallet;
@@ -166,8 +181,8 @@ export function PlinkoGame() {
     }
   }, []);
 
-  const drop = async () => {
-    if (!canDrop) return;
+  const drop = async (): Promise<boolean> => {
+    if (!canDrop) return false;
     const stakeValue = points;
     if (demo) {
       const path: number[] = Array.from({ length: rows }, () => (Math.random() < 0.5 ? 1 : 0));
@@ -189,7 +204,7 @@ export function PlinkoGame() {
           ...r,
         ].slice(0, 8),
       );
-      return;
+      return true;
     }
     const { data, error } = await supabase.rpc("tcg_plinko_play", {
       p_points: stakeValue,
@@ -201,7 +216,7 @@ export function PlinkoGame() {
     if (error) {
       push(arcadeError(error, th), "error");
       sfx.error();
-      return;
+      return false;
     }
     const payload = data as { path: number[]; bin: number; payout_points: number; balance?: number };
     if (typeof payload.balance === "number") setWallet(payload.balance);
@@ -215,11 +230,41 @@ export function PlinkoGame() {
     };
     setBalls((cur) => [...cur, ball]);
     void reloadHistory();
+    return true;
+  };
+  useEffect(() => {
+    dropRef.current = drop;
+  });
+
+  const autoCount = Math.min(500, Math.max(1, Math.floor(Number(autoCountText) || 0)));
+
+  const runAuto = async () => {
+    if (autoRunning || !canDrop) return;
+    autoStop.current = false;
+    setAutoRunning(true);
+    let left = autoCount;
+    setAutoLeft(left);
+    while (!autoStop.current && left > 0) {
+      const ok = await dropRef.current();
+      if (!ok) break;
+      left -= 1;
+      setAutoLeft(left);
+      if (left > 0 && !autoStop.current) {
+        await new Promise((r) => window.setTimeout(r, 380));
+      }
+    }
+    setAutoRunning(false);
+    setAutoLeft(0);
+  };
+
+  const stopAuto = () => {
+    autoStop.current = true;
+    sfx.click();
   };
 
   return (
     <ArcadeLayout
-      title="Plinko"
+      title={th ? "พลิงโก้" : "Plinko"}
       sub={th ? "ปล่อยลูกบอลผ่านตะปู 8–16 แถว ช่องขอบจ่ายสูงสุด ×1,000" : "Drop through 8–16 peg rows — edge bins pay up to ×1,000"}
       stage={
         <div className="relative flex min-h-[24rem] flex-col items-center overflow-hidden px-3 py-5">
@@ -306,7 +351,39 @@ export function PlinkoGame() {
         <>
           <Card className="flex flex-col gap-3 p-4">
             <BalanceLine balance={balance} demo={demo} th={th} />
-            <StakeAmountInput value={pointsText} onChange={setPointsText} th={th} max={maxStake} />
+            <div className="grid grid-cols-2 gap-1 rounded-xl border border-white/[0.08] bg-black/30 p-1">
+              {(
+                [
+                  { id: "manual" as const, icon: Hand, label: th ? "เดิมพันเอง" : "Manual" },
+                  { id: "auto" as const, icon: Zap, label: th ? "อัตโนมัติ" : "Auto" },
+                ]
+              ).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  aria-pressed={mode === tab.id}
+                  disabled={autoRunning}
+                  onClick={() => {
+                    sfx.click();
+                    setMode(tab.id);
+                  }}
+                  className={`flex h-8 items-center justify-center gap-1.5 rounded-lg text-[11px] font-bold transition disabled:opacity-40 ${
+                    mode === tab.id
+                      ? "bg-gradient-to-r from-cyan/25 to-violet/20 text-white ring-1 ring-cyan/40"
+                      : "text-white/50 hover:text-white/80"
+                  }`}
+                >
+                  <tab.icon className="h-3 w-3" />
+                  {tab.label}
+                  {tab.id === "auto" && autoRunning && (
+                    <span className="rounded bg-emerald-400/20 px-1 font-mono text-[9px] font-bold tabular-nums text-emerald-300">
+                      {autoLeft}
+                    </span>
+                  )}
+                </button>
+              ))}
+            </div>
+            <StakeAmountInput value={pointsText} onChange={setPointsText} th={th} max={maxStake} disabled={autoRunning} />
             <div>
               <div className="mb-1.5 flex items-center justify-between text-[11px] font-semibold uppercase tracking-[0.14em] text-white/40">
                 <span>{th ? "จำนวนแถว" : "Rows"}</span>
@@ -317,6 +394,7 @@ export function PlinkoGame() {
                   <button
                     key={r}
                     type="button"
+                    disabled={autoRunning}
                     onClick={() => setRows(r)}
                     className={cn(
                       "min-w-[2rem] flex-1 rounded-lg border px-1 py-1.5 font-mono text-xs font-bold transition",
@@ -337,6 +415,7 @@ export function PlinkoGame() {
               <Seg
                 value={risk}
                 onChange={setRisk}
+                disabled={autoRunning}
                 options={[
                   { value: "low", label: th ? "ต่ำ" : "Low" },
                   { value: "med", label: th ? "กลาง" : "Medium" },
@@ -354,10 +433,66 @@ export function PlinkoGame() {
               <p className="rounded-xl border border-white/[0.07] bg-black/25 px-3 py-2.5 text-center text-sm text-white/55">
                 {th ? "เข้าสู่ระบบเพื่อเล่นด้วยพอยต์จริง หรือสลับเป็นโหมดทดลอง" : "Sign in to play for real points, or switch to demo mode"}
               </p>
-            ) : (
-              <Button onClick={drop} disabled={!canDrop} className="w-full">
+            ) : mode === "manual" ? (
+              <Button onClick={() => void drop()} disabled={!canDrop} className="w-full">
                 {th ? "ปล่อยบอล" : "Drop ball"}
               </Button>
+            ) : (
+              <div className="flex flex-col gap-2">
+                <div>
+                  <div className="mb-1.5 flex items-center justify-between text-[11px] font-semibold uppercase tracking-[0.14em] text-white/40">
+                    <span>{th ? "จำนวนลูก" : "Number of balls"}</span>
+                    <span className="font-mono text-sm font-bold text-cyan-300">
+                      {autoRunning ? `${autoLeft} / ${autoCount}` : autoCount}
+                    </span>
+                  </div>
+                  <div className="flex gap-1.5">
+                    {[10, 25, 50, 100].map((n) => (
+                      <button
+                        key={n}
+                        type="button"
+                        disabled={autoRunning}
+                        onClick={() => {
+                          sfx.click();
+                          setAutoCountText(String(n));
+                        }}
+                        className={cn(
+                          "flex-1 rounded-lg border py-1.5 font-mono text-xs font-bold transition disabled:opacity-40",
+                          autoCount === n && !autoRunning
+                            ? "border-cyan-300/50 bg-cyan-300/15 text-cyan-200"
+                            : "border-white/10 bg-white/[0.04] text-white/50 hover:bg-white/10 hover:text-white",
+                        )}
+                      >
+                        {n}
+                      </button>
+                    ))}
+                    <input
+                      inputMode="numeric"
+                      aria-label={th ? "จำนวนลูก" : "Number of balls"}
+                      disabled={autoRunning}
+                      value={autoCountText}
+                      onChange={(e) => setAutoCountText(e.target.value.replace(/[^0-9]/g, ""))}
+                      className="h-auto w-16 min-w-0 rounded-lg border border-white/10 bg-black/40 px-2 text-center font-mono text-xs font-bold text-white outline-none transition focus:border-cyan-300/60 disabled:opacity-40"
+                    />
+                  </div>
+                  <p className="mt-1.5 text-[11px] text-white/35">
+                    {th
+                      ? `ใช้ทั้งหมด ${fmt(autoCount * points)} พอยต์ · หยุดเองเมื่อเงินไม่พอ`
+                      : `${fmt(autoCount * points)} points total · stops when the balance runs short`}
+                  </p>
+                </div>
+                {autoRunning ? (
+                  <Button onClick={stopAuto} variant="outline" className="w-full">
+                    <Square className="mr-1.5 h-3.5 w-3.5" />
+                    {th ? `หยุด · เหลือ ${autoLeft} ลูก` : `Stop · ${autoLeft} left`}
+                  </Button>
+                ) : (
+                  <Button onClick={() => void runAuto()} disabled={!canDrop} className="w-full">
+                    <Zap className="mr-1.5 h-4 w-4" />
+                    {th ? `เริ่มปล่อยอัตโนมัติ ${autoCount} ลูก` : `Auto-drop ${autoCount} balls`}
+                  </Button>
+                )}
+              </div>
             )}
             <ConfigWarning show={usingDefaults} th={th} />
           </Card>

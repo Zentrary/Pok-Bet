@@ -644,7 +644,7 @@ export function CrashGame() {
             <ArrowLeft className="h-4 w-4" />
           </Link>
           <div className="min-w-0">
-            <h1 className="truncate font-display text-xl font-extrabold sm:text-2xl">Crash</h1>
+            <h1 className="truncate font-display text-xl font-extrabold sm:text-2xl">{th ? "แครช" : "Crash"}</h1>
             <p className="hidden truncate text-[11px] text-white/55 sm:block">
               {th ? "ตัวคูณวิ่งขึ้นทุกวินาที — ถอนให้ทันก่อนแตก" : "The multiplier climbs every second — cash out in time"}
             </p>
