@@ -53,10 +53,12 @@ export type StakeConfig = {
   min_points: number;
   max_value: number;
   daily_rounds: number;
-  exchange_to_points_bonus: number;
-  exchange_to_card_fee: number;
   tradeup_fee_percent: number;
   tradeup_enabled: boolean;
+  /** Round 54: typical (median) value of the tier traded up to, keyed by the from-tier. */
+  tradeup_tier_values?: Record<string, number>;
+  /** Round 54: operator ceiling for the trade-up success chance (%). */
+  tradeup_max_chance?: number;
   casebreak_enabled: boolean;
   casebreak_edge_percent: number;
   casebreak_max_cards: number;
@@ -100,7 +102,6 @@ export type StakeConfig = {
   chicken_edge_percent: number;
   chicken_max_stake: number;
   chicken_max_multiplier: number;
-  exchange_enabled: boolean;
   adult_confirmed?: boolean;
   // CHANGED: max buyback of the target tier, keyed by the tier you trade up FROM (item 3)
   tradeup_tier_caps?: Record<string, number>;
@@ -111,10 +112,10 @@ export const DEFAULT_STAKE_CONFIG: StakeConfig = {
   min_points: 10,
   max_value: 100000,
   daily_rounds: 300,
-  exchange_to_points_bonus: 5,
-  exchange_to_card_fee: 8,
   tradeup_fee_percent: 10,
   tradeup_enabled: false,
+  tradeup_tier_values: {},
+  tradeup_max_chance: 90,
   casebreak_enabled: false,
   casebreak_edge_percent: 12,
   casebreak_max_cards: 50,
@@ -156,7 +157,6 @@ export const DEFAULT_STAKE_CONFIG: StakeConfig = {
   chicken_edge_percent: 3,
   chicken_max_stake: 10000,
   chicken_max_multiplier: 5000,
-  exchange_enabled: false,
   adult_confirmed: false,
 };
 

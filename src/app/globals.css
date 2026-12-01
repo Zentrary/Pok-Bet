@@ -202,8 +202,25 @@ h1, h2, h3, h4, .font-display {
 .pack-scan { animation: pack-scan 1.5s ease-in-out infinite; }
 
 @media (prefers-reduced-motion: reduce) {
-  .rip-flash, .rip-burst, .rip-rays, .rip-shard, .pack-scan, .spin-slow, .opening-card, .reset-drain { animation: none !important; }
+  .rip-flash, .rip-burst, .rip-rays, .rip-shard, .pack-scan, .spin-slow, .opening-card, .reset-drain,
+  .chicken-hop, .chicken-idle { animation: none !important; }
 }
+
+/* Chicken Road (Round 54): the bird actually travels. Each new step remounts the outer
+   span so the hop replays; the inner span bobs gently while it stands there. */
+@keyframes chicken-hop {
+  0% { transform: translateX(-16px) translateY(0) rotate(-5deg); }
+  35% { transform: translateX(-7px) translateY(-10px) rotate(3deg); }
+  70% { transform: translateX(1px) translateY(0) rotate(-2deg); }
+  100% { transform: translateX(0) translateY(0) rotate(0deg); }
+}
+.chicken-hop { animation: chicken-hop 430ms cubic-bezier(0.34, 1.35, 0.64, 1) both; }
+
+@keyframes chicken-idle {
+  0%, 100% { transform: translateY(0) rotate(0deg); }
+  50% { transform: translateY(-2px) rotate(1.4deg); }
+}
+.chicken-idle { animation: chicken-idle 1.7s ease-in-out infinite; }
 
 @keyframes cover-sheen {
   0% { transform: translateX(0); opacity: 0; }

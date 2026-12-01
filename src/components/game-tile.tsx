@@ -37,11 +37,6 @@ export function GameTile({ game, className }: { game: GameEntry; className?: str
       title: th ? "กับระเบิดการ์ด" : "Card mines",
       blurb: th ? "เปิดการ์ดทีละใบ หลบระเบิด ถอนให้ทันก่อนพลาด" : "Reveal cards one by one, dodge the mines, cash out in time.",
     },
-    exchange: {
-      tag: th ? "การ์ด ↔ พอยต์" : "CARDS ↔ POINTS",
-      title: th ? "แลกการ์ด–พอยต์" : "Card ↔ point exchange",
-      blurb: th ? "การ์ดขยะเป็นพอยต์ หรือพอยต์เป็นการ์ด" : "Turn bulk cards into points, or points into cards.",
-    },
     plinko: {
       tag: th ? "พอยต์ · ปล่อยลูกบอล" : "POINTS · PLINKO",
       title: th ? "Plinko" : "Plinko",

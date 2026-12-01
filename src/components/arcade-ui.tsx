@@ -90,9 +90,12 @@ export function ArcadeLayout({
         <PlayModeToggle th={lang === "th"} />
       </div>
 
-      <div className="mt-5 grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
-        <Card className="relative overflow-hidden p-0">{stage}</Card>
-        <div className="flex flex-col gap-4">{panel}</div>
+      {/* CHANGED (Round 54): the two columns share one height on desktop — scoreboard-
+          tall stages no longer leave the bet column floating short with dead space
+          under the recent-rounds card. Mobile still stacks. */}
+      <div className="mt-5 grid items-stretch gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
+        <Card className="relative h-full overflow-hidden p-0">{stage}</Card>
+        <div className="flex h-full flex-col gap-4">{panel}</div>
       </div>
     </div>
   );
@@ -158,7 +161,7 @@ export function ArcadeHistory({
 }) {
   if (rows.length === 0) return null;
   return (
-    <Card className="p-4">
+    <Card className="flex-1 p-4">
       <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-white/40">
         <History className="h-3.5 w-3.5" />
         {th ? "รอบล่าสุด" : "Recent rounds"}

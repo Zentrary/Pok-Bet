@@ -83,6 +83,13 @@ export function useGameConfig() {
               row.tradeup_tier_caps && typeof row.tradeup_tier_caps === "object"
                 ? row.tradeup_tier_caps
                 : {},
+            // CHANGED (Round 54): ratio-odds inputs — typical value of the target tier
+            // (keyed by the from-tier) and the operator's hard chance ceiling.
+            tradeup_tier_values:
+              row.tradeup_tier_values && typeof row.tradeup_tier_values === "object"
+                ? row.tradeup_tier_values
+                : {},
+            tradeup_max_chance: clamp(row.tradeup_max_chance, 1, 95, 90),
           });
         } else {
           setUsingDefaults(true);
@@ -139,7 +146,7 @@ export type RoundRow = {
  * rounds in the same order, and so a round that fails to load cannot take the board down.
  */
 export type HistoryGame =
-  | "tradeup" | "casebreak" | "crash" | "exchange" | "mines"
+  | "tradeup" | "casebreak" | "crash" | "mines"
   | "plinko" | "limbo" | "dice" | "wheel" | "keno" | "coinflip"
   | "hilo" | "tower" | "blackjack" | "chicken";
 

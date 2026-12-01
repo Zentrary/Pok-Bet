@@ -5,7 +5,7 @@ import { DEMO_START_BALANCE, useDemoWallet, usePlayMode } from "@/lib/demo";
 import { fmt } from "@/lib/utils";
 
 /**
- * The real/demo switch shown on every game page (hub games only — the exchange and pack
+ * The real/demo switch shown on every game page (hub games only — pack
  * opening never offer it). Demo is a full simulation against a pretend balance; see
  * `src/lib/demo.tsx`. The switch is deliberately loud about what demo is, so nobody can
  * mistake pretend winnings for real ones.

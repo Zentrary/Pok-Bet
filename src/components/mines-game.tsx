@@ -476,7 +476,7 @@ export function MinesGame() {
 
       <PlayModeToggle th={th} />
 
-      <div className="relative mt-5 grid items-start gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
+      <div className="relative mt-5 grid items-stretch gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
         {/* ── the stage (first on mobile, right-hand side on desktop) ──── */}
         <Card className="relative overflow-hidden p-0 lg:order-2">
           {/* CHANGED (Round 48): the game's cover art as a faint stage backdrop, so the
@@ -790,9 +790,9 @@ export function MinesGame() {
             )}
             {!demo && profile && wallet !== null && wallet < config.min_points && (
               <div className="mt-2 rounded-lg border border-amber-300/20 bg-amber-300/[0.05] p-2 text-[10px] leading-4 text-amber-100/75">
-                {th ? "พอยต์ไม่พอ — แลกการ์ดเป็นพอยต์ได้" : "Not enough points — exchange cards for points"}
-                <Link href="/games/exchange" className="ml-1 font-semibold underline underline-offset-2">
-                  {th ? "ไปแลก" : "Exchange"}
+                {th ? "พอยต์ไม่พอ — ขายการ์ดในคลังเป็นพอยต์ได้" : "Not enough points — sell cards from your vault"}
+                <Link href="/account/vault" className="ml-1 font-semibold underline underline-offset-2">
+                  {th ? "ไปขายการ์ด" : "Sell cards"}
                 </Link>
               </div>
             )}

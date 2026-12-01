@@ -49,6 +49,29 @@ type View = {
 
 const LANES: Record<Difficulty, number> = { easy: 4, medium: 3, hard: 2 };
 
+/**
+ * The chicken itself (Round 54): a real little character in a gold-ring token, not a
+ * line icon pasted into the cell. The outer span remounts on every step change so the
+ * hop replays (it lands from the left with a waddle), the inner one keeps bobbing
+ * while it stands there, and the soft ellipse under it sells the ground contact.
+ */
+function ChickenToken({ stepKey, large }: { stepKey: number; large?: boolean }) {
+  return (
+    <span key={stepKey} className="chicken-hop relative inline-flex" aria-hidden>
+      <span
+        className={cn(
+          "chicken-idle relative block overflow-hidden rounded-full border-2 border-gold/80 bg-[#0b0e14] shadow-[0_0_18px_-2px_rgba(245,194,75,0.65)]",
+          large ? "h-14 w-14" : "h-10 w-10",
+        )}
+      >
+        {/* eslint-disable-next-line @next/next/no-img-element -- tiny static game asset */}
+        <img src="/games/chicken-token.png" alt="" draggable={false} className="h-full w-full scale-[1.35] object-cover" />
+      </span>
+      <span className={cn("absolute left-1/2 -translate-x-1/2 rounded-full bg-black/60 blur-[3px]", large ? "-bottom-1.5 h-2 w-10" : "-bottom-1 h-1.5 w-8")} />
+    </span>
+  );
+}
+
 function round4(n: number) {
   return Math.round(n * 10000) / 10000;
 }
@@ -313,9 +336,7 @@ export function ChickenGame() {
                   style={{ minHeight: `${lanes * 44 + (lanes - 1) * 6}px` }}
                 >
                   {status === "alive" && step === 0 ? (
-                    <span className="flex h-10 w-10 items-center justify-center rounded-full bg-gold text-[#231a04] shadow-[0_0_20px_-4px_#f5c24b]">
-                      <Bird className="h-6 w-6" />
-                    </span>
+                    <ChickenToken stepKey={step} large />
                   ) : (
                     <Bird className="h-5 w-5 text-white/20" />
                   )}
@@ -345,9 +366,7 @@ export function ChickenGame() {
                       const contents = isHit ? (
                         <Flame className="h-5 w-5" />
                       ) : chickenHere ? (
-                        <span className="flex h-8 w-8 items-center justify-center rounded-full bg-gold text-[#231a04] shadow-[0_0_16px_-2px_#f5c24b]">
-                          <Bird className="h-5 w-5" />
-                        </span>
+                        <ChickenToken stepKey={step} />
                       ) : killerHere && settled ? (
                         <Flame className="h-4 w-4" />
                       ) : chosen ? (

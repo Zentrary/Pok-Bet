@@ -2,6 +2,8 @@
 import { useMemo } from "react";
 import { useI18n } from "@/lib/i18n";
 import { SettingsForm, type SettingField, type SettingSection } from "@/components/settings-form";
+import { DiscordWebhooks } from "@/components/admin-notify-webhooks";
+import { Card } from "@/components/ui";
 
 const editable: SettingField[] = [
   { key: "store_name", label: ["ชื่อร้าน", "Store name"], type: "text" },
@@ -82,6 +84,10 @@ export default function AdminSettings() {
         </div>
       </div>
       <SettingsForm fields={editable} sections={sections} />
+      {/* Item 3: Discord notification webhooks (multiple, routed by event) */}
+      <Card className="mt-6 p-5">
+        <DiscordWebhooks />
+      </Card>
     </div>
   );
 }

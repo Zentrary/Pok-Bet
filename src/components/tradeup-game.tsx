@@ -98,7 +98,21 @@ export function TradeUpGame() {
   const [refreshSignal, setRefreshSignal] = useState(0);
 
   const targetTier = pickedTier && pickedTier !== "mixed" ? nextTierOf(pickedTier) : null;
-  const chance = Math.min(92, Math.max(5, 100 - Number(config.tradeup_fee_percent || 10)));
+  /**
+   * CHANGED (Round 54): ratio odds, the skin-upgrader way — the same formula the server
+   * rolls in `tcg_tradeup`. The fee is only the house edge now; the operator's max-chance
+   * setting is the ceiling. Feeding the forge better cards climbs the dial a little at a
+   * time instead of pinning it to one flat number the moment anything is dropped in.
+   *   chance = clamp(stake / typical(target tier) × (100 − fee%), 2, maxChance)
+   */
+  const feePercent = Number(config.tradeup_fee_percent || 10);
+  const maxChance = Number(config.tradeup_max_chance || 90);
+  const targetValue = pickedTier ? Number(config.tradeup_tier_values?.[pickedTier] ?? 0) : 0;
+  const effectiveStake = demo ? demoAmount : stake.stakeValue;
+  const chance =
+    targetValue > 0 && effectiveStake > 0
+      ? Math.max(2, Math.min(maxChance, Math.round((effectiveStake / targetValue) * (100 - feePercent) * 100) / 100))
+      : 0;
   // CHANGED (item 3): the reward is one card of the next tier, so the stake cannot exceed the
   // best card that tier holds. The server refuses it (STAKE_ABOVE_TIER); mirror the cap here so
   // the player sees the limit and cannot burn points on a round that can only lose value.
@@ -135,8 +149,8 @@ export function TradeUpGame() {
     demoAmount <= demoBalance &&
     !overCap;
 
-  // CHANGED (Round 50): the demo round — same success chance (100 − fee), same tier
-  // ladder; a win draws a real catalog card of the next tier for display.
+  // The demo round mirrors the real ratio odds above; a win draws a real catalog card
+  // of the next tier for display.
   const demoPlay = async () => {
     if (!demoCanPlay || !targetTier) return;
     setBusy(true);
@@ -358,10 +372,22 @@ export function TradeUpGame() {
               </div>
               <div className="mt-2 rounded-lg border border-emerald-400/20 bg-emerald-400/[0.05] px-2.5 py-2 text-[10px] leading-4 text-emerald-200/70">
                 {th
-                  ? `พร้อมแลก: ${tierName(demoTier, th)} → ${tierName(targetTier, th)} · โอกาส ${chance.toFixed(0)}%`
-                  : `Ready: ${tierName(demoTier, th)} → ${tierName(targetTier, th)} · ${chance.toFixed(0)}% chance`}
+                  ? `พร้อมแลก: ${tierName(demoTier, th)} → ${tierName(targetTier, th)} · โอกาส ${chance.toFixed(2)}%`
+                  : `Ready: ${tierName(demoTier, th)} → ${tierName(targetTier, th)} · ${chance.toFixed(2)}% chance`}
               </div>
-              {overCap && (
+              {/* CHANGED (Round 54): the odds' denominator, shown up front like skin sites show
+              the target item's price — stake ÷ this number × (100 − fee) is your chance. */}
+          {pickedTier && targetTier && targetValue > 0 && (
+            <div className="mt-2 flex items-center justify-between gap-2 rounded-lg border border-white/10 bg-white/[0.02] px-2.5 py-2 text-[10px] leading-4 text-white/55">
+              <span>
+                {th ? "มูลค่าเป้าหมาย (ค่ากลางเทียร์" : "Target value (typical"} {tierName(targetTier, th)}{th ? ")" : ")"}
+              </span>
+              <span className="font-mono font-bold tabular-nums text-white/75">
+                ≈ {fmt(targetValue)} · {th ? "โอกาสสูงสุด" : "max"} {maxChance}%
+              </span>
+            </div>
+          )}
+          {overCap && (
                 <p className="mt-1.5 text-[10px] leading-4 text-amber-200/80">
                   {th ? `เดิมพันเกินเพดานระดับเป้าหมาย ${fmt(tierCap)}` : `Stake is over the target tier ceiling of ${fmt(tierCap)}`}
                 </p>
@@ -509,11 +535,6 @@ export function TradeUpGame() {
                           {th ? "เป้าหมาย" : "target"}
                         </span>
                       )}
-                      {step.top && !isFrom && (
-                        <span className="mt-0.5 text-[8px] font-bold uppercase tracking-wide text-white/55">
-                          {th ? "สูงสุด" : "max"}
-                        </span>
-                      )}
                     </div>
                   </div>
                 );
@@ -586,7 +607,7 @@ export function TradeUpGame() {
                       </defs>
                     </svg>
                     <div className="absolute inset-0 flex flex-col items-center justify-center">
-                      <span className="font-display text-xl font-black tabular-nums text-white">{chance.toFixed(0)}%</span>
+                      <span className="font-display text-xl font-black tabular-nums text-white">{chance.toFixed(2)}%</span>
                     </div>
                   </div>
                   <span className="mt-1 text-[9px] font-semibold uppercase tracking-[0.16em] text-white/45">

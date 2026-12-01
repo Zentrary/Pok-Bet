@@ -12,7 +12,7 @@ import { supabase } from "@/lib/supabase";
  * formula, same trade-up/case-break/upgrade odds), against a pretend balance that lives
  * in localStorage. Nothing in demo mode touches the real wallet, the vault, or any RPC:
  * no points are spent, no cards move, and demo "rewards" are catalog cards shown for
- * display only. The exchange and pack opening are intentionally not part of this.
+ * display only. Pack opening is intentionally not part of this.
  */
 
 export type PlayMode = "real" | "demo";
