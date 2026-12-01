@@ -5,6 +5,8 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, Bomb, Gem, Info, ShieldQuestion } from "lucide-react";
 import { ConfigWarning } from "@/components/stake-builder";
 import { StakeAmountInput } from "@/components/stake-amount-input";
+import { PlayModeToggle } from "@/components/play-mode-toggle";
+import { useDemoWallet, usePlayMode } from "@/lib/demo";
 import { useAuth, useToast } from "@/components/providers";
 import { Badge, Button, Card, Skeleton } from "@/components/ui";
 import { useDeferredEffect } from "@/lib/use-deferred-effect";
@@ -91,6 +93,16 @@ export function MinesGame() {
 
   const { config, loading: configLoading, usingDefaults: warnedDefaults } = useGameConfig();
   const { rows: history, reload: reloadHistory } = useRoundHistory("mines", profile?.id ?? null);
+  // CHANGED (Round 50): demo mode — mine positions are drawn locally, same multiplier math
+  const { demo } = usePlayMode();
+  const demoWallet = useDemoWallet();
+  const demoSpend = demoWallet.spend;
+  const demoGain = demoWallet.gain;
+  const demoBalance = demoWallet.balance;
+  const demoMinesRef = useRef<number[]>([]);
+  const [demoRounds, setDemoRounds] = useState<
+    { created_at: string; won: boolean; stake_value: number; payout_value: number; detail: { mines_count: number; picks_count: number } }[]
+  >([]);
   const [wallet, setWallet] = useState<number | null>(null);
   const [pointsText, setPointsText] = useState("");
   const [minesChoice, setMinesChoice] = useState(3);
@@ -128,7 +140,7 @@ export function MinesGame() {
 
   // a round left alive from a previous visit is resumable: picks live server-side
   useDeferredEffect(() => {
-    if (!profile) return;
+    if (!profile || demo) return;
     void supabase
       .from("tcg_mines_rounds")
       .select("id,stake_value,mines_count,tiles,picks,edge_percent")
@@ -158,22 +170,30 @@ export function MinesGame() {
         setPhase("playing");
         setResumed(true);
       });
-  }, [profile]);
+  }, [profile, demo]);
 
   const points = Math.max(0, Math.floor(Number(pointsText) || 0));
   const maxStake = Number(config.mines_max_stake || 10000);
   const tooSmall = points > 0 && points < config.min_points;
-  const tooBig = points > Math.min(maxStake, wallet ?? maxStake);
+  const effectiveBalance = demo ? demoBalance : wallet;
+  const tooBig = points > Math.min(maxStake, effectiveBalance ?? maxStake);
   const potential = Math.floor(stake * multiplier);
-  const canStart =
-    Boolean(profile) &&
-    config.mines_enabled &&
-    !configLoading &&
-    !busy &&
-    phase === "idle" &&
-    points >= config.min_points &&
-    points <= maxStake &&
-    (wallet === null || points <= wallet);
+  const canStart = demo
+    ? config.mines_enabled &&
+      !configLoading &&
+      !busy &&
+      phase === "idle" &&
+      points >= config.min_points &&
+      points <= maxStake &&
+      points <= demoBalance
+    : Boolean(profile) &&
+      config.mines_enabled &&
+      !configLoading &&
+      !busy &&
+      phase === "idle" &&
+      points >= config.min_points &&
+      points <= maxStake &&
+      (wallet === null || points <= wallet);
 
   const resetBoard = () => {
     setPhase("idle");
@@ -185,6 +205,7 @@ export function MinesGame() {
     setHitTile(null);
     setPayout(0);
     setResumed(false);
+    demoMinesRef.current = [];
     operationKey.current = null;
   };
 
@@ -200,6 +221,30 @@ export function MinesGame() {
 
   const start = async () => {
     if (!canStart) return;
+    // CHANGED (Round 50): demo start — positions drawn locally (demo only; real rounds
+    // keep their server-committed positions), stake leaves the pretend wallet.
+    if (demo) {
+      demoSpend(points);
+      const pool = Array.from({ length: TILES }, (_, i) => i);
+      for (let i = pool.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [pool[i], pool[j]] = [pool[j], pool[i]];
+      }
+      demoMinesRef.current = pool.slice(0, minesChoice).sort((a, b) => a - b);
+      setRoundId("demo");
+      setStake(points);
+      setMinesCount(minesChoice);
+      setPicks([]);
+      setMultiplier(1);
+      setNextMultiplier(minesMultiplier(TILES, minesChoice, 1, Number(config.mines_edge_percent || 3), config.mines_max_multiplier));
+      setPositions(null);
+      setHitTile(null);
+      setPayout(0);
+      setResumed(false);
+      setPhase("playing");
+      sfx.open();
+      return;
+    }
     setBusy(true);
     const idem = operationKey.current ?? uid();
     operationKey.current = idem;
@@ -242,6 +287,58 @@ export function MinesGame() {
 
   const pick = async (tile: number) => {
     if (phase !== "playing" || !roundId || picking !== null || picks.includes(tile)) return;
+    // CHANGED (Round 50): demo pick resolves against the locally drawn positions
+    if (demo) {
+      const edgeNow = Number(config.mines_edge_percent || 3);
+      if (demoMinesRef.current.includes(tile)) {
+        setPositions([...demoMinesRef.current]);
+        setHitTile(tile);
+        setPhase("busted");
+        sfx.land(false);
+        setDemoRounds((rows) =>
+          [
+            {
+              created_at: new Date().toISOString(),
+              won: false,
+              stake_value: stake,
+              payout_value: 0,
+              detail: { mines_count: minesCount, picks_count: picks.length },
+            },
+            ...rows,
+          ].slice(0, 8),
+        );
+        return;
+      }
+      const nextPicks = [...picks, tile];
+      const mult = minesMultiplier(TILES, minesCount, nextPicks.length, edgeNow, config.mines_max_multiplier);
+      setPicks(nextPicks);
+      setMultiplier(mult);
+      sfx.flip();
+      if (nextPicks.length >= TILES - minesCount) {
+        // board cleared — the server cashes this automatically; mirror it
+        const pay = Math.floor(stake * mult);
+        setPositions([...demoMinesRef.current]);
+        setPayout(pay);
+        demoGain(pay);
+        setPhase("cashed");
+        sfx.coin();
+        setDemoRounds((rows) =>
+          [
+            {
+              created_at: new Date().toISOString(),
+              won: true,
+              stake_value: stake,
+              payout_value: pay,
+              detail: { mines_count: minesCount, picks_count: nextPicks.length },
+            },
+            ...rows,
+          ].slice(0, 8),
+        );
+      } else {
+        setNextMultiplier(minesMultiplier(TILES, minesCount, nextPicks.length + 1, edgeNow, config.mines_max_multiplier));
+      }
+      return;
+    }
     setPicking(tile);
     const { data, error } = await supabase.rpc("tcg_mines_pick", { p_round_id: roundId, p_tile: tile });
     setPicking(null);
@@ -277,6 +374,34 @@ export function MinesGame() {
 
   const cashOut = async () => {
     if (phase !== "playing" || !roundId || busy) return;
+    // CHANGED (Round 50): demo cash-out — 0 picks refunds in full, like the server
+    if (demo) {
+      if (picks.length === 0) {
+        demoGain(stake);
+        push(th ? `ยกเลิกรอบ คืน ${fmt(stake)} พอยต์` : `Round cancelled, ${fmt(stake)} pts refunded`, "success");
+        resetBoard();
+        return;
+      }
+      const pay = Math.floor(stake * multiplier);
+      setPositions([...demoMinesRef.current]);
+      setPayout(pay);
+      demoGain(pay);
+      setPhase("cashed");
+      sfx.coin();
+      setDemoRounds((rows) =>
+        [
+          {
+            created_at: new Date().toISOString(),
+            won: true,
+            stake_value: stake,
+            payout_value: pay,
+            detail: { mines_count: minesCount, picks_count: picks.length },
+          },
+          ...rows,
+        ].slice(0, 8),
+      );
+      return;
+    }
     setBusy(true);
     const { data, error } = await supabase.rpc("tcg_mines_cashout", { p_round_id: roundId });
     setBusy(false);
@@ -337,9 +462,9 @@ export function MinesGame() {
           </div>
         </div>
         <div className="flex items-center gap-2">
-          {wallet !== null && (
+          {effectiveBalance !== null && (
             <span className="rounded-lg border border-white/10 bg-black/30 px-2.5 py-1 text-[11px] tabular-nums text-white/55">
-              {th ? "มี" : "have"} <span className="font-bold text-gold">{fmt(wallet)}</span>
+              {th ? "มี" : "have"} <span className="font-bold text-gold">{fmt(effectiveBalance)}</span>
             </span>
           )}
           <Badge className={config.mines_enabled ? "border-emerald-400/25 bg-emerald-500/10 text-emerald-300" : "text-white/50"}>
@@ -348,6 +473,8 @@ export function MinesGame() {
           </Badge>
         </div>
       </div>
+
+      <PlayModeToggle th={th} />
 
       <div className="relative mt-5 grid items-start gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
         {/* ── the stage (first on mobile, right-hand side on desktop) ──── */}
@@ -576,7 +703,7 @@ export function MinesGame() {
               th={th}
               accent="#f472b6"
               min={config.min_points}
-              max={Math.min(maxStake, wallet ?? maxStake)}
+              max={Math.min(maxStake, effectiveBalance ?? maxStake)}
             />
 
             <div className="mt-3">
@@ -653,7 +780,7 @@ export function MinesGame() {
                 <Bomb className="h-4 w-4" /> {th ? "เริ่มรอบ" : "Start round"}
               </Button>
             )}
-            {!profile && (
+            {!profile && !demo && (
               <Link
                 href="/login"
                 className="mt-2 flex h-10 items-center justify-center rounded-[10px] border border-white/12 text-xs font-semibold text-white/70 transition hover:bg-white/5"
@@ -661,7 +788,7 @@ export function MinesGame() {
                 {th ? "เข้าสู่ระบบเพื่อเล่น" : "Sign in to play"}
               </Link>
             )}
-            {profile && wallet !== null && wallet < config.min_points && (
+            {!demo && profile && wallet !== null && wallet < config.min_points && (
               <div className="mt-2 rounded-lg border border-amber-300/20 bg-amber-300/[0.05] p-2 text-[10px] leading-4 text-amber-100/75">
                 {th ? "พอยต์ไม่พอ — แลกการ์ดเป็นพอยต์ได้" : "Not enough points — exchange cards for points"}
                 <Link href="/games/exchange" className="ml-1 font-semibold underline underline-offset-2">
@@ -676,13 +803,13 @@ export function MinesGame() {
               <span className="text-[10px] font-semibold uppercase tracking-[0.16em] text-white/55">
                 {th ? "รอบล่าสุด" : "Recent rounds"}
               </span>
-              <span className="text-[10px] text-white/55">{history.length}</span>
+              <span className="text-[10px] text-white/55">{(demo ? demoRounds : history).length}</span>
             </div>
-            {history.length === 0 ? (
+            {(demo ? demoRounds : history).length === 0 ? (
               <p className="mt-3 text-center text-[11px] text-white/55">{th ? "ยังไม่มีประวัติ" : "No rounds yet"}</p>
             ) : (
               <div className="mt-2 space-y-1">
-                {history.map((row, index) => {
+                {(demo ? demoRounds : history).map((row, index) => {
                   const mines = Number(row.detail?.mines_count ?? 0);
                   const picked = Number(row.detail?.picks_count ?? 0);
                   return (

@@ -5,6 +5,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowUpRight, Flame, Hand, Info, ShieldQuestion, TrendingUp, Zap } from "lucide-react";
 import { ConfigWarning } from "@/components/stake-builder";
 import { StakeAmountInput } from "@/components/stake-amount-input";
+import { PlayModeToggle } from "@/components/play-mode-toggle";
+import { useDemoWallet, usePlayMode } from "@/lib/demo";
 import { useAuth, useToast } from "@/components/providers";
 import { Badge, Button, Card, Skeleton } from "@/components/ui";
 import { useDeferredEffect } from "@/lib/use-deferred-effect";
@@ -82,6 +84,18 @@ export function CrashGame() {
 
   const { config, loading: configLoading, usingDefaults: warnedDefaults } = useGameConfig();
   const { rows: history, reload: reloadHistory } = useRoundHistory("crash", profile?.id ?? null);
+  // CHANGED (Round 50): demo mode — simulated locally against the pretend wallet
+  const { demo } = usePlayMode();
+  const demoWallet = useDemoWallet();
+  const demoSpend = demoWallet.spend;
+  const demoGain = demoWallet.gain;
+  const demoBalance = demoWallet.balance;
+  const roundDemoRef = useRef(false);
+  const demoDeathRef = useRef(1);
+  const demoStakeRef = useRef(0);
+  const [demoRounds, setDemoRounds] = useState<
+    { created_at: string; won: boolean; stake_value: number; payout_value: number; detail: { multiplier: number } }[]
+  >([]);
   const [wallet, setWallet] = useState<number | null>(null);
   // CHANGED (suggestion 3): a round left alive from a previous visit. Starting a new round
   // forfeits it server-side, so surface it and offer a cash-out instead of a silent loss.
@@ -229,16 +243,24 @@ export function CrashGame() {
   }, [edge, config.crash_max_multiplier]);
   const maxStake = Number(config.crash_max_stake || 20000);
   const tooSmall = points > 0 && points < config.min_points;
-  const tooBig = points > Math.min(maxStake, wallet ?? maxStake);
-  const canStart =
-    Boolean(profile) &&
-    config.crash_enabled &&
-    !configLoading &&
-    !busy &&
-    phase !== "running" &&
-    points >= config.min_points &&
-    points <= maxStake &&
-    (wallet === null || points <= wallet);
+  const effectiveBalance = demo ? demoBalance : wallet;
+  const tooBig = points > Math.min(maxStake, effectiveBalance ?? maxStake);
+  const canStart = demo
+    ? config.crash_enabled &&
+      !configLoading &&
+      !busy &&
+      phase !== "running" &&
+      points >= config.min_points &&
+      points <= maxStake &&
+      points <= demoBalance
+    : Boolean(profile) &&
+      config.crash_enabled &&
+      !configLoading &&
+      !busy &&
+      phase !== "running" &&
+      points >= config.min_points &&
+      points <= maxStake &&
+      (wallet === null || points <= wallet);
 
   // CHANGED (Round 48): one shared bust settle for the oracle poll and a late cash-out.
   const finishBust = useCallback(
@@ -251,7 +273,22 @@ export function CrashGame() {
       setPeak((p) => Math.max(p, mult || 1));
       setPhase("busted");
       sfx.land(false);
-      void reloadHistory();
+      if (roundDemoRef.current) {
+        setDemoRounds((rows) =>
+          [
+            {
+              created_at: new Date().toISOString(),
+              won: false,
+              stake_value: demoStakeRef.current,
+              payout_value: 0,
+              detail: { multiplier: mult || 1 },
+            },
+            ...rows,
+          ].slice(0, 8),
+        );
+      } else {
+        void reloadHistory();
+      }
     },
     [reloadHistory],
   );
@@ -274,6 +311,41 @@ export function CrashGame() {
   );
 
   const cashOut = useCallback(async () => {
+    // CHANGED (Round 50): a demo round settles locally against the pretend wallet —
+    // the payout mirrors the server's floor(stake × multiplier) exactly.
+    if (roundDemoRef.current) {
+      if (!aliveRef.current || cashingRef.current) return;
+      cashingRef.current = true;
+      const mult = shownRef.current;
+      if (mult <= 1) {
+        cashingRef.current = false;
+        push(th ? "รอตัวคูณขึ้นก่อนค่อยถอน" : "Let the multiplier climb first", "error");
+        return;
+      }
+      aliveRef.current = false;
+      clearPoll();
+      const stake = demoStakeRef.current;
+      const payout = Math.floor(Math.round(stake * mult * 10000) / 10000);
+      demoGain(payout);
+      setCashed({ ok: true, status: "cashed", step: 0, multiplier: mult, stake_value: stake, payout_points: payout, balance: 0 });
+      setMultiplier(mult);
+      setPhase("cashed");
+      sfx.coin();
+      setDemoRounds((rows) =>
+        [
+          {
+            created_at: new Date().toISOString(),
+            won: true,
+            stake_value: stake,
+            payout_value: payout,
+            detail: { multiplier: mult },
+          },
+          ...rows,
+        ].slice(0, 8),
+      );
+      cashingRef.current = false;
+      return;
+    }
     const current = roundRef.current;
     if (!current || !aliveRef.current || cashingRef.current) return;
     cashingRef.current = true;
@@ -301,7 +373,7 @@ export function CrashGame() {
       return;
     }
     applyCashed(payload);
-  }, [applyCashed, finishBust, push, th]);
+  }, [applyCashed, demoGain, finishBust, push, th]);
 
   // the round was settled in another tab: fetch the settlement and show it
   const settleFromServer = useCallback(async () => {
@@ -320,6 +392,35 @@ export function CrashGame() {
 
   const start = async () => {
     if (!canStart) return;
+    // CHANGED (Round 50): demo start — the bust multiplier is drawn locally from the same
+    // distribution the server commits to (P(survive to M) = (100 − edge)/M, entry bust
+    // included), the clock is local, and the stake comes out of the pretend wallet.
+    if (demo) {
+      roundDemoRef.current = true;
+      demoStakeRef.current = points;
+      demoSpend(points);
+      const e = Math.min(0.99, Math.max(0, edge / 100));
+      demoDeathRef.current = Math.min(capRef.current, (1 - e) / Math.max(1e-9, Math.random()));
+      clockRef.current = { t0: Date.now(), offset: 0 };
+      maxStepRef.current = 100_000;
+      roundRef.current = { round_id: "demo" };
+      aliveRef.current = true;
+      cashingRef.current = false;
+      tickStepRef.current = 0;
+      setRound({ ok: true, round_id: "demo", stake_value: points, max_step: 100_000, step: 0, status: "alive", multiplier: 1 });
+      setMultiplier(1);
+      setPeak(1);
+      shownRef.current = 1;
+      setShownMult(1);
+      chartBufRef.current = [{ t: 0, d: 0 }];
+      setChartPts([{ t: 0, d: 0 }]);
+      setNextMultiplier(1);
+      setCashed(null);
+      setPhase("running");
+      sfx.open();
+      return;
+    }
+    roundDemoRef.current = false;
     // CHANGED: no confirm dialog — one tap starts the round (fewer steps, owner request).
 
     setBusy(true);
@@ -385,7 +486,7 @@ export function CrashGame() {
   // CHANGED (Round 48): bust-oracle poll. The display never waits on this — it only learns
   // the round's fate (and re-syncs the display clock if the two drift apart).
   useEffect(() => {
-    if (phase !== "running") return;
+    if (phase !== "running" || roundDemoRef.current) return;
     let stop = false;
     const poll = async () => {
       const current = roundRef.current;
@@ -447,6 +548,9 @@ export function CrashGame() {
           while (buf.length > 2 && buf[1].t < stepsF / 10 - 30) buf.shift();
           setChartPts([...buf]);
         }
+        if (roundDemoRef.current && value >= demoDeathRef.current) {
+          finishBust(demoDeathRef.current);
+        }
         const target = autoCashRef.current;
         if (target !== null && value - 1 >= target && !cashingRef.current) {
           void cashOut();
@@ -470,6 +574,7 @@ export function CrashGame() {
       setPhase("idle");
       setRound(null);
       roundRef.current = null;
+      roundDemoRef.current = false;
       setMultiplier(1);
       setNextMultiplier(1);
       setPeak(1);
@@ -546,9 +651,9 @@ export function CrashGame() {
           </div>
         </div>
         <div className="flex items-center gap-2">
-          {wallet !== null && (
+          {effectiveBalance !== null && (
             <span className="rounded-lg border border-white/10 bg-black/30 px-2.5 py-1 text-[11px] tabular-nums text-white/55">
-              {th ? "มี" : "have"} <span className="font-bold text-gold">{fmt(wallet)}</span>
+              {th ? "มี" : "have"} <span className="font-bold text-gold">{fmt(effectiveBalance)}</span>
             </span>
           )}
           <Badge className={config.crash_enabled ? "border-emerald-400/25 bg-emerald-500/10 text-emerald-300" : "text-white/50"}>
@@ -558,8 +663,10 @@ export function CrashGame() {
         </div>
       </div>
 
+      <PlayModeToggle th={th} />
+
       {/* CHANGED (suggestion 3): unfinished-round banner — cash out before a new round forfeits it */}
-      {stale && phase === "idle" && (
+      {stale && phase === "idle" && !demo && (
         <div className="relative mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-400/30 bg-amber-400/[0.07] px-3 py-2.5">
           <div className="text-[11px] leading-4 text-amber-100/85">
             {th ? "มีรอบค้างอยู่" : "Unfinished round"} ×{Math.max(0, Math.pow(1 / (1 - stale.edge_percent / 100), stale.survives_to / 10) - 1).toFixed(2)}
@@ -578,18 +685,18 @@ export function CrashGame() {
         {/* ── the climb ─────────────────────────────────────────────────── */}
         <div className="flex min-w-0 flex-col gap-3">
           {/* CHANGED (Round 48): recent bust/cash points, like the reference sites' chip row */}
-          {history.length > 0 && (
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-[9px] font-semibold uppercase tracking-[0.16em] text-white/40">
+          {(demo ? demoRounds : history).length > 0 && (
+            <div className="no-scrollbar flex flex-nowrap items-center gap-1.5 overflow-x-auto">
+              <span className="shrink-0 text-[9px] font-semibold uppercase tracking-[0.16em] text-white/40">
                 {th ? "รอบก่อนหน้า" : "Previous"}
               </span>
-              {history.slice(0, 12).map((row, i) => {
+              {(demo ? demoRounds : history).slice(0, 12).map((row, i) => {
                 const m = Number(row.detail?.multiplier);
                 if (!m) return null;
                 return (
                   <span
                     key={`${row.created_at}-${i}`}
-                    className={`rounded-md border px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums ${
+                    className={`shrink-0 whitespace-nowrap rounded-md border px-1.5 py-0.5 font-mono text-[10px] font-bold tabular-nums ${
                       row.won
                         ? "border-emerald-400/25 bg-emerald-400/10 text-emerald-300"
                         : "border-red-400/20 bg-red-400/[0.07] text-red-300/80"
@@ -954,7 +1061,7 @@ export function CrashGame() {
                 th={th}
                 accent="#22d3ee"
                 min={config.min_points}
-                max={Math.min(maxStake, wallet ?? maxStake)}
+                max={Math.min(maxStake, effectiveBalance ?? maxStake)}
               />
             </div>
 
@@ -1052,7 +1159,7 @@ export function CrashGame() {
                 <TrendingUp className="h-4 w-4" /> {th ? "เริ่มรอบ" : "Start round"}
               </Button>
             )}
-            {!profile && (
+            {!profile && !demo && (
               <Link
                 href="/login"
                 className="mt-2 flex h-10 items-center justify-center rounded-[10px] border border-white/12 text-xs font-semibold text-white/70 transition hover:bg-white/5"
@@ -1060,7 +1167,7 @@ export function CrashGame() {
                 {th ? "เข้าสู่ระบบเพื่อเล่น" : "Sign in to play"}
               </Link>
             )}
-            {profile && wallet !== null && wallet < config.min_points && (
+            {!demo && profile && wallet !== null && wallet < config.min_points && (
               <div className="mt-2 rounded-lg border border-amber-300/20 bg-amber-300/[0.05] p-2 text-[10px] leading-4 text-amber-100/75">
                 {th ? "พอยต์ไม่พอ — แลกการ์ดเป็นพอยต์ได้" : "Not enough points — exchange cards for points"}
                 <Link href="/games/exchange" className="ml-1 font-semibold underline underline-offset-2">
@@ -1075,13 +1182,13 @@ export function CrashGame() {
               <span className="text-[10px] font-semibold uppercase tracking-[0.16em] text-white/55">
                 {th ? "รอบล่าสุด" : "Recent rounds"}
               </span>
-              <span className="text-[10px] text-white/55">{history.length}</span>
+              <span className="text-[10px] text-white/55">{(demo ? demoRounds : history).length}</span>
             </div>
-            {history.length === 0 ? (
+            {(demo ? demoRounds : history).length === 0 ? (
               <p className="mt-3 text-center text-[11px] text-white/55">{th ? "ยังไม่มีประวัติ" : "No rounds yet"}</p>
             ) : (
               <div className="mt-2 space-y-1">
-                {history.map((row, index) => (
+                {(demo ? demoRounds : history).map((row, index) => (
                   <div
                     key={`${row.created_at}-${index}`}
                     className="flex items-center justify-between rounded-lg border border-white/[0.06] bg-black/20 px-2.5 py-1.5 text-[10px] tabular-nums"

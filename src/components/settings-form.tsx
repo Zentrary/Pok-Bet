@@ -165,7 +165,7 @@ export function SettingsForm({
               className={cn(
                 "flex-1 rounded-[10px] border px-3 py-1.5 text-[12px] font-semibold transition",
                 active
-                  ? "border-transparent bg-linear-to-r from-violet-500 to-cyan-500 text-white shadow-[0_0_16px_-4px_rgba(124,92,255,0.75)] ring-1 ring-violet-300/50"
+                  ? "border-violet bg-violet text-white"
                   : warm
                     ? "border-emerald-400/25 bg-emerald-500/10 text-emerald-200/80 hover:bg-emerald-500/15 hover:text-emerald-100"
                     : "border-rose-400/25 bg-rose-500/10 text-rose-200/80 hover:bg-rose-500/15 hover:text-rose-100",
@@ -177,7 +177,6 @@ export function SettingsForm({
         })}
       </div>
       {f.hint && <span className="mt-1 block px-1 text-[10px] leading-relaxed text-white/30">{lang === "th" ? f.hint[0] : f.hint[1]}</span>}
-      <span className="mt-0.5 block px-1 font-mono text-[10px] text-white/20">{f.key}</span>
     </div>
   );
 
@@ -191,7 +190,6 @@ export function SettingsForm({
         onChange={(url) => setValues((v) => ({ ...v, [f.key]: url }))}
         previewClass="h-24 w-24"
       />
-      <span className="mt-0.5 block px-1 font-mono text-[10px] text-white/20">{f.key}</span>
     </div>
   );
 
@@ -208,7 +206,6 @@ export function SettingsForm({
         onChange={(e) => setValues((v) => ({ ...v, [f.key]: e.target.value }))}
       />
       {f.hint && <span className="mt-1 block px-1 text-[10px] leading-relaxed text-white/30">{lang === "th" ? f.hint[0] : f.hint[1]}</span>}
-      <span className="mt-0.5 block font-mono text-[10px] text-white/20">{f.key}</span>
     </label>
   );
 
