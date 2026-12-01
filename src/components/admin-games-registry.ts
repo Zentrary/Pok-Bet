@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowUpDown, Bird, Bomb, Castle, CircleDot, Coins, Dices, Disc3, Gamepad2, Gauge, Hash, Layers, Repeat, Spade, TrendingUp, Zap } from "lucide-react";
+import { ArrowUpDown, Bird, Bomb, Castle, CircleDot, Club, Coins, Dices, Disc3, Gamepad2, Gauge, Gem, Hash, Layers, Repeat, Spade, TrendingUp, Zap } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import type { SettingField } from "@/components/settings-form";
 
@@ -14,6 +14,8 @@ import type { SettingField } from "@/components/settings-form";
 
 export type GameEntry = {
   id: string;
+  /** Lobby shelf this game belongs to — the admin index groups by it, like the hub. */
+  category: "cards" | "points" | "boxes";
   /** Setting keys owned by this game. */
   keys: string[];
   fields: SettingField[];
@@ -32,6 +34,7 @@ const UPGRADE_KEYS = ["upgrade_enabled", "upgrade_max_chance", "upgrade_min_chan
 export const GAMES: GameEntry[] = [
   {
     id: "upgrade",
+    category: "cards",
     keys: UPGRADE_KEYS,
     label: ["ตีบวกการ์ด", "Card upgrade"],
     route: "/games/upgrade",
@@ -109,6 +112,7 @@ export const GAMES: GameEntry[] = [
   },
   {
     id: "tradeup",
+    category: "cards",
     keys: ["tradeup_enabled", "tradeup_fee_percent", "tradeup_max_chance_percent"],
     label: ["แลกขั้นการ์ด", "Card trade-up"],
     route: "/games/tradeup",
@@ -160,6 +164,7 @@ export const GAMES: GameEntry[] = [
   },
   {
     id: "casebreak",
+    category: "cards",
     keys: ["casebreak_enabled", "casebreak_edge_percent", "casebreak_max_cards"],
     label: ["ทุบกองการ์ด", "Case break"],
     route: "/games/casebreak",
@@ -208,6 +213,7 @@ export const GAMES: GameEntry[] = [
   },
   {
     id: "crash",
+    category: "points",
     keys: ["crash_enabled", "crash_edge_percent", "crash_max_multiplier", "crash_max_stake"],
     label: ["แครช", "Crash"],
     route: "/games/crash",
@@ -269,6 +275,7 @@ export const GAMES: GameEntry[] = [
   },
   {
     id: "mines",
+    category: "points",
     keys: ["mines_enabled", "mines_edge_percent", "mines_max_stake", "mines_max_multiplier"],
     label: ["กับระเบิดการ์ด", "Card mines"],
     route: "/games/mines",
@@ -330,6 +337,7 @@ export const GAMES: GameEntry[] = [
   },
   {
     id: "buyback",
+    category: "cards",
     keys: ["buyback_fee_enabled", "buyback_fee_percent"],
     label: ["ขายคืนการ์ด", "Card buyback"],
     route: "/account/vault",
@@ -372,6 +380,7 @@ export const GAMES: GameEntry[] = [
   },
   {
     id: "plinko",
+    category: "points",
     keys: ["plinko_enabled", "plinko_max_stake"],
     label: ["พลิงโก้", "Plinko"],
     route: "/games/plinko",
@@ -407,6 +416,7 @@ export const GAMES: GameEntry[] = [
   },
   {
     id: "limbo",
+    category: "points",
     keys: ["limbo_enabled", "limbo_edge_percent", "limbo_max_target", "limbo_max_stake"],
     label: ["ลิมโบ", "Limbo"],
     route: "/games/limbo",
@@ -467,6 +477,7 @@ export const GAMES: GameEntry[] = [
   },
   {
     id: "dice",
+    category: "points",
     keys: ["dice_enabled", "dice_edge_percent", "dice_max_stake"],
     label: ["ไดซ์", "Dice"],
     route: "/games/dice",
@@ -514,6 +525,7 @@ export const GAMES: GameEntry[] = [
   },
   {
     id: "wheel",
+    category: "points",
     keys: ["wheel_enabled", "wheel_max_stake"],
     label: ["วงล้อแรร์", "Rarity wheel"],
     route: "/games/wheel",
@@ -549,6 +561,7 @@ export const GAMES: GameEntry[] = [
   },
   {
     id: "keno",
+    category: "points",
     keys: ["keno_enabled", "keno_max_stake"],
     label: ["คีโน", "Keno"],
     route: "/games/keno",
@@ -584,6 +597,7 @@ export const GAMES: GameEntry[] = [
   },
   {
     id: "coinflip",
+    category: "points",
     keys: ["coinflip_enabled", "coinflip_edge_percent", "coinflip_max_stake"],
     label: ["ทายหัวก้อย", "Coin flip"],
     route: "/games/coinflip",
@@ -631,6 +645,7 @@ export const GAMES: GameEntry[] = [
   },
   {
     id: "hilo",
+    category: "points",
     keys: ["hilo_enabled", "hilo_edge_percent", "hilo_max_multiplier", "hilo_max_stake"],
     label: ["ไพ่สูง–ต่ำ", "Hi-Lo"],
     route: "/games/hilo",
@@ -691,6 +706,7 @@ export const GAMES: GameEntry[] = [
   },
   {
     id: "tower",
+    category: "points",
     keys: ["tower_enabled", "tower_edge_percent", "tower_max_multiplier", "tower_max_stake"],
     label: ["ปีนหอคอยยิม", "Gym tower"],
     route: "/games/tower",
@@ -751,6 +767,7 @@ export const GAMES: GameEntry[] = [
   },
   {
     id: "chicken",
+    category: "points",
     keys: ["chicken_enabled", "chicken_edge_percent", "chicken_max_multiplier", "chicken_max_stake"],
     label: ["ไก่ข้ามถนน", "Chicken road"],
     route: "/games/chicken",
@@ -811,6 +828,7 @@ export const GAMES: GameEntry[] = [
   },
   {
     id: "blackjack",
+    category: "points",
     keys: ["blackjack_enabled", "blackjack_max_stake"],
     label: ["แบล็คแจ็ค", "Blackjack"],
     route: "/games/blackjack",
@@ -843,5 +861,61 @@ export const GAMES: GameEntry[] = [
       }
       return { ok: true };
     },
+  },
+  {
+    id: "baccarat",
+    category: "points",
+    keys: ["baccarat_enabled", "baccarat_max_stake"],
+    label: ["บาคาร่า", "Baccarat"],
+    route: "/games/baccarat",
+    icon: Club,
+    fields: [
+      {
+        key: "baccarat_enabled",
+        label: ["เกมบาคาร่า", "Baccarat game"],
+        type: "toggle",
+        options: [
+          { value: "1", label: ["เปิดเกม", "Enabled"] },
+          { value: "0", label: ["ปิดเกม", "Disabled"] },
+        ],
+      },
+      {
+        key: "baccarat_max_stake",
+        label: ["เดิมพันสูงสุดต่อรอบ (พอยต์)", "Max stake per round (points)"],
+        type: "number",
+        min: 1,
+        max: 100000,
+        step: 100,
+        hint: ["ผู้เล่น 1:1 · เจ้ามือ 0.95:1 · เสมอ 8:1", "ผู้เล่น 1:1 · เจ้ามือ 0.95:1 · เสมอ 8:1"],
+      },
+    ],
+    defaults: { baccarat_enabled: "1", baccarat_max_stake: "100000" },
+    validate: (values) => {
+      const stake = Number(values.baccarat_max_stake);
+      if (!Number.isInteger(stake) || stake < 1 || stake > 100000) {
+        return { ok: false, message: ["เดิมพันสูงสุดต้องอยู่ระหว่าง 1–100,000", "Max stake must be between 1 and 100,000."] };
+      }
+      return { ok: true };
+    },
+  },
+  {
+    id: "lootbox",
+    category: "boxes",
+    keys: ["lootbox_enabled"],
+    label: ["กล่องสุ่ม", "Loot boxes"],
+    route: "/games/lootbox",
+    icon: Gem,
+    fields: [
+      {
+        key: "lootbox_enabled",
+        label: ["ระบบกล่องสุ่ม", "Loot box system"],
+        type: "toggle",
+        options: [
+          { value: "1", label: ["เปิดระบบ", "Enabled"] },
+          { value: "0", label: ["ปิดระบบ", "Disabled"] },
+        ],
+      },
+    ],
+    defaults: { lootbox_enabled: "1" },
   },
 ];

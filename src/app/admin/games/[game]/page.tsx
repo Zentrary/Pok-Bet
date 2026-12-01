@@ -6,6 +6,7 @@ import { ArrowLeft, ExternalLink } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import { SettingsForm, type SettingSection } from "@/components/settings-form";
 import { GAMES } from "@/components/admin-games-registry";
+import { AdminLootboxPanel } from "@/components/admin-lootbox-panel";
 
 /**
  * Admin → one game's settings (Round 50: split from the single long games page).
@@ -60,6 +61,9 @@ export default function AdminGameSettings() {
         validate={game.validate}
         stickySave
       />
+
+      {/* Loot boxes are managed as content, not just settings: full CRUD below. */}
+      {game.id === "lootbox" && <AdminLootboxPanel />}
     </div>
   );
 }

@@ -102,6 +102,10 @@ export type StakeConfig = {
   chicken_edge_percent: number;
   chicken_max_stake: number;
   chicken_max_multiplier: number;
+  // CHANGED (Round 64): Baccarat + lootbox knobs
+  baccarat_enabled: boolean;
+  baccarat_max_stake: number;
+  lootbox_enabled: boolean;
   adult_confirmed?: boolean;
   // CHANGED: max buyback of the target tier, keyed by the tier you trade up FROM (item 3)
   tradeup_tier_caps?: Record<string, number>;
@@ -157,6 +161,9 @@ export const DEFAULT_STAKE_CONFIG: StakeConfig = {
   chicken_edge_percent: 3,
   chicken_max_stake: 100000,
   chicken_max_multiplier: 5000,
+  baccarat_enabled: false,
+  baccarat_max_stake: 100000,
+  lootbox_enabled: false,
   adult_confirmed: false,
 };
 

@@ -173,7 +173,7 @@ export function DiceGame() {
             </div>
             {roll !== null && (
               <div
-                className="absolute -top-2 h-9 w-[3px] rounded bg-white shadow-[0_0_12px_#ffffffaa] transition-[left] duration-100"
+                className="absolute -top-2 h-9 w-[3px] rounded bg-white shadow-[0_0_12px_#ffffffaa]"
                 style={{ left: `calc(${shownRoll}% - 1px)` }}
               />
             )}

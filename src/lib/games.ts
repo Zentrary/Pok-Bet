@@ -17,7 +17,7 @@ export type GameEntry = {
   /** banner accent, used for the play button glow and the status dot */
   accent: "violet" | "gold" | "cyan" | "pink";
   /** what the round is staked with — drives the hub's two shelves */
-  category: "cards" | "points";
+  category: "cards" | "points" | "boxes";
 };
 
 export const games: GameEntry[] = [
@@ -73,4 +73,9 @@ export const games: GameEntry[] = [
   { id: "blackjack", href: "/games/blackjack", image: "/games/blackjack.jpg", focus: "center 50%", accent: "gold", category: "points" },
   { id: "coinflip", href: "/games/coinflip", image: "/games/coinflip.jpg", focus: "center 50%", accent: "pink", category: "points" },
   { id: "chicken", href: "/games/chicken", image: "/games/chicken.jpg", focus: "center 50%", accent: "cyan", category: "points" },
+  // CHANGED (Round 64): Baccarat joins the points shelf; lootboxes get a shelf of
+  // their own — the boxes themselves live in the database (admin-created), this
+  // tile is just the door to the case-opening lobby.
+  { id: "baccarat", href: "/games/baccarat", image: "/games/baccarat.jpg", focus: "center 50%", accent: "gold", category: "points" },
+  { id: "lootbox", href: "/games/lootbox", image: "/games/lootbox.jpg", focus: "center 50%", accent: "violet", category: "boxes" },
 ];

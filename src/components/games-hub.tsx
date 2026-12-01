@@ -1,6 +1,5 @@
 "use client";
 
-import { Coins, Layers, Target } from "lucide-react";
 import { GameTile } from "@/components/game-tile";
 import { games } from "@/lib/games";
 import { useI18n } from "@/lib/i18n";
@@ -21,12 +20,7 @@ export function GamesHub() {
   const [featured, ...rest] = games;
   const cardShelf = rest.filter((g) => g.category === "cards");
   const pointShelf = rest.filter((g) => g.category === "points");
-
-  const steps = [
-    { icon: Layers, label: th ? "เลือกการ์ด" : "Pick cards" },
-    { icon: Target, label: th ? "เลือกเป้าหมาย" : "Pick a target" },
-    { icon: Coins, label: th ? "ลุ้นผล" : "Roll the odds" },
-  ];
+  const boxShelf = rest.filter((g) => g.category === "boxes");
 
   const shelf = (title: string, sub: string, list: typeof rest, withHeading = true) =>
     list.length > 0 && (
@@ -77,19 +71,6 @@ export function GamesHub() {
 
       <div className="relative mt-4">
         <GameTile game={featured} className="aspect-[4/3] sm:aspect-[16/9] lg:aspect-[2.35/1]" />
-
-        {/* three-step strip tucked into the banner's bottom-right corner on wide screens */}
-        <div className="mt-3 flex flex-wrap items-center gap-2 sm:absolute sm:bottom-5 sm:right-5 sm:mt-0 lg:bottom-6 lg:right-6">
-          {steps.map((s) => (
-            <span
-              key={s.label}
-              className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-ink/70 px-3 py-1.5 text-[11px] font-medium text-white/55 backdrop-blur-md"
-            >
-              <s.icon className="h-3 w-3 text-white/35" />
-              {s.label}
-            </span>
-          ))}
-        </div>
       </div>
 
       {shelf("", "", cardShelf, false)}
@@ -99,6 +80,13 @@ export function GamesHub() {
         th ? "เกมพอยต์" : "Points games",
         th ? "เดิมพันด้วยพอยต์ล้วน ๆ ไม่ต้องใช้การ์ด" : "Staked in points only — no cards needed",
         pointShelf,
+      )}
+
+      {/* ── loot boxes ─────────────────────────────────────────────────── */}
+      {shelf(
+        th ? "กล่องสุ่ม" : "Loot boxes",
+        th ? "จ่ายพอยต์เปิดกล่อง ลุ้นไอเทมแลกพอยต์คืน — ยิ่งแรร์ยิ่งคุ้ม" : "Spend points to crack a case — rarer drops pay more back",
+        boxShelf,
       )}
     </div>
   );
