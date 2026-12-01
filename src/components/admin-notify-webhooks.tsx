@@ -152,7 +152,7 @@ export function DiscordWebhooks() {
               </div>
             </div>
             <div className="flex gap-1">
-              <Button size="sm" variant="ghost" onClick={() => void test(h)} title={th ? "ส่งข้อความทดสอบ" : "Send a test message"}>
+              <Button size="sm" variant="ghost" className="whitespace-nowrap" onClick={() => void test(h)} title={th ? "ส่งข้อความทดสอบ" : "Send a test message"}>
                 <Send className="h-3.5 w-3.5" />{th ? "ทดสอบ" : "Test"}
               </Button>
               <Button size="sm" variant="ghost" onClick={() => setForm({ id: h.id, name: h.name, url: h.url, events: h.events, enabled: h.enabled })}>

@@ -316,15 +316,15 @@ export default function AdminWithdrawals() {
                   {row.reject_reason && <div className="mt-1 text-[11px] text-red-300/80">{th ? "เหตุผล" : "Reason"}: {row.reject_reason}</div>}
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  <Button size="sm" variant="ghost" onClick={() => void openDetail(row)}>
+                  <Button size="sm" variant="ghost" className="whitespace-nowrap" onClick={() => void openDetail(row)}>
                     <Banknote className="h-3.5 w-3.5" /> {th ? "เปิดคำขอ" : "Open"}
                   </Button>
                   {row.status === "pending" && (
                     <>
-                      <Button size="sm" variant="danger" onClick={() => { setRejecting(row); setReason("เลขบัญชีไม่ถูกต้อง"); }}>
+                      <Button size="sm" variant="danger" className="whitespace-nowrap" onClick={() => { setRejecting(row); setReason("เลขบัญชีไม่ถูกต้อง"); }}>
                         <X className="h-3.5 w-3.5" /> {th ? "ปฏิเสธ" : "Reject"}
                       </Button>
-                      <Button size="sm" variant="gold" onClick={() => void pay(row)} loading={busy === row.id}>
+                      <Button size="sm" variant="gold" className="whitespace-nowrap" onClick={() => void pay(row)} loading={busy === row.id}>
                         <Check className="h-3.5 w-3.5" /> {th ? "ยืนยันโอนแล้ว" : "Mark paid"}
                       </Button>
                     </>

@@ -241,7 +241,7 @@ export default function AdminCodesPage() {
         <button
           type="button"
           onClick={() => setShowInactive((v) => !v)}
-          className={`rounded-lg border px-3 py-2 text-xs font-semibold transition ${
+          className={`whitespace-nowrap rounded-lg border px-3 py-2 text-xs font-semibold transition ${
             showInactive ? "border-white/10 bg-white/5 text-white/55" : "border-violet-400/60 bg-violet-500/20 text-white"
           }`}
         >
@@ -273,17 +273,17 @@ export default function AdminCodesPage() {
                   {c.ends_label ? ` · ${th ? "หมดอายุ" : "ends"} ${c.ends_label}` : ""}
                 </div>
               </div>
-              <div className="flex flex-wrap items-center gap-1.5 sm:shrink-0">
-                <Button variant="ghost" onClick={() => void copyCode(String(c.code))}>
+              <div className="grid grid-cols-2 gap-1.5 min-[560px]:flex min-[560px]:shrink-0 min-[560px]:flex-wrap min-[560px]:items-center">
+                <Button size="sm" variant="ghost" className="w-full whitespace-nowrap min-[560px]:w-auto" onClick={() => void copyCode(String(c.code))}>
                   <Copy className="h-3.5 w-3.5" /> {th ? "คัดลอก" : "Copy"}
                 </Button>
-                <Button variant="ghost" onClick={() => void toggleActive(c)}>
+                <Button size="sm" variant="ghost" className="w-full whitespace-nowrap min-[560px]:w-auto" onClick={() => void toggleActive(c)}>
                   {c.is_active ? (th ? "ปิดใช้งาน" : "Disable") : th ? "เปิดใช้งาน" : "Enable"}
                 </Button>
-                <Button variant="ghost" onClick={() => openEdit(c)}>
+                <Button size="sm" variant="ghost" className="w-full whitespace-nowrap min-[560px]:w-auto" onClick={() => openEdit(c)}>
                   <Pencil className="h-3.5 w-3.5" /> {th ? "แก้ไข" : "Edit"}
                 </Button>
-                <Button variant="danger" onClick={() => void remove(c)}>
+                <Button size="sm" variant="danger" className="w-full whitespace-nowrap min-[560px]:w-auto" onClick={() => void remove(c)}>
                   <Trash2 className="h-3.5 w-3.5" />
                 </Button>
               </div>

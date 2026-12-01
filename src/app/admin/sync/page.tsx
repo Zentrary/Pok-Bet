@@ -79,9 +79,9 @@ export default function AdminSync() {
       </div>
 
       {!counts ? (
-        <div className="mt-4 grid gap-3 sm:grid-cols-3 lg:grid-cols-6">{Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-20" />)}</div>
+        <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">{Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-20" />)}</div>
       ) : (
-        <div className="mt-4 grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
+        <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
           <Stat label={lang === "th" ? "ซีรีส์" : "Series"} value={fmt(counts.series)} />
           <Stat label={lang === "th" ? "ชุด" : "Sets"} value={fmt(counts.sets)} />
           <Stat label={lang === "th" ? "การ์ด" : "Cards"} value={fmt(counts.cards)} />
@@ -94,7 +94,7 @@ export default function AdminSync() {
       {/* Equal-height columns: the pipeline card scrolls internally when it has more steps than
           the queue list, so neither panel can push the other one taller. */}
       <div className="mt-4 grid items-start gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
-        <Card className="flex h-[600px] min-h-0 flex-col p-5">
+        <Card className="flex h-[420px] min-h-0 flex-col p-5 lg:h-[600px]">
           <div className="flex shrink-0 items-center justify-between gap-3">
             <div className="font-display text-sm font-semibold">{lang === "th" ? "ขั้นตอนซิงก์" : "Sync pipeline"}</div>
             <Badge>{steps.length}</Badge>
@@ -120,7 +120,7 @@ export default function AdminSync() {
           </p>
         </Card>
 
-        <Card className="flex h-[600px] min-h-0 flex-col p-5">
+        <Card className="flex h-[420px] min-h-0 flex-col p-5 lg:h-[600px]">
           <div className="flex shrink-0 items-center justify-between gap-3">
             <div className="font-display text-sm font-semibold">{lang === "th" ? "คิวคำขอ (ล่าสุด)" : "Request queue"}</div>
             <Badge>{jobs.length}</Badge>
