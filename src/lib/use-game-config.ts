@@ -52,6 +52,10 @@ export function useGameConfig() {
             crash_edge_percent: clamp(row.crash_edge_percent, 0, 50, 3),
             crash_max_multiplier: clamp(row.crash_max_multiplier, 1, 1000, 25),
             crash_max_stake: clamp(row.crash_max_stake, 1, 10_000_000, 20000),
+            // CHANGED (Round 46): Card Mines knobs, clamped like the server
+            mines_edge_percent: clamp(row.mines_edge_percent, 0, 20, 3),
+            mines_max_stake: clamp(row.mines_max_stake, 1, 10_000_000, 10000),
+            mines_max_multiplier: clamp(row.mines_max_multiplier, 1, 10_000, 250),
             tradeup_fee_percent: clamp(row.tradeup_fee_percent, 0, 90, 10),
             // CHANGED: per-tier trade-up caps from the server (item 3 overpay guard)
             tradeup_tier_caps:
@@ -113,7 +117,7 @@ export type RoundRow = {
  * The player's recent rounds for one game. One shared query so every board shows the same eight
  * rounds in the same order, and so a round that fails to load cannot take the board down.
  */
-export function useRoundHistory(game: "tradeup" | "casebreak" | "crash" | "exchange", profileId: string | null) {
+export function useRoundHistory(game: "tradeup" | "casebreak" | "crash" | "exchange" | "mines", profileId: string | null) {
   const [rows, setRows] = useState<RoundRow[]>([]);
   const [loading, setLoading] = useState(false);
   const mounted = useRef(true);

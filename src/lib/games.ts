@@ -48,6 +48,13 @@ export const games: GameEntry[] = [
     accent: "cyan",
   },
   {
+    id: "mines",
+    href: "/games/mines",
+    image: "/games/mines.png",
+    focus: "center 50%",
+    accent: "pink",
+  },
+  {
     id: "exchange",
     href: "/games/exchange",
     image: "/games/exchange.webp",

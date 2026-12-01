@@ -63,6 +63,11 @@ export type StakeConfig = {
   crash_edge_percent: number;
   crash_max_multiplier: number;
   crash_max_stake: number;
+  // CHANGED (Round 46): Card Mines knobs (points-only game; the builder itself is unused there)
+  mines_enabled: boolean;
+  mines_edge_percent: number;
+  mines_max_stake: number;
+  mines_max_multiplier: number;
   exchange_enabled: boolean;
   adult_confirmed?: boolean;
   // CHANGED: max buyback of the target tier, keyed by the tier you trade up FROM (item 3)
@@ -85,6 +90,10 @@ export const DEFAULT_STAKE_CONFIG: StakeConfig = {
   crash_edge_percent: 3,
   crash_max_multiplier: 25,
   crash_max_stake: 20000,
+  mines_enabled: false,
+  mines_edge_percent: 3,
+  mines_max_stake: 10000,
+  mines_max_multiplier: 250,
   exchange_enabled: false,
   adult_confirmed: false,
 };

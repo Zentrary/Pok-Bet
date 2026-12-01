@@ -32,6 +32,11 @@ export function GameTile({ game, className }: { game: GameEntry; className?: str
       title: th ? "Crash" : "Crash",
       blurb: th ? "กดถอนก่อนตัวคูณแตก" : "Cash out before the multiplier busts.",
     },
+    mines: {
+      tag: th ? "พอยต์ · หลบระเบิด" : "POINTS · MINES",
+      title: th ? "กับระเบิดการ์ด" : "Card mines",
+      blurb: th ? "เปิดการ์ดทีละใบ หลบระเบิด ถอนให้ทันก่อนพลาด" : "Reveal cards one by one, dodge the mines, cash out in time.",
+    },
     exchange: {
       tag: th ? "การ์ด ↔ พอยต์" : "CARDS ↔ POINTS",
       title: th ? "แลกการ์ด–พอยต์" : "Card ↔ point exchange",
