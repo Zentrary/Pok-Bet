@@ -476,7 +476,7 @@ export function MinesGame() {
 
       <PlayModeToggle th={th} />
 
-      <div className="relative mt-5 grid items-start gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
+      <div className="relative mt-5 grid items-stretch gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
         {/* ── the stage (first on mobile, right-hand side on desktop) ──── */}
         <Card className="relative overflow-hidden p-0 lg:order-2">
           {/* CHANGED (Round 48): the game's cover art as a faint stage backdrop, so the

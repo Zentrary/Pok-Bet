@@ -109,7 +109,7 @@ export const GAMES: GameEntry[] = [
   },
   {
     id: "tradeup",
-    keys: ["tradeup_enabled", "tradeup_fee_percent"],
+    keys: ["tradeup_enabled", "tradeup_fee_percent", "tradeup_max_chance_percent"],
     label: ["แลกขั้นการ์ด · กติกา", "Card trade-up · rules"],
     route: "/games/tradeup",
     icon: Repeat,
@@ -125,19 +125,35 @@ export const GAMES: GameEntry[] = [
       },
       {
         key: "tradeup_fee_percent",
-        label: ["ค่าธรรมเนียม = ส่วนหักจากโอกาส (%)", "Fee = points off the chance (%)"],
+        // CHANGED (Round 54): with ratio odds this is once again what it says — the house
+        // edge trimmed off the fair value ratio, not the whole chance.
+        label: ["ค่าธรรมเนียม = ส่วนหัก house edge (% จากโอกาสตามมูลค่า)", "House edge (% off the fair value-ratio chance)"],
         type: "number",
         min: 0,
         max: 50,
         step: 1,
-        hint: ["0–50%", "0–50%"],
+        hint: ["0–50% · โอกาส = มูลค่าที่ใส่ ÷ มูลค่าเป้าหมาย × (100 − ค่านี้)", "0–50% · chance = stake ÷ target value × (100 − this)"],
+      },
+      {
+        key: "tradeup_max_chance_percent",
+        // The ceiling the ratio can never cross, no matter how much value is fed in.
+        label: ["โอกาสสำเร็จสูงสุด (%)", "Maximum success chance (%)"],
+        type: "number",
+        min: 1,
+        max: 95,
+        step: 1,
+        hint: ["1–95% · โอกาสจริงไต่ตามมูลค่าการ์ดที่ใส่ ไม่เกินค่านี้", "1–95% · the real chance climbs with card value, never past this"],
       },
     ],
-    defaults: { tradeup_enabled: "1", tradeup_fee_percent: "10" },
+    defaults: { tradeup_enabled: "1", tradeup_fee_percent: "10", tradeup_max_chance_percent: "90" },
     validate: (values) => {
       const fee = Number(values.tradeup_fee_percent);
       if (!Number.isInteger(fee) || fee < 0 || fee > 50) {
         return { ok: false, message: ["ค่าธรรมเนียมต้องเป็นจำนวนเต็ม 0–50", "The fee must be a whole number from 0 to 50."] };
+      }
+      const cap = Number(values.tradeup_max_chance_percent);
+      if (!Number.isInteger(cap) || cap < 1 || cap > 95) {
+        return { ok: false, message: ["โอกาสสูงสุดต้องเป็นจำนวนเต็ม 1–95", "The maximum chance must be a whole number from 1 to 95."] };
       }
       return { ok: true };
     },

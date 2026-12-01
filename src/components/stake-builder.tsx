@@ -55,6 +55,10 @@ export type StakeConfig = {
   daily_rounds: number;
   tradeup_fee_percent: number;
   tradeup_enabled: boolean;
+  /** Round 54: typical (median) value of the tier traded up to, keyed by the from-tier. */
+  tradeup_tier_values?: Record<string, number>;
+  /** Round 54: operator ceiling for the trade-up success chance (%). */
+  tradeup_max_chance?: number;
   casebreak_enabled: boolean;
   casebreak_edge_percent: number;
   casebreak_max_cards: number;
@@ -110,6 +114,8 @@ export const DEFAULT_STAKE_CONFIG: StakeConfig = {
   daily_rounds: 300,
   tradeup_fee_percent: 10,
   tradeup_enabled: false,
+  tradeup_tier_values: {},
+  tradeup_max_chance: 90,
   casebreak_enabled: false,
   casebreak_edge_percent: 12,
   casebreak_max_cards: 50,

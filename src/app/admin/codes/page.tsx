@@ -125,7 +125,7 @@ export default function AdminCodesPage() {
   const save = async () => {
     const code = form.code.trim().toUpperCase();
     if (!/^[A-Z0-9_-]{3,40}$/.test(code)) {
-      push(th ? "โค้ดต้องเป็น A-Z 0-9 _ - ยาว 3-40 ตัว" : "Code must be A-Z 0-9 _ - (3-40 chars)", "error");
+      push(th ? "รหัสคูปองต้องเป็น A-Z 0-9 _ - ยาว 3-40 ตัว" : "Coupon code must be A-Z 0-9 _ - (3-40 chars)", "error");
       return;
     }
     const value = Number(form.value);
@@ -161,13 +161,13 @@ export default function AdminCodesPage() {
     if (error) {
       push(
         error.message.toLowerCase().includes("duplicate") || error.message.includes("unique")
-          ? th ? "มีโค้ดนี้อยู่แล้ว" : "Code already exists"
+          ? th ? "มีรหัสคูปองนี้อยู่แล้ว" : "Coupon code already exists"
           : error.message,
         "error",
       );
       return;
     }
-    push(editing ? (th ? `แก้ไขโค้ด ${code} แล้ว` : `Updated ${code}`) : th ? `สร้างโค้ด ${code} แล้ว` : `Created ${code}`, "success");
+    push(editing ? (th ? `แก้ไขคูปอง ${code} แล้ว` : `Updated ${code}`) : th ? `สร้างคูปอง ${code} แล้ว` : `Created ${code}`, "success");
     setCreating(false);
     setEditing(null);
     await load();
@@ -175,10 +175,10 @@ export default function AdminCodesPage() {
 
   const remove = async (c: Coupon) => {
     const ok = await confirm({
-      title: th ? `ลบโค้ด ${String(c.code)}?` : `Delete ${String(c.code)}?`,
-      body: th ? "ผู้ใช้จะไม่สามารถใช้โค้ดนี้ได้อีก การลบไม่สามารถย้อนกลับได้" : "Users will no longer be able to redeem it. This cannot be undone.",
+      title: th ? `ลบคูปอง ${String(c.code)}?` : `Delete ${String(c.code)}?`,
+      body: th ? "ผู้ใช้จะไม่สามารถใช้คูปองนี้ได้อีก การลบไม่สามารถย้อนกลับได้" : "Users will no longer be able to redeem it. This cannot be undone.",
       tone: "danger",
-      confirmText: th ? "ลบโค้ด" : "Delete",
+      confirmText: th ? "ลบคูปอง" : "Delete",
       cancelText: th ? "ยกเลิก" : "Cancel",
     });
     if (!ok) return;
@@ -187,7 +187,7 @@ export default function AdminCodesPage() {
       push(error.message, "error");
       return;
     }
-    push(th ? "ลบโค้ดแล้ว" : "Deleted", "success");
+    push(th ? "ลบคูปองแล้ว" : "Deleted", "success");
     await load();
   };
 
@@ -206,7 +206,7 @@ export default function AdminCodesPage() {
   const copyCode = async (code: string) => {
     try {
       await navigator.clipboard.writeText(String(code));
-      push(th ? "คัดลอกโค้ดแล้ว" : "Code copied", "success");
+      push(th ? "คัดลอกรหัสคูปองแล้ว" : "Code copied", "success");
     } catch {
       push(th ? "คัดลอกไม่สำเร็จ" : "Copy failed", "error");
     }
@@ -227,16 +227,16 @@ export default function AdminCodesPage() {
   return (
     <div>
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <h1 className="font-display text-2xl font-extrabold">{th ? "โค้ด & คูปอง" : "Codes & coupons"}</h1>
+        <h1 className="font-display text-2xl font-extrabold">{th ? "คูปอง" : "Coupons"}</h1>
         <Button variant="gold" onClick={openCreate}>
-          <Plus className="h-4 w-4" /> {th ? "สร้างโค้ด" : "New code"}
+          <Plus className="h-4 w-4" /> {th ? "สร้างคูปอง" : "New coupon"}
         </Button>
       </div>
 
       <div className="mt-4 flex flex-wrap items-center gap-3">
         <div className="relative min-w-0 flex-1 sm:max-w-xs">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-white/30" />
-          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={th ? "ค้นหาโค้ด…" : "Search code…"} className="pl-9" />
+          <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder={th ? "ค้นหาคูปอง…" : "Search coupons…"} className="pl-9" />
         </div>
         <button
           type="button"
@@ -247,7 +247,7 @@ export default function AdminCodesPage() {
         >
           {showInactive ? (th ? "แสดง: ทั้งหมด (รวมปิดใช้งาน)" : "Showing all (incl. off)") : th ? "แสดง: เฉพาะที่เปิดใช้งาน" : "Showing active only"}
         </button>
-        <Badge>{filtered.length} {th ? "โค้ด" : "codes"}</Badge>
+        <Badge>{filtered.length} {th ? "คูปอง" : "coupons"}</Badge>
       </div>
 
       <div className="mt-4 space-y-2">
@@ -256,7 +256,7 @@ export default function AdminCodesPage() {
         ) : filtered.length === 0 ? (
           <Card className="p-10 text-center text-sm text-white/40">
             <Gift className="mx-auto mb-2 h-8 w-8 opacity-40" />
-            {th ? "ยังไม่มีโค้ด — กด “สร้างโค้ด” เพื่อเริ่ม" : "No codes yet — create one to get started."}
+            {th ? "ยังไม่มีคูปอง — กด “สร้างคูปอง” เพื่อเริ่ม" : "No coupons yet — create one to get started."}
           </Card>
         ) : (
           filtered.map((c) => (
@@ -295,18 +295,18 @@ export default function AdminCodesPage() {
       <Modal open={creating} onClose={() => setCreating(false)}>
         <div className="p-6">
           <h2 className="font-display text-lg font-extrabold">
-            {editing ? (th ? `แก้ไขโค้ด ${String(editing.code)}` : `Edit ${String(editing.code)}`) : th ? "สร้างโค้ดใหม่" : "Create code"}
+            {editing ? (th ? `แก้ไขคูปอง ${String(editing.code)}` : `Edit ${String(editing.code)}`) : th ? "สร้างคูปองใหม่" : "Create coupon"}
           </h2>
           <p className="mt-0.5 text-xs text-white/40">
-            {th ? "ตั้งค่าโค้ด ขีดจำกัด และช่วงเวลาที่ใช้ได้" : "Set the code, its limits and the active window"}
+            {th ? "ตั้งค่ารหัสคูปอง ขีดจำกัด และช่วงเวลาที่ใช้ได้" : "Set the coupon code, its limits and the active window"}
           </p>
 
           <div className="mt-5 space-y-5">
             <section>
-              <p className="mb-2 text-[11px] font-bold uppercase tracking-wider text-white/35">{th ? "ข้อมูลโค้ด" : "Code details"}</p>
+              <p className="mb-2 text-[11px] font-bold uppercase tracking-wider text-white/35">{th ? "ข้อมูลคูปอง" : "Coupon details"}</p>
               <div className="grid gap-3 sm:grid-cols-[1fr_120px]">
                 <label className="block">
-                  <span className="mb-1 block text-xs text-white/50">{th ? "โค้ด" : "Code"}</span>
+                  <span className="mb-1 block text-xs text-white/50">{th ? "รหัสคูปอง" : "Coupon code"}</span>
                   <Input value={form.code} onChange={(e) => setForm({ ...form, code: e.target.value.toUpperCase() })} placeholder="TCGBET100" className="font-mono" />
                 </label>
                 <label className="block">
@@ -335,14 +335,14 @@ export default function AdminCodesPage() {
 
             <section className="border-t border-white/8 pt-4">
               <p className="mb-2 text-[11px] font-bold uppercase tracking-wider text-white/35">{th ? "ช่วงเวลา (ไม่บังคับ)" : "Active window (optional)"}</p>
-              <div className="grid grid-cols-2 gap-3">
-                <label className="block">
+              <div className="grid grid-cols-1 gap-3 min-[480px]:grid-cols-2">
+                <label className="block min-w-0">
                   <span className="mb-1 block text-xs text-white/50">{th ? "เริ่มใช้" : "Starts at"}</span>
-                  <Input type="datetime-local" value={form.starts_at} onChange={(e) => setForm({ ...form, starts_at: e.target.value })} className="min-w-0" />
+                  <Input type="datetime-local" value={form.starts_at} onChange={(e) => setForm({ ...form, starts_at: e.target.value })} className="min-w-0 max-w-full" />
                 </label>
-                <label className="block">
+                <label className="block min-w-0">
                   <span className="mb-1 block text-xs text-white/50">{th ? "หมดอายุ" : "Ends at"}</span>
-                  <Input type="datetime-local" value={form.ends_at} onChange={(e) => setForm({ ...form, ends_at: e.target.value })} className="min-w-0" />
+                  <Input type="datetime-local" value={form.ends_at} onChange={(e) => setForm({ ...form, ends_at: e.target.value })} className="min-w-0 max-w-full" />
                 </label>
               </div>
             </section>
@@ -353,8 +353,8 @@ export default function AdminCodesPage() {
               className="flex w-full items-center justify-between rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-left transition hover:border-white/20"
             >
               <span>
-                <span className="block text-sm font-semibold text-white/80">{th ? "เปิดใช้งานโค้ดนี้" : "Active"}</span>
-                <span className="block text-[11px] text-white/35">{form.is_active ? (th ? "ผู้ใช้เอาโค้ดไปแลกได้ตอนนี้" : "Users can redeem it now") : th ? "ปิดอยู่ — ยังแลกไม่ได้" : "Off — cannot be redeemed yet"}</span>
+                <span className="block text-sm font-semibold text-white/80">{th ? "เปิดใช้งานคูปองนี้" : "Active"}</span>
+                <span className="block text-[11px] text-white/35">{form.is_active ? (th ? "ผู้ใช้เอารหัสคูปองไปแลกได้ตอนนี้" : "Users can redeem it now") : th ? "ปิดอยู่ — ยังแลกไม่ได้" : "Off — cannot be redeemed yet"}</span>
               </span>
               <span className={`relative h-6 w-11 shrink-0 rounded-full transition ${form.is_active ? "bg-gold" : "bg-white/15"}`}>
                 <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${form.is_active ? "left-[22px]" : "left-0.5"}`} />
@@ -363,7 +363,7 @@ export default function AdminCodesPage() {
 
             <div className="flex justify-end gap-2 border-t border-white/8 pt-4">
               <Button variant="ghost" onClick={() => setCreating(false)}>{th ? "ยกเลิก" : "Cancel"}</Button>
-              <Button variant="gold" onClick={save} loading={busy}>{editing ? (th ? "บันทึกการแก้ไข" : "Save changes") : th ? "สร้างโค้ด" : "Create code"}</Button>
+              <Button variant="gold" onClick={save} loading={busy}>{editing ? (th ? "บันทึกการแก้ไข" : "Save changes") : th ? "สร้างคูปอง" : "Create coupon"}</Button>
             </div>
           </div>
         </div>
