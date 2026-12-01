@@ -167,7 +167,7 @@ export function WheelGame() {
 
   return (
     <ArcadeLayout
-      title="Wheel"
+      title={th ? "วงล้อแรร์" : "Wheel"}
       sub={th ? "วงล้อ 15 ช่อง — แดง/ดำ จ่าย ×2 ช่องเขียวช่องเดียวจ่าย ×14" : "15 segments — red/black pay ×2, the one green pays ×14"}
       stage={
         <div className="relative flex min-h-[24rem] flex-col items-center justify-center overflow-hidden px-4 py-10">

@@ -17,14 +17,15 @@ import { cn, fmt, uid } from "@/lib/utils";
 
 /**
  * Chicken Road (Round 52): walk the little Torchic-chick across 20 steps; every
- * step one lane is secretly deadly (4/3/2 lanes by difficulty) and the multiplier
- * grows (1 − edge) × (lanes/(lanes−1))^step. Stop and collect whenever you like.
+ * step one lane is secretly deadly (6/5/4/3/2 lanes across the five difficulties
+ * since the 5-lane round) and the multiplier grows (1 − edge) × (lanes/(lanes−1))^step.
+ * Stop and collect whenever you like.
  * Server: tcg_chicken_*; killers stay secret until the round ends.
  */
 
 const STEPS = 20;
 
-type Difficulty = "easy" | "medium" | "hard";
+type Difficulty = "easy" | "normal" | "medium" | "hard" | "extreme";
 type Progress = {
   step: number;
   lanes: number;
@@ -47,7 +48,7 @@ type View = {
   refunded?: boolean;
 };
 
-const LANES: Record<Difficulty, number> = { easy: 4, medium: 3, hard: 2 };
+const LANES: Record<Difficulty, number> = { easy: 6, normal: 5, medium: 4, hard: 3, extreme: 2 };
 
 /** Round 56: what the fatal lane serves up — the same bird, properly grilled. */
 function RoastedChickenToken() {
@@ -313,7 +314,7 @@ export function ChickenGame() {
 
   return (
     <ArcadeLayout
-      title="Chicken Road"
+      title={th ? "ไก่ข้ามถนน" : "Chicken Road"}
       sub={th ? "พาไก่น้อยข้ามถนน 20 ก้าว แต่ละก้าวมีเลนอันตรายซ่อนอยู่ หยุดเก็บเงินได้ตลอด" : "Walk the chick across 20 steps — one hidden danger lane each, collect anytime"}
       stage={
         <div className="relative flex min-h-[24rem] flex-col overflow-hidden px-4 py-6 sm:px-6">
@@ -474,9 +475,11 @@ export function ChickenGame() {
                     onChange={setDifficulty}
                     disabled={busy}
                     options={[
-                      { value: "easy", label: th ? "ง่าย · 4 เลน" : "Easy · 4" },
-                      { value: "medium", label: th ? "กลาง · 3 เลน" : "Med · 3" },
-                      { value: "hard", label: th ? "ยาก · 2 เลน" : "Hard · 2" },
+                      { value: "easy", label: th ? "ง่าย · 6" : "Easy · 6" },
+                      { value: "normal", label: th ? "ปกติ · 5" : "Norm · 5" },
+                      { value: "medium", label: th ? "กลาง · 4" : "Med · 4" },
+                      { value: "hard", label: th ? "ยาก · 3" : "Hard · 3" },
+                      { value: "extreme", label: th ? "โหด · 2" : "Extreme · 2" },
                     ]}
                   />
                   <p className="mt-1.5 text-[11px] text-white/35">

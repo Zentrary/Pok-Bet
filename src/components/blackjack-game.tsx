@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { HandCoins, Layers, Play, Plus, Spade } from "lucide-react";
 import { ArcadeHistory, ArcadeLayout, BalanceLine, ResultBanner, arcadeError, useArcadeWallet } from "@/components/arcade-ui";
 import { useAuth, useToast } from "@/components/providers";
@@ -21,6 +21,12 @@ import { cn, fmt, uid } from "@/lib/utils";
  * the hole card stays secret until the hand settles; blackjack pays 3:2, dealer
  * stands on all 17s, double takes a second stake for exactly one more card.
  * Card codes: code % 13 = rank 2..A, code / 13 = suit (cosmetic).
+ *
+ * Table pacing (later round): both hands sit in the centre of the felt and every
+ * card is played out in time — the opening deal lands card by card, the hole card
+ * flips over when the dealer plays, and the dealer's draws arrive one at a time
+ * before the result banner drops. The server still settles instantly; only the
+ * reveal is staged (state in `dealt` / `holeOpen` / `dealerShown` below).
  */
 
 const RANKS = ["2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K", "A"];
@@ -83,29 +89,62 @@ function CardBack() {
   );
 }
 
-function BjCard({ code, faceDown, delay = 0 }: { code?: number; faceDown?: boolean; delay?: number }) {
+function CardFace({ code }: { code: number }) {
+  const red = Math.floor(code / 13) === 1 || Math.floor(code / 13) === 2;
+  return (
+    <div className="flex h-full w-full flex-col justify-between rounded-lg border border-white/50 bg-gradient-to-br from-[#fdfcf8] to-[#dcd7ea] p-1.5 text-[#241f3a] shadow-[0_10px_24px_-10px_rgba(0,0,0,0.8)]">
+      <div className={cn("font-display text-base font-black leading-none sm:text-lg", red ? "text-red-500" : "text-[#241f3a]")}>
+        {RANKS[code % 13]}
+        <div className="text-[11px] leading-tight">{SUITS[Math.floor(code / 13)]}</div>
+      </div>
+      <div className={cn("self-center text-2xl sm:text-3xl", red ? "text-red-400" : "text-[#3a3358]")}>
+        {SUITS[Math.floor(code / 13)]}
+      </div>
+      <div className="flex justify-between font-mono text-[8px] font-bold text-[#241f3a]/45">
+        <span>POKÉBET</span>
+        <span>{RANKS[code % 13]}</span>
+      </div>
+    </div>
+  );
+}
+
+function BjCard({ code, faceDown, delay = 0, flip = false }: { code?: number; faceDown?: boolean; delay?: number; flip?: boolean }) {
+  // The hole card: a real 3D flip — back showing first, face swinging round when
+  // `faceDown` clears, so the reveal reads like a dealer turning the card over.
+  if (flip && code !== undefined) {
+    return (
+      <div
+        className="h-[5.5rem] w-16 shrink-0 [perspective:700px] sm:h-24 sm:w-[4.4rem]"
+        style={{ animation: `bj-deal 0.55s ${delay}ms cubic-bezier(0.2, 0.9, 0.3, 1.15) both` }}
+      >
+        <div
+          className="relative h-full w-full transition-transform duration-700 [transform-style:preserve-3d]"
+          style={{ transform: faceDown ? "rotateY(0deg)" : "rotateY(180deg)" }}
+        >
+          <div className="absolute inset-0 [backface-visibility:hidden]">
+            <CardBack />
+          </div>
+          <div className="absolute inset-0 [backface-visibility:hidden]" style={{ transform: "rotateY(180deg)" }}>
+            <CardFace code={code} />
+          </div>
+        </div>
+      </div>
+    );
+  }
   return (
     <div
       className="h-[5.5rem] w-16 shrink-0 sm:h-24 sm:w-[4.4rem]"
-      style={{ animation: `bj-deal 0.4s ${delay}ms cubic-bezier(0.2, 0.9, 0.3, 1.2) both` }}
+      style={{ animation: `bj-deal 0.55s ${delay}ms cubic-bezier(0.2, 0.9, 0.3, 1.15) both` }}
     >
-      {faceDown || code === undefined ? (
-        <CardBack />
-      ) : (
-        <div className="flex h-full w-full flex-col justify-between rounded-lg border border-white/50 bg-gradient-to-br from-[#fdfcf8] to-[#dcd7ea] p-1.5 text-[#241f3a] shadow-[0_10px_24px_-10px_rgba(0,0,0,0.8)]">
-          <div className={cn("font-display text-base font-black leading-none sm:text-lg", code % 13 >= 0 && (Math.floor(code / 13) === 1 || Math.floor(code / 13) === 2) ? "text-red-500" : "text-[#241f3a]")}>
-            {RANKS[code % 13]}
-            <div className="text-[11px] leading-tight">{SUITS[Math.floor(code / 13)]}</div>
-          </div>
-          <div className={cn("self-center text-2xl sm:text-3xl", Math.floor(code / 13) === 1 || Math.floor(code / 13) === 2 ? "text-red-400" : "text-[#3a3358]")}>
-            {SUITS[Math.floor(code / 13)]}
-          </div>
-          <div className="flex justify-between font-mono text-[8px] font-bold text-[#241f3a]/45">
-            <span>POKÉBET</span>
-            <span>{RANKS[code % 13]}</span>
-          </div>
-        </div>
-      )}
+      {faceDown || code === undefined ? <CardBack /> : <CardFace code={code} />}
+    </div>
+  );
+}
+
+function CardSlot() {
+  return (
+    <div className="flex h-[5.5rem] w-16 items-center justify-center rounded-lg border border-dashed border-white/12 text-white/25 sm:h-24 sm:w-[4.4rem]">
+      <Spade className="h-5 w-5" />
     </div>
   );
 }
@@ -141,8 +180,28 @@ export function BlackjackGame() {
   const roundId = useRef<string | null>(null);
   const demoDeck = useRef<{ deck: number[]; pos: number }>({ deck: [], pos: 0 });
 
+  // ── reveal choreography ──────────────────────────────────────────────────
+  // `dealt` counts the opening-deal steps on show (0–4: P1, dealer-up, P2, hole);
+  // 4 means the whole deal is on the felt. At settle, `holeOpen` flips the hole
+  // card and `dealerShown` grows one card per dealer draw. `animating` locks the
+  // action buttons until the sequence has played out.
+  const [dealt, setDealt] = useState(4);
+  const [holeOpen, setHoleOpen] = useState(true);
+  const [dealerShown, setDealerShown] = useState(9);
+  const [animating, setAnimating] = useState(false);
+  const timers = useRef<number[]>([]);
+  const later = (fn: () => void, ms: number) => {
+    timers.current.push(window.setTimeout(fn, ms));
+  };
+  useEffect(
+    () => () => {
+      timers.current.forEach((t) => window.clearTimeout(t));
+    },
+    [],
+  );
+
   const points = Math.max(0, Math.floor(Number(pointsText) || 0));
-  const maxStake = Number(config.blackjack_max_stake || 20000);
+  const maxStake = Number(config.blackjack_max_stake || 100000);
   const balance = demo ? demoWallet.balance : wallet;
   const playerValue = hand?.player_value ?? 0;
   const stakeTotal = hand?.stake_total ?? stake;
@@ -150,6 +209,7 @@ export function BlackjackGame() {
     config.blackjack_enabled &&
     !configLoading &&
     !busy &&
+    !animating &&
     status !== "alive" &&
     points >= config.min_points &&
     points <= maxStake &&
@@ -194,19 +254,93 @@ export function BlackjackGame() {
     );
   };
 
-  const adopt = (v: View) => {
+  /** Runs once the reveal has fully played: banner, sounds, demo bookkeeping. */
+  const finishSettle = (v: View) => {
+    const result = v.result ?? v.progress.result ?? "lose";
+    const payout = Number(v.payout_points ?? v.payout_value ?? 0);
+    const total = Number(v.progress.stake_total ?? v.stake_value);
+    if (demo) {
+      if (payout > 0) demoWallet.gain(payout);
+      pushDemoRound(payout > total, payout, total, result, v.progress.player_value, v.progress.dealer_value ?? 0);
+    }
+    showResult(result, payout, total);
+    if (!demo) void reloadHistory();
+  };
+
+  const playOpeningDeal = (thenFlip: boolean) => {
+    setDealt(0);
+    later(() => setDealt(1), 150);
+    later(() => {
+      setDealt(2);
+      sfx.card();
+    }, 520);
+    later(() => {
+      setDealt(3);
+      sfx.card();
+    }, 890);
+    later(() => {
+      setDealt(4);
+      sfx.card();
+      if (!thenFlip) setAnimating(false);
+    }, 1260);
+  };
+
+  const adopt = (v: View, phase: "start" | "action" | "instant" = "instant") => {
+    timers.current.forEach((t) => window.clearTimeout(t));
+    timers.current = [];
     roundId.current = v.round_id;
     setStake(Number(v.stake_value));
-    setHand(v.progress);
-    if (typeof v.balance === "number") setWallet(v.balance);
-    if (v.status !== "alive") {
-      setStatus("settled");
-      const result = v.result ?? v.progress.result ?? "lose";
-      showResult(result, Number(v.payout_points ?? v.payout_value ?? 0), Number(v.progress.stake_total ?? v.stake_value));
-      if (!demo) void reloadHistory();
-    } else {
+    if (v.status === "alive") {
+      setHand(v.progress);
       setStatus("alive");
+      setHoleOpen(false);
+      setDealerShown(2);
+      if (phase === "start") {
+        setAnimating(true);
+        playOpeningDeal(false);
+      } else {
+        setDealt(4);
+      }
+      if (typeof v.balance === "number") setWallet(v.balance);
+      return;
     }
+    // settled — stage the dealer reveal instead of flashing the final hand
+    setStatus("settled");
+    setHand(v.progress);
+    if (phase === "instant") {
+      setDealt(4);
+      setHoleOpen(true);
+      setDealerShown(9);
+      finishSettle(v);
+      if (typeof v.balance === "number") setWallet(v.balance);
+      return;
+    }
+    setAnimating(true);
+    setHoleOpen(false);
+    setDealerShown(2);
+    const dealerCount = v.progress.dealer?.length ?? 2;
+    const draws = Math.max(0, dealerCount - 2);
+    if (phase === "start") playOpeningDeal(true);
+    // the newly drawn player card (hit/double) needs its deal beat first
+    const flipAt = phase === "start" ? 1650 : 700;
+    later(() => {
+      setHoleOpen(true);
+      sfx.card();
+    }, flipAt);
+    for (let i = 0; i < draws; i++) {
+      later(() => {
+        setDealerShown(3 + i);
+        sfx.card();
+      }, flipAt + 750 + i * 750);
+    }
+    later(
+      () => {
+        setAnimating(false);
+        finishSettle(v);
+        if (typeof v.balance === "number") setWallet(v.balance);
+      },
+      flipAt + 750 + draws * 750 + 300,
+    );
   };
 
   useDeferredEffect(() => {
@@ -223,17 +357,18 @@ export function BlackjackGame() {
       .then(({ data }) => {
         if (!data) return;
         const d = data as { id: string; stake_value: number; status: string; payout_value: number; progress: Progress };
-        adopt({ round_id: d.id, status: d.status, stake_value: d.stake_value, payout_value: d.payout_value, progress: d.progress });
+        adopt({ round_id: d.id, status: d.status, stake_value: d.stake_value, payout_value: d.payout_value, progress: d.progress }, "instant");
       });
   }, [profile?.id, demo]);
 
   /* ---------------- demo engine (mirrors tcg_blackjack_*) ---------------- */
-  const demoFinish = (player: number[], dealer: number[], total: number) => {
-    let dv = bjValue(dealer);
+  const demoSettleView = (player: number[], dealerStart: number[], total: number): View => {
     const deck = demoDeck.current.deck;
     let pos = demoDeck.current.pos;
+    const dealer = [...dealerStart];
+    let dv = bjValue(dealer);
     while (dv < 17) {
-      dealer = [...dealer, deck[pos]];
+      dealer.push(deck[pos]);
       pos += 1;
       dv = bjValue(dealer);
     }
@@ -251,11 +386,29 @@ export function BlackjackGame() {
       result = "push";
       payout = total;
     }
-    if (payout > 0) demoWallet.gain(payout);
-    setHand({ player, dealer_up: dealer[0], player_value: pv, doubled: total > stake, stake_total: total, dealer, dealer_value: dv, result });
-    setStatus("settled");
-    showResult(result, payout, total);
-    pushDemoRound(payout > total, payout, total, result, pv, dv);
+    return {
+      round_id: roundId.current ?? uid(),
+      status: "cashed",
+      stake_value: total,
+      payout_value: payout,
+      payout_points: payout,
+      result,
+      progress: { player, dealer_up: dealer[0], player_value: pv, doubled: total > stake, stake_total: total, dealer, dealer_value: dv, result },
+    };
+  };
+
+  const demoBustView = (player: number[], total: number, doubled: boolean): View => {
+    const dealer = [demoDeck.current.deck[1], demoDeck.current.deck[3]];
+    const pv = bjValue(player);
+    return {
+      round_id: roundId.current ?? uid(),
+      status: "busted",
+      stake_value: total,
+      payout_value: 0,
+      payout_points: 0,
+      result: "bust",
+      progress: { player, dealer_up: dealer[0], player_value: pv, doubled, stake_total: total, dealer, dealer_value: bjValue(dealer), result: "bust" },
+    };
   };
 
   const demoStart = () => {
@@ -275,15 +428,30 @@ export function BlackjackGame() {
     if (pv === 21 || dv === 21) {
       const result = pv === 21 && dv === 21 ? "push" : pv === 21 ? "blackjack" : "dealer_blackjack";
       const payout = result === "push" ? points : result === "blackjack" ? Math.floor(points * 2.5) : 0;
-      if (payout > 0) demoWallet.gain(payout);
-      setHand({ player, dealer_up: dealer[0], player_value: pv, doubled: false, stake_total: points, dealer, dealer_value: dv, result });
-      setStatus("settled");
-      showResult(result, payout, points);
-      pushDemoRound(payout > points, payout, points, result, pv, dv);
+      adopt(
+        {
+          round_id: roundId.current,
+          status: "cashed",
+          stake_value: points,
+          payout_value: payout,
+          payout_points: payout,
+          result,
+          progress: { player, dealer_up: dealer[0], player_value: pv, doubled: false, stake_total: points, dealer, dealer_value: dv, result },
+        },
+        "start",
+      );
       return;
     }
-    setHand({ player, dealer_up: dealer[0], player_value: pv, doubled: false, stake_total: points });
-    setStatus("alive");
+    adopt(
+      {
+        round_id: roundId.current,
+        status: "alive",
+        stake_value: points,
+        payout_value: 0,
+        progress: { player, dealer_up: dealer[0], player_value: pv, doubled: false, stake_total: points },
+      },
+      "start",
+    );
   };
 
   const demoAction = (action: "hit" | "stand" | "double") => {
@@ -298,17 +466,11 @@ export function BlackjackGame() {
       player = [...player, deck[pos]];
       pos += 1;
       demoDeck.current.pos = pos;
-      const pv = bjValue(player);
-      if (pv > 21) {
-        // dealer hand for reveal: reconstruct from stored start (kept in deck order)
-        const dealer = [demoDeck.current.deck[1], demoDeck.current.deck[3]];
-        setHand({ player, dealer_up: dealer[0], player_value: pv, doubled: true, stake_total: total, dealer, dealer_value: bjValue(dealer), result: "bust" });
-        setStatus("settled");
-        showResult("bust", 0, total);
-        pushDemoRound(false, 0, total, "bust", pv, bjValue(dealer));
+      if (bjValue(player) > 21) {
+        adopt(demoBustView(player, total, true), "action");
         return;
       }
-      demoFinish(player, [deck[1], deck[3]], total);
+      adopt(demoSettleView(player, [deck[1], deck[3]], total), "action");
       return;
     }
     if (action === "hit") {
@@ -317,21 +479,17 @@ export function BlackjackGame() {
       demoDeck.current.pos = pos;
       const pv = bjValue(player);
       if (pv > 21) {
-        const dealer = [deck[1], deck[3]];
-        setHand({ ...hand, player, player_value: pv, dealer, dealer_value: bjValue(dealer), result: "bust" });
-        setStatus("settled");
-        showResult("bust", 0, total);
-        pushDemoRound(false, 0, total, "bust", pv, bjValue(dealer));
+        adopt(demoBustView(player, total, hand.doubled), "action");
         return;
       }
       if (pv === 21) {
-        demoFinish(player, [deck[1], deck[3]], total);
+        adopt(demoSettleView(player, [deck[1], deck[3]], total), "action");
         return;
       }
       setHand({ ...hand, player, player_value: pv });
       return;
     }
-    demoFinish(player, [demoDeck.current.deck[1], demoDeck.current.deck[3]], total);
+    adopt(demoSettleView(player, [deck[1], deck[3]], total), "action");
   };
 
   /* ---------------- actions ---------------- */
@@ -358,39 +516,63 @@ export function BlackjackGame() {
       return;
     }
     sfx.bet();
-    adopt(data as View);
+    adopt(data as View, "start");
   };
 
   const action = async (a: "hit" | "stand" | "double") => {
-    if (busy || status !== "alive" || !hand) return;
+    if (busy || animating || status !== "alive" || !hand) return;
     setBusy(true);
     if (demo) {
       demoAction(a);
-      setBusy(false);
       sfx.card();
+      // hold the buttons for the new card's deal beat
+      later(() => setBusy(false), 500);
       return;
     }
     const { data, error } = await supabase.rpc("tcg_blackjack_action", { p_round_id: roundId.current, p_action: a });
-    setBusy(false);
     if (error) {
+      setBusy(false);
       push(arcadeError(error, th), "error");
       sfx.error();
       return;
     }
     sfx.card();
-    adopt(data as View);
+    adopt(data as View, "action");
+    later(() => setBusy(false), 500);
   };
 
   const settled = status === "settled";
-  const dealerCards: (number | "down")[] = hand
-    ? settled && hand.dealer
-      ? hand.dealer
-      : [hand.dealer_up, "down"]
-    : [];
+  const showFinal = settled && !animating;
+  const playerShown = hand ? (dealt >= 3 ? hand.player : dealt >= 1 ? hand.player.slice(0, 1) : []) : [];
+  const shownValue = bjValue(playerShown);
+  const dealerBadge = !hand
+    ? null
+    : settled && hand.dealer && holeOpen
+      ? String(bjValue(hand.dealer.slice(0, Math.min(Math.max(dealerShown, 2), hand.dealer.length))))
+      : `${bjValue([hand.dealer_up])} + ?`;
+
+  const dealerNodes = (() => {
+    if (!hand) return [<CardSlot key="s0" />, <CardSlot key="s1" />];
+    if (settled && hand.dealer) {
+      const full = hand.dealer;
+      const nodes = [
+        dealt >= 2 ? <BjCard key="d0" code={full[0]} /> : <CardSlot key="d0" />,
+        dealt >= 4 ? <BjCard key="d1" code={full[1]} faceDown={!holeOpen} flip /> : <CardSlot key="d1" />,
+      ];
+      for (let i = 2; i < Math.min(dealerShown, full.length); i++) {
+        nodes.push(<BjCard key={`d${i}`} code={full[i]} />);
+      }
+      return nodes;
+    }
+    return [
+      dealt >= 2 ? <BjCard key="d0" code={hand.dealer_up} /> : <CardSlot key="d0" />,
+      dealt >= 4 ? <BjCard key="d1" faceDown /> : <CardSlot key="d1" />,
+    ];
+  })();
 
   return (
     <ArcadeLayout
-      title="Blackjack"
+      title={th ? "แบล็คแจ็ค" : "Blackjack"}
       sub={th ? "21 แต้มกับเจ้ามือ แบล็คแจ็คจ่าย 3:2 เจ้ามือหยุดที่ 17" : "Classic 21 vs the dealer — blackjack pays 3:2, dealer stands on 17"}
       stage={
         <div className="relative flex min-h-[24rem] flex-col overflow-hidden px-4 py-6 sm:px-6">
@@ -403,34 +585,26 @@ export function BlackjackGame() {
           />
           <div className="pointer-events-none absolute left-1/2 top-[46%] h-72 w-[130%] -translate-x-1/2 -translate-y-1/2 rounded-[100%] border border-emerald-200/[0.07]" />
           <ResultBanner won={banner ? banner.won : null} text={banner?.text ?? ""} sub={banner?.sub} />
-          <style>{`@keyframes bj-deal { from { opacity: 0; transform: translateY(-14px) rotate(-3deg); } to { opacity: 1; transform: none; } }`}</style>
+          <style>{`@keyframes bj-deal { from { opacity: 0; transform: translate(26px, -12px) rotate(3deg) scale(0.96); } to { opacity: 1; transform: none; } }`}</style>
 
-          {/* dealer */}
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <div className="text-[11px] font-semibold uppercase tracking-[0.18em] text-white/40">
-                {th ? "เจ้ามือ" : "Dealer"}
-                {hand && (
-                  <span className="ml-2 rounded-md bg-white/[0.07] px-1.5 py-0.5 font-mono text-[11px] font-bold text-white">
-                    {settled && hand.dealer_value !== undefined ? hand.dealer_value : `${bjValue([hand.dealer_up])} + ?`}
-                  </span>
-                )}
-              </div>
-              <div className="mt-2 flex gap-1.5">
-                {hand
-                  ? dealerCards.map((c, i) => <BjCard key={i} code={c === "down" ? undefined : c} faceDown={c === "down"} delay={i * 130} />)
-                  : [0, 1].map((i) => (
-                      <div key={i} className="flex h-[5.5rem] w-16 items-center justify-center rounded-lg border border-dashed border-white/12 text-white/25 sm:h-24 sm:w-[4.4rem]">
-                        <Spade className="h-5 w-5" />
-                      </div>
-                    ))}
-              </div>
-            </div>
-            <div className="hidden shrink-0 rotate-6 sm:block">
+          {/* dealer — centred on the felt, deck shoe tucked at the right edge */}
+          <div className="relative">
+            <div className="absolute right-0 top-0 hidden rotate-6 sm:block">
               <div className="h-24 w-[4.4rem]">
                 <CardBack />
               </div>
               <div className="mt-1 text-center font-mono text-[9px] uppercase tracking-widest text-white/30">Pokébet deck</div>
+            </div>
+            <div className="flex flex-col items-center">
+              <div className="text-center text-[11px] font-semibold uppercase tracking-[0.18em] text-white/40">
+                {th ? "เจ้ามือ" : "Dealer"}
+                {hand && (
+                  <span className="ml-2 rounded-md bg-white/[0.07] px-1.5 py-0.5 font-mono text-[11px] font-bold text-white">
+                    {dealerBadge}
+                  </span>
+                )}
+              </div>
+              <div className="mt-2 flex justify-center gap-1.5">{dealerNodes}</div>
             </div>
           </div>
 
@@ -441,18 +615,18 @@ export function BlackjackGame() {
             <span className="h-px flex-1 bg-white/[0.07]" />
           </div>
 
-          {/* player */}
-          <div>
-            <div className="text-[11px] font-semibold uppercase tracking-[0.18em] text-white/40">
+          {/* player — centred under the line */}
+          <div className="flex flex-col items-center">
+            <div className="text-center text-[11px] font-semibold uppercase tracking-[0.18em] text-white/40">
               {th ? "มือของคุณ" : "Your hand"}
               {hand && (
                 <span
                   className={cn(
                     "ml-2 rounded-md px-1.5 py-0.5 font-mono text-[11px] font-bold",
-                    playerValue > 21 ? "bg-red-500/25 text-red-200" : playerValue === 21 ? "bg-gold/25 text-gold" : "bg-white/[0.07] text-white",
+                    shownValue > 21 ? "bg-red-500/25 text-red-200" : shownValue === 21 ? "bg-gold/25 text-gold" : "bg-white/[0.07] text-white",
                   )}
                 >
-                  {playerValue}
+                  {shownValue}
                 </span>
               )}
               {hand?.doubled && (
@@ -461,11 +635,11 @@ export function BlackjackGame() {
                 </span>
               )}
             </div>
-            <div className="mt-2 flex flex-wrap gap-1.5">
+            <div className="mt-2 flex flex-wrap justify-center gap-1.5">
               {hand ? (
-                hand.player.map((c, i) => <BjCard key={`${c}-${i}`} code={c} delay={i * 130} />)
+                playerShown.map((c, i) => <BjCard key={`${c}-${i}`} code={c} />)
               ) : (
-                <p className="py-6 text-sm text-white/35">{th ? "กดแจกไพ่เพื่อเริ่มมือนี้" : "Press deal to start the hand"}</p>
+                <p className="py-6 text-center text-sm text-white/35">{th ? "กดแจกไพ่เพื่อเริ่มมือนี้" : "Press deal to start the hand"}</p>
               )}
             </div>
           </div>
@@ -473,21 +647,21 @@ export function BlackjackGame() {
           {/* actions */}
           {status === "alive" && (
             <div className="mt-auto grid grid-cols-3 gap-2 pt-6">
-              <Button onClick={() => action("hit")} disabled={busy} className="w-full">
+              <Button onClick={() => action("hit")} disabled={busy || animating} className="w-full">
                 <Plus className="mr-1 h-4 w-4" />
                 {th ? "จั่ว" : "Hit"}
               </Button>
-              <Button onClick={() => action("stand")} disabled={busy} variant="outline" className="w-full">
+              <Button onClick={() => action("stand")} disabled={busy || animating} variant="outline" className="w-full">
                 <HandCoins className="mr-1 h-4 w-4" />
                 {th ? "หยุด" : "Stand"}
               </Button>
-              <Button onClick={() => action("double")} disabled={busy || !canDouble} variant="outline" className="w-full">
+              <Button onClick={() => action("double")} disabled={busy || animating || !canDouble} variant="outline" className="w-full">
                 <span className="mr-1 font-display text-sm font-black">×2</span>
                 {th ? "ดับเบิล" : "Double"}
               </Button>
             </div>
           )}
-          {settled && hand?.result && (
+          {showFinal && hand?.result && (
             <p className="mt-auto pt-6 text-center font-display text-lg font-extrabold text-white/85">
               {resultText(hand.result)}
               <span className="ml-2 font-mono text-sm font-bold text-white/45">

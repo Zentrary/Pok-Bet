@@ -29,7 +29,7 @@ export function GameTile({ game, className }: { game: GameEntry; className?: str
     },
     crash: {
       tag: th ? "พอยต์ · ตัวคูณวิ่ง" : "POINTS · MULTIPLIER",
-      title: th ? "Crash" : "Crash",
+      title: th ? "แครช" : "Crash",
       blurb: th ? "กดถอนก่อนตัวคูณแตก" : "Cash out before the multiplier busts.",
     },
     mines: {
@@ -39,17 +39,17 @@ export function GameTile({ game, className }: { game: GameEntry; className?: str
     },
     plinko: {
       tag: th ? "พอยต์ · ปล่อยลูกบอล" : "POINTS · PLINKO",
-      title: th ? "Plinko" : "Plinko",
+      title: th ? "พลิงโก้" : "Plinko",
       blurb: th ? "ปล่อยลูกบอลเด้งลงช่องตัวคูณ สูงสุด ×1,000" : "Drop the ball through the pegs — up to ×1,000.",
     },
     limbo: {
       tag: th ? "พอยต์ · ตั้งเป้าตัวคูณ" : "POINTS · LIMBO",
-      title: th ? "Limbo" : "Limbo",
+      title: th ? "ลิมโบ" : "Limbo",
       blurb: th ? "ตั้งเป้าตัวคูณที่อยากได้ กดทีเดียวรู้ผล" : "Set your target multiplier. One tap decides it.",
     },
     dice: {
       tag: th ? "พอยต์ · ทายเลข" : "POINTS · DICE",
-      title: th ? "Dice" : "Dice",
+      title: th ? "ไดซ์" : "Dice",
       blurb: th ? "เลื่อนแถบเลือกโอกาสชนะเอง ทอยให้ต่ำกว่าเป้า" : "Slide your win chance, roll under to win.",
     },
     wheel: {
@@ -59,7 +59,7 @@ export function GameTile({ game, className }: { game: GameEntry; className?: str
     },
     keno: {
       tag: th ? "พอยต์ · จับเลขนำโชค" : "POINTS · KENO",
-      title: th ? "Keno" : "Keno",
+      title: th ? "คีโน" : "Keno",
       blurb: th ? "เลือกเลขสูงสุด 10 ตัว ยิ่งตรงเยอะยิ่งจ่ายหนัก" : "Pick up to 10 numbers — more hits, bigger pays.",
     },
     hilo: {
@@ -74,7 +74,7 @@ export function GameTile({ game, className }: { game: GameEntry; className?: str
     },
     blackjack: {
       tag: th ? "พอยต์ · 21 แต้ม" : "POINTS · BLACKJACK",
-      title: th ? "Blackjack" : "Blackjack",
+      title: th ? "แบล็คแจ็ค" : "Blackjack",
       blurb: th ? "จั่ว/หยุด/ดับเบิล สู้ดีลเลอร์ แบล็คแจ็คจ่าย 3:2" : "Hit, stand or double against the dealer. Blackjack pays 3:2.",
     },
     coinflip: {
@@ -100,8 +100,6 @@ export function GameTile({ game, className }: { game: GameEntry; className?: str
     cyan: "group-hover:shadow-[0_0_60px_-18px_#22d3eeaa]",
     pink: "group-hover:shadow-[0_0_60px_-18px_#f472b6aa]",
   }[game.accent];
-  const dot = { violet: "bg-violet", gold: "bg-gold", cyan: "bg-cyan", pink: "bg-pink-400" }[game.accent];
-
   return (
     <Link
       href={game.href}
@@ -124,14 +122,7 @@ export function GameTile({ game, className }: { game: GameEntry; className?: str
       <div className="absolute inset-0 hidden bg-gradient-to-r from-ink via-ink/65 to-transparent sm:block" />
       <div className="pointer-events-none absolute inset-0 rounded-[inherit] ring-1 ring-inset ring-white/10 group-hover:ring-white/20" />
 
-      <div className="relative flex h-full flex-col justify-between p-5 sm:p-7">
-        <div className="flex items-center gap-2">
-          <span className={cn("h-1.5 w-1.5 rounded-full", dot)} />
-          <span className="text-[11px] font-semibold uppercase tracking-[0.18em] text-white/60">
-            {label.tag}
-          </span>
-        </div>
-
+      <div className="relative flex h-full flex-col justify-end p-5 sm:p-7">
         <div className="max-w-[19rem] sm:max-w-sm">
           <h3 className="font-display text-xl font-extrabold leading-tight text-white sm:text-2xl lg:text-3xl">
             {label.title}

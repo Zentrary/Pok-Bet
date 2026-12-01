@@ -189,7 +189,7 @@ export function KenoGame() {
 
   return (
     <ArcadeLayout
-      title="Keno"
+      title={th ? "คีโน" : "Keno"}
       sub={th ? "เลือกเลข 1–10 ตัวจาก 40 สุ่มออก 10 ตัว ตรงเยอะจ่ายหนัก" : "Pick 1–10 of 40 — 10 are drawn, matches pay the table"}
       stage={
         <div className="relative flex min-h-[24rem] flex-col overflow-hidden px-4 py-6 sm:px-6">
