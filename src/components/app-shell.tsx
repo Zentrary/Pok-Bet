@@ -131,7 +131,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   sfx.coin();
                 }
               }}
-              className="hidden h-9 w-9 items-center justify-center rounded-lg text-white/60 hover:bg-white/5 hover:text-white sm:flex"
+              className="flex h-9 w-9 items-center justify-center rounded-lg text-white/60 hover:bg-white/5 hover:text-white"
             >
               {sound ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
             </button>
