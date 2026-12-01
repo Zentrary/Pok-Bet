@@ -816,14 +816,106 @@ export function CrashGame() {
                       />
                     </>
                   )}
-                  {head && (
-                    <circle cx={xOf(head.t)} cy={yOf(head.d)} r="1.6" fill={phase === "busted" ? "#f87171" : "#67e8f9"}>
-                      {phase === "running" && (
-                        <animate attributeName="r" values="1.4;2.2;1.4" dur="1.1s" repeatCount="indefinite" />
-                      )}
-                    </circle>
-                  )}
                 </svg>
+                {/* CHANGED (Round 52): the head of the curve is a little rocket with a
+                    flickering flame and a spark trail, like the reference sites — an HTML
+                    overlay, because the chart SVG is stretched (preserveAspectRatio="none")
+                    and would squash anything drawn inside it. On bust it explodes. */}
+                {head &&
+                  (() => {
+                    const prev = visible[visible.length - 2] ?? head;
+                    const dx = Math.max(0.001, xOf(head.t) - xOf(prev.t));
+                    const dy = yOf(head.d) - yOf(prev.d);
+                    const slopeDeg = (Math.atan2(dy, dx) * 180) / Math.PI;
+                    const tilt = Math.max(-6, Math.min(52, 45 + slopeDeg));
+                    const leftPct = xOf(head.t);
+                    const bottomPct = ((60 - yOf(head.d)) / 60) * 100;
+                    const sparks = [3, 6, 9, 13, 17]
+                      .map((back, i) => ({ p: visible[visible.length - 1 - back], i }))
+                      .filter((s) => Boolean(s.p));
+                    return (
+                      <>
+                        {sparks.map(({ p, i }) => (
+                          <span
+                            key={i}
+                            className="pointer-events-none absolute rounded-full"
+                            style={{
+                              left: `${xOf(p!.t)}%`,
+                              bottom: `${((60 - yOf(p!.d)) / 60) * 100}%`,
+                              width: 8 - i,
+                              height: 8 - i,
+                              transform: "translate(-50%, 50%)",
+                              background: ["#fde68a", "#f5c24b", "#fb923c", "#f97316", "#ef4444"][i],
+                              opacity: 0.85 - i * 0.15,
+                              filter: "blur(0.4px)",
+                              boxShadow: "0 0 8px #f59e0b88",
+                            }}
+                          />
+                        ))}
+                        <div
+                          className="pointer-events-none absolute z-10"
+                          style={{
+                            left: `${leftPct}%`,
+                            bottom: `${bottomPct}%`,
+                            transform: `translate(-50%, 50%) rotate(${phase === "busted" ? 118 : tilt}deg)`,
+                            transition: "transform 120ms linear",
+                            filter: phase === "busted" ? "grayscale(0.7) brightness(0.75)" : undefined,
+                          }}
+                        >
+                          <div className="relative h-11 w-11">
+                            <span
+                              className="absolute left-1/2 top-1/2 h-10 w-10 -translate-x-1/2 -translate-y-1/2 rounded-full"
+                              style={{
+                                background:
+                                  phase === "busted"
+                                    ? "radial-gradient(circle, #ef444455, transparent 70%)"
+                                    : "radial-gradient(circle, #f5c24b40, transparent 70%)",
+                              }}
+                            />
+                            {phase === "running" && (
+                              <svg viewBox="0 0 48 48" className="crash-flame absolute left-1/2 top-[74%] h-6 w-6 -translate-x-1/2">
+                                <defs>
+                                  <linearGradient id="crash-flame-g" x1="0" y1="0" x2="0" y2="1">
+                                    <stop offset="0%" stopColor="#fef3c7" />
+                                    <stop offset="45%" stopColor="#f5c24b" />
+                                    <stop offset="100%" stopColor="#ef4444" stopOpacity="0" />
+                                  </linearGradient>
+                                </defs>
+                                <path d="M24 46 C10 34 8 22 14 12 C17 7 20 3 24 0 C28 3 31 7 34 12 C40 22 38 34 24 46 Z" fill="url(#crash-flame-g)" />
+                              </svg>
+                            )}
+                            <svg viewBox="0 0 48 48" className="relative h-11 w-11 drop-shadow-[0_4px_10px_rgba(124,92,255,0.45)]">
+                              <path d="M24 2 C31 9 34 17 34 27 L14 27 C14 17 17 9 24 2 Z" fill="#f4f1ea" />
+                              <path d="M24 2 C28 6 31 11 32.5 17 L15.5 17 C17 11 20 6 24 2 Z" fill="#7c5cff" />
+                              <circle cx="24" cy="21" r="4.6" fill="#171225" />
+                              <circle cx="24" cy="21" r="3.2" fill="#22d3ee" />
+                              <path d="M14 24 C9 28 6 34 6 40 L14 36 Z" fill="#d8404a" />
+                              <path d="M34 24 C39 28 42 34 42 40 L34 36 Z" fill="#d8404a" />
+                              <rect x="17" y="33" width="14" height="4" rx="2" fill="#f5c24b" />
+                            </svg>
+                          </div>
+                        </div>
+                        {phase === "busted" && (
+                          <svg
+                            viewBox="0 0 100 100"
+                            className="crash-boom pointer-events-none absolute z-20 h-24 w-24"
+                            style={{ left: `${leftPct}%`, bottom: `${bottomPct}%`, transform: "translate(-50%, 50%)" }}
+                          >
+                            <polygon
+                              points="50,2 60,32 90,18 68,42 98,50 68,58 90,82 60,68 50,98 40,68 10,82 32,58 2,50 32,42 10,18 40,32"
+                              fill="#f97316"
+                              opacity="0.9"
+                            />
+                            <polygon
+                              points="50,16 57,38 78,30 62,46 82,52 62,57 74,74 56,63 50,84 44,63 26,74 38,57 18,52 38,46 22,30 43,38"
+                              fill="#f5c24b"
+                            />
+                            <circle cx="50" cy="50" r="11" fill="#fff7ed" />
+                          </svg>
+                        )}
+                      </>
+                    );
+                  })()}
                 {gridDs.map((d) => (
                   <span
                     key={d}

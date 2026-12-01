@@ -56,6 +56,27 @@ export function useGameConfig() {
             mines_edge_percent: clamp(row.mines_edge_percent, 0, 20, 3),
             mines_max_stake: clamp(row.mines_max_stake, 1, 10_000_000, 10000),
             mines_max_multiplier: clamp(row.mines_max_multiplier, 1, 10_000, 250),
+            // CHANGED (Round 52): arcade pack knobs, clamped like the server
+            plinko_max_stake: clamp(row.plinko_max_stake, 1, 10_000_000, 10000),
+            limbo_edge_percent: clamp(row.limbo_edge_percent, 0, 20, 3),
+            limbo_max_stake: clamp(row.limbo_max_stake, 1, 10_000_000, 20000),
+            limbo_max_target: clamp(row.limbo_max_target, 2, 1_000_000, 10000),
+            dice_edge_percent: clamp(row.dice_edge_percent, 0, 20, 3),
+            dice_max_stake: clamp(row.dice_max_stake, 1, 10_000_000, 20000),
+            wheel_max_stake: clamp(row.wheel_max_stake, 1, 10_000_000, 10000),
+            keno_max_stake: clamp(row.keno_max_stake, 1, 10_000_000, 10000),
+            coinflip_edge_percent: clamp(row.coinflip_edge_percent, 0, 20, 2),
+            coinflip_max_stake: clamp(row.coinflip_max_stake, 1, 10_000_000, 20000),
+            hilo_edge_percent: clamp(row.hilo_edge_percent, 0, 20, 3),
+            hilo_max_stake: clamp(row.hilo_max_stake, 1, 10_000_000, 10000),
+            hilo_max_multiplier: clamp(row.hilo_max_multiplier, 1, 10_000, 1000),
+            tower_edge_percent: clamp(row.tower_edge_percent, 0, 20, 3),
+            tower_max_stake: clamp(row.tower_max_stake, 1, 10_000_000, 10000),
+            tower_max_multiplier: clamp(row.tower_max_multiplier, 1, 10_000, 1000),
+            blackjack_max_stake: clamp(row.blackjack_max_stake, 1, 10_000_000, 20000),
+            chicken_edge_percent: clamp(row.chicken_edge_percent, 0, 20, 3),
+            chicken_max_stake: clamp(row.chicken_max_stake, 1, 10_000_000, 10000),
+            chicken_max_multiplier: clamp(row.chicken_max_multiplier, 1, 100_000, 5000),
             tradeup_fee_percent: clamp(row.tradeup_fee_percent, 0, 90, 10),
             // CHANGED: per-tier trade-up caps from the server (item 3 overpay guard)
             tradeup_tier_caps:
@@ -117,7 +138,12 @@ export type RoundRow = {
  * The player's recent rounds for one game. One shared query so every board shows the same eight
  * rounds in the same order, and so a round that fails to load cannot take the board down.
  */
-export function useRoundHistory(game: "tradeup" | "casebreak" | "crash" | "exchange" | "mines", profileId: string | null) {
+export type HistoryGame =
+  | "tradeup" | "casebreak" | "crash" | "exchange" | "mines"
+  | "plinko" | "limbo" | "dice" | "wheel" | "keno" | "coinflip"
+  | "hilo" | "tower" | "blackjack" | "chicken";
+
+export function useRoundHistory(game: HistoryGame, profileId: string | null) {
   const [rows, setRows] = useState<RoundRow[]>([]);
   const [loading, setLoading] = useState(false);
   const mounted = useRef(true);

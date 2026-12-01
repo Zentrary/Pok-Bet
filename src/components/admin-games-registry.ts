@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeftRight, Bomb, Coins, Gamepad2, Layers, Repeat, TrendingUp, Zap } from "lucide-react";
+import { ArrowLeftRight, ArrowUpDown, Bird, Bomb, Castle, CircleDot, Coins, Dices, Disc3, Gamepad2, Gauge, Hash, Layers, Repeat, Spade, TrendingUp, Zap } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import type { SettingField } from "@/components/settings-form";
 
@@ -400,6 +400,480 @@ export const GAMES: GameEntry[] = [
         p_enabled: values.buyback_fee_enabled === "1",
       });
       return error ? { error } : null;
+    },
+  },
+  {
+    id: "plinko",
+    keys: ["plinko_enabled", "plinko_max_stake"],
+    label: ["Plinko · กติกา", "Plinko · rules"],
+    route: "/games/plinko",
+    icon: CircleDot,
+    fields: [
+      {
+        key: "plinko_enabled",
+        label: ["เกม Plinko", "Plinko game"],
+        type: "toggle",
+        options: [
+          { value: "1", label: ["เปิดเกม", "Enabled"] },
+          { value: "0", label: ["ปิดเกม", "Disabled"] },
+        ],
+      },
+      {
+        key: "plinko_max_stake",
+        label: ["เดิมพันสูงสุดต่อรอบ (พอยต์)", "Max stake per round (points)"],
+        type: "number",
+        min: 100,
+        max: 10000000,
+        step: 100,
+        hint: ["RTP คงที่จากตารางจ่าย", "RTP คงที่จากตารางจ่าย"],
+      },
+    ],
+    defaults: { plinko_enabled: "1", plinko_max_stake: "10000" },
+    validate: (values) => {
+      const stake = Number(values.plinko_max_stake);
+      if (!Number.isInteger(stake) || stake < 100 || stake > 10000000) {
+        return { ok: false, message: ["เดิมพันสูงสุดต้องอยู่ระหว่าง 100–10,000,000", "Max stake must be between 100 and 10,000,000."] };
+      }
+      return { ok: true };
+    },
+  },
+  {
+    id: "limbo",
+    keys: ["limbo_enabled", "limbo_edge_percent", "limbo_max_target", "limbo_max_stake"],
+    label: ["Limbo · กติกา", "Limbo · rules"],
+    route: "/games/limbo",
+    icon: Gauge,
+    fields: [
+      {
+        key: "limbo_enabled",
+        label: ["เกม Limbo", "Limbo game"],
+        type: "toggle",
+        options: [
+          { value: "1", label: ["เปิดเกม", "Enabled"] },
+          { value: "0", label: ["ปิดเกม", "Disabled"] },
+        ],
+      },
+      {
+        key: "limbo_edge_percent",
+        label: ["ส่วนต่างเจ้ามือ (%)", "House edge (%)"],
+        type: "number",
+        min: 0,
+        max: 20,
+        step: 1,
+        hint: ["0–20%", "0–20%"],
+      },
+      {
+        key: "limbo_max_target",
+        label: ["เป้าตัวคูณสูงสุดที่ตั้งได้ (×)", "Max selectable target (×)"],
+        type: "number",
+        min: 2,
+        max: 1000000,
+        step: 1,
+        hint: ["2–1,000,000", "2–1,000,000"],
+      },
+      {
+        key: "limbo_max_stake",
+        label: ["เดิมพันสูงสุดต่อรอบ (พอยต์)", "Max stake per round (points)"],
+        type: "number",
+        min: 100,
+        max: 10000000,
+        step: 100,
+      },
+    ],
+    defaults: { limbo_enabled: "1", limbo_edge_percent: "3", limbo_max_target: "10000", limbo_max_stake: "20000" },
+    validate: (values) => {
+      const edge = Number(values.limbo_edge_percent);
+      if (!Number.isInteger(edge) || edge < 0 || edge > 20) {
+        return { ok: false, message: ["ส่วนต่างเจ้ามือต้องเป็นจำนวนเต็ม 0–20", "The edge must be a whole number from 0 to 20."] };
+      }
+      const target = Number(values.limbo_max_target);
+      if (!Number.isInteger(target) || target < 2 || target > 1000000) {
+        return { ok: false, message: ["เป้าตัวคูณต้องอยู่ระหว่าง 2–1,000,000", "The target cap must be between 2 and 1,000,000."] };
+      }
+      const stake = Number(values.limbo_max_stake);
+      if (!Number.isInteger(stake) || stake < 100 || stake > 10000000) {
+        return { ok: false, message: ["เดิมพันสูงสุดต้องอยู่ระหว่าง 100–10,000,000", "Max stake must be between 100 and 10,000,000."] };
+      }
+      return { ok: true };
+    },
+  },
+  {
+    id: "dice",
+    keys: ["dice_enabled", "dice_edge_percent", "dice_max_stake"],
+    label: ["Dice · กติกา", "Dice · rules"],
+    route: "/games/dice",
+    icon: Dices,
+    fields: [
+      {
+        key: "dice_enabled",
+        label: ["เกม Dice", "Dice game"],
+        type: "toggle",
+        options: [
+          { value: "1", label: ["เปิดเกม", "Enabled"] },
+          { value: "0", label: ["ปิดเกม", "Disabled"] },
+        ],
+      },
+      {
+        key: "dice_edge_percent",
+        label: ["ส่วนต่างเจ้ามือ (%)", "House edge (%)"],
+        type: "number",
+        min: 0,
+        max: 20,
+        step: 1,
+        hint: ["0–20%", "0–20%"],
+      },
+      {
+        key: "dice_max_stake",
+        label: ["เดิมพันสูงสุดต่อรอบ (พอยต์)", "Max stake per round (points)"],
+        type: "number",
+        min: 100,
+        max: 10000000,
+        step: 100,
+      },
+    ],
+    defaults: { dice_enabled: "1", dice_edge_percent: "3", dice_max_stake: "20000" },
+    validate: (values) => {
+      const edge = Number(values.dice_edge_percent);
+      if (!Number.isInteger(edge) || edge < 0 || edge > 20) {
+        return { ok: false, message: ["ส่วนต่างเจ้ามือต้องเป็นจำนวนเต็ม 0–20", "The edge must be a whole number from 0 to 20."] };
+      }
+      const stake = Number(values.dice_max_stake);
+      if (!Number.isInteger(stake) || stake < 100 || stake > 10000000) {
+        return { ok: false, message: ["เดิมพันสูงสุดต้องอยู่ระหว่าง 100–10,000,000", "Max stake must be between 100 and 10,000,000."] };
+      }
+      return { ok: true };
+    },
+  },
+  {
+    id: "wheel",
+    keys: ["wheel_enabled", "wheel_max_stake"],
+    label: ["วงล้อแรร์ · กติกา", "Rarity wheel · rules"],
+    route: "/games/wheel",
+    icon: Disc3,
+    fields: [
+      {
+        key: "wheel_enabled",
+        label: ["เกมวงล้อแรร์", "Rarity wheel game"],
+        type: "toggle",
+        options: [
+          { value: "1", label: ["เปิดเกม", "Enabled"] },
+          { value: "0", label: ["ปิดเกม", "Disabled"] },
+        ],
+      },
+      {
+        key: "wheel_max_stake",
+        label: ["เดิมพันสูงสุดต่อรอบ (พอยต์)", "Max stake per round (points)"],
+        type: "number",
+        min: 100,
+        max: 10000000,
+        step: 100,
+        hint: ["RTP คงที่ ~93.3% จากผังวงล้อ", "RTP คงที่ ~93.3% จากผังวงล้อ"],
+      },
+    ],
+    defaults: { wheel_enabled: "1", wheel_max_stake: "10000" },
+    validate: (values) => {
+      const stake = Number(values.wheel_max_stake);
+      if (!Number.isInteger(stake) || stake < 100 || stake > 10000000) {
+        return { ok: false, message: ["เดิมพันสูงสุดต้องอยู่ระหว่าง 100–10,000,000", "Max stake must be between 100 and 10,000,000."] };
+      }
+      return { ok: true };
+    },
+  },
+  {
+    id: "keno",
+    keys: ["keno_enabled", "keno_max_stake"],
+    label: ["Keno · กติกา", "Keno · rules"],
+    route: "/games/keno",
+    icon: Hash,
+    fields: [
+      {
+        key: "keno_enabled",
+        label: ["เกม Keno", "Keno game"],
+        type: "toggle",
+        options: [
+          { value: "1", label: ["เปิดเกม", "Enabled"] },
+          { value: "0", label: ["ปิดเกม", "Disabled"] },
+        ],
+      },
+      {
+        key: "keno_max_stake",
+        label: ["เดิมพันสูงสุดต่อรอบ (พอยต์)", "Max stake per round (points)"],
+        type: "number",
+        min: 100,
+        max: 10000000,
+        step: 100,
+        hint: ["RTP คงที่จากตารางจ่าย", "RTP คงที่จากตารางจ่าย"],
+      },
+    ],
+    defaults: { keno_enabled: "1", keno_max_stake: "10000" },
+    validate: (values) => {
+      const stake = Number(values.keno_max_stake);
+      if (!Number.isInteger(stake) || stake < 100 || stake > 10000000) {
+        return { ok: false, message: ["เดิมพันสูงสุดต้องอยู่ระหว่าง 100–10,000,000", "Max stake must be between 100 and 10,000,000."] };
+      }
+      return { ok: true };
+    },
+  },
+  {
+    id: "coinflip",
+    keys: ["coinflip_enabled", "coinflip_edge_percent", "coinflip_max_stake"],
+    label: ["ทายหัวก้อย · กติกา", "Coin flip · rules"],
+    route: "/games/coinflip",
+    icon: Coins,
+    fields: [
+      {
+        key: "coinflip_enabled",
+        label: ["เกมทายหัวก้อย", "Coin flip game"],
+        type: "toggle",
+        options: [
+          { value: "1", label: ["เปิดเกม", "Enabled"] },
+          { value: "0", label: ["ปิดเกม", "Disabled"] },
+        ],
+      },
+      {
+        key: "coinflip_edge_percent",
+        label: ["ส่วนต่างเจ้ามือ (%)", "House edge (%)"],
+        type: "number",
+        min: 0,
+        max: 20,
+        step: 1,
+        hint: ["0–20%", "0–20%"],
+      },
+      {
+        key: "coinflip_max_stake",
+        label: ["เดิมพันสูงสุดต่อรอบ (พอยต์)", "Max stake per round (points)"],
+        type: "number",
+        min: 100,
+        max: 10000000,
+        step: 100,
+      },
+    ],
+    defaults: { coinflip_enabled: "1", coinflip_edge_percent: "2", coinflip_max_stake: "20000" },
+    validate: (values) => {
+      const edge = Number(values.coinflip_edge_percent);
+      if (!Number.isInteger(edge) || edge < 0 || edge > 20) {
+        return { ok: false, message: ["ส่วนต่างเจ้ามือต้องเป็นจำนวนเต็ม 0–20", "The edge must be a whole number from 0 to 20."] };
+      }
+      const stake = Number(values.coinflip_max_stake);
+      if (!Number.isInteger(stake) || stake < 100 || stake > 10000000) {
+        return { ok: false, message: ["เดิมพันสูงสุดต้องอยู่ระหว่าง 100–10,000,000", "Max stake must be between 100 and 10,000,000."] };
+      }
+      return { ok: true };
+    },
+  },
+  {
+    id: "hilo",
+    keys: ["hilo_enabled", "hilo_edge_percent", "hilo_max_multiplier", "hilo_max_stake"],
+    label: ["ไพ่สูง–ต่ำ · กติกา", "Hi-Lo · rules"],
+    route: "/games/hilo",
+    icon: ArrowUpDown,
+    fields: [
+      {
+        key: "hilo_enabled",
+        label: ["เกมไพ่สูง–ต่ำ", "Hi-Lo game"],
+        type: "toggle",
+        options: [
+          { value: "1", label: ["เปิดเกม", "Enabled"] },
+          { value: "0", label: ["ปิดเกม", "Disabled"] },
+        ],
+      },
+      {
+        key: "hilo_edge_percent",
+        label: ["ส่วนต่างเจ้ามือ (%)", "House edge (%)"],
+        type: "number",
+        min: 0,
+        max: 20,
+        step: 1,
+        hint: ["0–20%", "0–20%"],
+      },
+      {
+        key: "hilo_max_multiplier",
+        label: ["เพดานตัวคูณสูงสุด (×)", "Maximum multiplier (×)"],
+        type: "number",
+        min: 1,
+        max: 10000,
+        step: 1,
+        hint: ["1–10,000", "1–10,000"],
+      },
+      {
+        key: "hilo_max_stake",
+        label: ["เดิมพันสูงสุดต่อรอบ (พอยต์)", "Max stake per round (points)"],
+        type: "number",
+        min: 100,
+        max: 10000000,
+        step: 100,
+      },
+    ],
+    defaults: { hilo_enabled: "1", hilo_edge_percent: "3", hilo_max_multiplier: "1000", hilo_max_stake: "10000" },
+    validate: (values) => {
+      const edge = Number(values.hilo_edge_percent);
+      if (!Number.isInteger(edge) || edge < 0 || edge > 20) {
+        return { ok: false, message: ["ส่วนต่างเจ้ามือต้องเป็นจำนวนเต็ม 0–20", "The edge must be a whole number from 0 to 20."] };
+      }
+      const cap = Number(values.hilo_max_multiplier);
+      if (!Number.isInteger(cap) || cap < 1 || cap > 10000) {
+        return { ok: false, message: ["เพดานตัวคูณต้องอยู่ระหว่าง 1–10,000", "The multiplier cap must be between 1 and 10,000."] };
+      }
+      const stake = Number(values.hilo_max_stake);
+      if (!Number.isInteger(stake) || stake < 100 || stake > 10000000) {
+        return { ok: false, message: ["เดิมพันสูงสุดต้องอยู่ระหว่าง 100–10,000,000", "Max stake must be between 100 and 10,000,000."] };
+      }
+      return { ok: true };
+    },
+  },
+  {
+    id: "tower",
+    keys: ["tower_enabled", "tower_edge_percent", "tower_max_multiplier", "tower_max_stake"],
+    label: ["ปีนหอคอยยิม · กติกา", "Gym tower · rules"],
+    route: "/games/tower",
+    icon: Castle,
+    fields: [
+      {
+        key: "tower_enabled",
+        label: ["เกมปีนหอคอยยิม", "Gym tower game"],
+        type: "toggle",
+        options: [
+          { value: "1", label: ["เปิดเกม", "Enabled"] },
+          { value: "0", label: ["ปิดเกม", "Disabled"] },
+        ],
+      },
+      {
+        key: "tower_edge_percent",
+        label: ["ส่วนต่างเจ้ามือ (%)", "House edge (%)"],
+        type: "number",
+        min: 0,
+        max: 20,
+        step: 1,
+        hint: ["0–20%", "0–20%"],
+      },
+      {
+        key: "tower_max_multiplier",
+        label: ["เพดานตัวคูณสูงสุด (×)", "Maximum multiplier (×)"],
+        type: "number",
+        min: 1,
+        max: 10000,
+        step: 1,
+        hint: ["1–10,000", "1–10,000"],
+      },
+      {
+        key: "tower_max_stake",
+        label: ["เดิมพันสูงสุดต่อรอบ (พอยต์)", "Max stake per round (points)"],
+        type: "number",
+        min: 100,
+        max: 10000000,
+        step: 100,
+      },
+    ],
+    defaults: { tower_enabled: "1", tower_edge_percent: "3", tower_max_multiplier: "1000", tower_max_stake: "10000" },
+    validate: (values) => {
+      const edge = Number(values.tower_edge_percent);
+      if (!Number.isInteger(edge) || edge < 0 || edge > 20) {
+        return { ok: false, message: ["ส่วนต่างเจ้ามือต้องเป็นจำนวนเต็ม 0–20", "The edge must be a whole number from 0 to 20."] };
+      }
+      const cap = Number(values.tower_max_multiplier);
+      if (!Number.isInteger(cap) || cap < 1 || cap > 10000) {
+        return { ok: false, message: ["เพดานตัวคูณต้องอยู่ระหว่าง 1–10,000", "The multiplier cap must be between 1 and 10,000."] };
+      }
+      const stake = Number(values.tower_max_stake);
+      if (!Number.isInteger(stake) || stake < 100 || stake > 10000000) {
+        return { ok: false, message: ["เดิมพันสูงสุดต้องอยู่ระหว่าง 100–10,000,000", "Max stake must be between 100 and 10,000,000."] };
+      }
+      return { ok: true };
+    },
+  },
+  {
+    id: "chicken",
+    keys: ["chicken_enabled", "chicken_edge_percent", "chicken_max_multiplier", "chicken_max_stake"],
+    label: ["ไก่ข้ามถนน · กติกา", "Chicken road · rules"],
+    route: "/games/chicken",
+    icon: Bird,
+    fields: [
+      {
+        key: "chicken_enabled",
+        label: ["เกมไก่ข้ามถนน", "Chicken road game"],
+        type: "toggle",
+        options: [
+          { value: "1", label: ["เปิดเกม", "Enabled"] },
+          { value: "0", label: ["ปิดเกม", "Disabled"] },
+        ],
+      },
+      {
+        key: "chicken_edge_percent",
+        label: ["ส่วนต่างเจ้ามือ (%)", "House edge (%)"],
+        type: "number",
+        min: 0,
+        max: 20,
+        step: 1,
+        hint: ["0–20%", "0–20%"],
+      },
+      {
+        key: "chicken_max_multiplier",
+        label: ["เพดานตัวคูณสูงสุด (×)", "Maximum multiplier (×)"],
+        type: "number",
+        min: 1,
+        max: 100000,
+        step: 1,
+        hint: ["1–100,000", "1–100,000"],
+      },
+      {
+        key: "chicken_max_stake",
+        label: ["เดิมพันสูงสุดต่อรอบ (พอยต์)", "Max stake per round (points)"],
+        type: "number",
+        min: 100,
+        max: 10000000,
+        step: 100,
+      },
+    ],
+    defaults: { chicken_enabled: "1", chicken_edge_percent: "3", chicken_max_multiplier: "5000", chicken_max_stake: "10000" },
+    validate: (values) => {
+      const edge = Number(values.chicken_edge_percent);
+      if (!Number.isInteger(edge) || edge < 0 || edge > 20) {
+        return { ok: false, message: ["ส่วนต่างเจ้ามือต้องเป็นจำนวนเต็ม 0–20", "The edge must be a whole number from 0 to 20."] };
+      }
+      const cap = Number(values.chicken_max_multiplier);
+      if (!Number.isInteger(cap) || cap < 1 || cap > 100000) {
+        return { ok: false, message: ["เพดานตัวคูณต้องอยู่ระหว่าง 1–100,000", "The multiplier cap must be between 1 and 100,000."] };
+      }
+      const stake = Number(values.chicken_max_stake);
+      if (!Number.isInteger(stake) || stake < 100 || stake > 10000000) {
+        return { ok: false, message: ["เดิมพันสูงสุดต้องอยู่ระหว่าง 100–10,000,000", "Max stake must be between 100 and 10,000,000."] };
+      }
+      return { ok: true };
+    },
+  },
+  {
+    id: "blackjack",
+    keys: ["blackjack_enabled", "blackjack_max_stake"],
+    label: ["Blackjack · กติกา", "Blackjack · rules"],
+    route: "/games/blackjack",
+    icon: Spade,
+    fields: [
+      {
+        key: "blackjack_enabled",
+        label: ["เกม Blackjack", "Blackjack game"],
+        type: "toggle",
+        options: [
+          { value: "1", label: ["เปิดเกม", "Enabled"] },
+          { value: "0", label: ["ปิดเกม", "Disabled"] },
+        ],
+      },
+      {
+        key: "blackjack_max_stake",
+        label: ["เดิมพันสูงสุดต่อรอบ (พอยต์)", "Max stake per round (points)"],
+        type: "number",
+        min: 100,
+        max: 10000000,
+        step: 100,
+        hint: ["แบล็คแจ็คจ่าย 3:2 · ดีลเลอร์หยุดที่ 17", "แบล็คแจ็คจ่าย 3:2 · ดีลเลอร์หยุดที่ 17"],
+      },
+    ],
+    defaults: { blackjack_enabled: "1", blackjack_max_stake: "20000" },
+    validate: (values) => {
+      const stake = Number(values.blackjack_max_stake);
+      if (!Number.isInteger(stake) || stake < 100 || stake > 10000000) {
+        return { ok: false, message: ["เดิมพันสูงสุดต้องอยู่ระหว่าง 100–10,000,000", "Max stake must be between 100 and 10,000,000."] };
+      }
+      return { ok: true };
     },
   },
 ];

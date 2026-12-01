@@ -61,4 +61,16 @@ export const games: GameEntry[] = [
     focus: "center 50%",
     accent: "pink",
   },
+  // CHANGED (Round 52): the arcade pack — ten points-only games modelled on the
+  // BC.Game / Stake originals and the CSGO500 classics shelf.
+  { id: "plinko", href: "/games/plinko", image: "/games/plinko.jpg", focus: "center 50%", accent: "cyan" },
+  { id: "limbo", href: "/games/limbo", image: "/games/limbo.jpg", focus: "center 50%", accent: "violet" },
+  { id: "dice", href: "/games/dice", image: "/games/dice.jpg", focus: "center 50%", accent: "gold" },
+  { id: "wheel", href: "/games/wheel", image: "/games/wheel.jpg", focus: "center 50%", accent: "pink" },
+  { id: "keno", href: "/games/keno", image: "/games/keno.jpg", focus: "center 50%", accent: "gold" },
+  { id: "hilo", href: "/games/hilo", image: "/games/hilo.jpg", focus: "center 50%", accent: "violet" },
+  { id: "tower", href: "/games/tower", image: "/games/tower.jpg", focus: "center 50%", accent: "cyan" },
+  { id: "blackjack", href: "/games/blackjack", image: "/games/blackjack.jpg", focus: "center 50%", accent: "gold" },
+  { id: "coinflip", href: "/games/coinflip", image: "/games/coinflip.jpg", focus: "center 50%", accent: "pink" },
+  { id: "chicken", href: "/games/chicken", image: "/games/chicken.jpg", focus: "center 50%", accent: "cyan" },
 ];
