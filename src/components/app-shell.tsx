@@ -152,7 +152,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   sfx.coin();
                 }
               }}
-              className="flex h-9 w-9 items-center justify-center rounded-lg text-white/60 hover:bg-white/5 hover:text-white"
+              // CHANGED (Round 70): on a 320px screen the balance chip plus four controls no
+              // longer fit; the sound toggle is the one control a phone can live without.
+              className="flex h-9 w-9 items-center justify-center rounded-lg text-white/60 hover:bg-white/5 hover:text-white max-[359px]:hidden"
             >
               {sound ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
             </button>
