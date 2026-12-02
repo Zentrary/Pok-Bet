@@ -1,4 +1,5 @@
 import { ImageResponse } from "next/og";
+import { SITE_HOST } from "@/lib/site";
 
 export const alt = "TCGBet | card pack opening platform";
 export const size = { width: 1200, height: 630 };
@@ -49,7 +50,7 @@ export default async function OpengraphImage() {
         </div>
 
         <div style={{ display: "flex", gap: 14, fontSize: 22, color: "rgba(255,255,255,0.5)" }}>
-          <span style={{ color: "#F5C24B" }}>tcg-bet.vercel.app</span>
+          <span style={{ color: "#F5C24B" }}>{SITE_HOST}</span>
           <span>·</span>
           <span>Server-verified rolls</span>
           <span>·</span>
