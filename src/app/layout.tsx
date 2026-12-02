@@ -70,6 +70,10 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   maximumScale: 5,
+  // CHANGED (Round 75 verification): without viewport-fit=cover every
+  // env(safe-area-inset-*) resolves to 0 on a notched iPhone, so the sticky bet bar and the
+  // opening studio sat flush against the home indicator.
+  viewportFit: "cover",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

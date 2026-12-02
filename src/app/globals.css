@@ -62,6 +62,9 @@ h1, h2, h3, h4, .font-display {
 .glass {
   background: linear-gradient(180deg, #ffffff0d, #ffffff05);
   border: 1px solid #ffffff14;
+  /* CHANGED (Round 75 verification): Safari before 18 only honours the prefixed property,
+     so the panels rendered flat there while Chrome blurred them. */
+  -webkit-backdrop-filter: blur(14px);
   backdrop-filter: blur(14px);
 }
 
