@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { ArrowLeft, ExternalLink } from "lucide-react";
+import { ArrowLeft, ArrowRight, ExternalLink, Gem } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import { SettingsForm, type SettingSection } from "@/components/settings-form";
+import { usePageTitle } from "@/components/page-title";
+import { Card } from "@/components/ui";
 import { GAMES } from "@/components/admin-games-registry";
-import { AdminLootboxPanel } from "@/components/admin-lootbox-panel";
 
 /**
  * Admin → one game's settings (Round 50: split from the single long games page).
@@ -17,6 +18,9 @@ export default function AdminGameSettings() {
   const th = lang === "th";
   const params = useParams<{ game: string }>();
   const game = GAMES.find((g) => g.id === params.game);
+  // CHANGED: the tab names the game being configured instead of a generic "Game settings".
+  // Declared before the early return so the hook order never changes.
+  usePageTitle(game ? (th ? game.label[0] : game.label[1]) : null);
 
   if (!game) {
     return (
@@ -62,8 +66,29 @@ export default function AdminGameSettings() {
         stickySave
       />
 
-      {/* Loot boxes are managed as content, not just settings: full CRUD below. */}
-      {game.id === "lootbox" && <AdminLootboxPanel />}
+      {/* CHANGED: loot boxes are content, and content has its own pages. This screen only
+          carries the game settings, with one link into the box list — no second create flow. */}
+      {game.id === "lootbox" && (
+        <Card className="mt-5 flex flex-wrap items-center justify-between gap-3 p-4">
+          <div className="flex items-center gap-3">
+            <span className="flex h-10 w-10 items-center justify-center rounded-xl border border-violet/35 bg-violet/12 text-violet-200">
+              <Gem className="h-5 w-5" />
+            </span>
+            <div>
+              <h2 className="font-display text-sm font-extrabold">{th ? "กล่องและไอเทม" : "Boxes and items"}</h2>
+              <p className="text-[11px] leading-4 text-white/45">
+                {th ? "สร้างกล่อง แก้ราคา และจัดการไอเทมในหน้าของตัวเอง" : "Create boxes, edit prices and manage items on their own pages."}
+              </p>
+            </div>
+          </div>
+          <Link
+            href="/admin/games/lootbox"
+            className="inline-flex items-center gap-1.5 rounded-[10px] border border-white/12 px-3 py-2 text-xs font-semibold text-white/70 transition hover:bg-white/[0.06] hover:text-white"
+          >
+            {th ? "จัดการกล่องสุ่ม" : "Manage loot boxes"} <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
+        </Card>
+      )}
     </div>
   );
 }

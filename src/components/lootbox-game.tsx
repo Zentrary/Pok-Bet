@@ -11,6 +11,8 @@ import { ConfigWarning } from "@/components/stake-builder";
 import { Button, Card } from "@/components/ui";
 import { useDemoWallet, usePlayMode } from "@/lib/demo";
 import { useI18n } from "@/lib/i18n";
+import { usePageTitle } from "@/components/page-title";
+import type { LootBox, LootItem } from "@/lib/lootbox-types";
 import { isBigDrop, rarityInfo } from "@/lib/loot-rarity";
 import { sfx } from "@/lib/sound";
 import { supabase } from "@/lib/supabase";
@@ -28,27 +30,9 @@ import { cn, fmt, uid } from "@/lib/utils";
  * same weights.
  */
 
-export type LootBox = {
-  id: string;
-  slug: string;
-  name: string;
-  image_url: string;
-  description: string;
-  price_points: number;
-  is_active: boolean;
-  sort_order: number;
-};
-
-export type LootItem = {
-  id: string;
-  box_id: string;
-  name: string;
-  image_url: string;
-  rarity: string;
-  weight: number;
-  value_points: number;
-  sort_order: number;
-};
+// Types moved to @/lib/lootbox-types (shared with the admin editor) and re-exported here so
+// every existing `import { type LootBox } from "@/components/lootbox-game"` keeps working.
+export type { LootBox, LootItem } from "@/lib/lootbox-types";
 
 const TILE_W = 104;
 const TILE_GAP = 8;
@@ -109,6 +93,7 @@ export function LootboxGame({ slug }: { slug: string }) {
 
   // One box per page (its own game): the hub links straight here by slug.
   const [box, setBox] = useState<LootBox | null>(null);
+  usePageTitle(box?.name);
   const [notFound, setNotFound] = useState(false);
   const [items, setItems] = useState<LootItem[]>([]);
   const [itemsLoading, setItemsLoading] = useState(false);

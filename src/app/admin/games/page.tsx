@@ -1,10 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { ArrowRight, ExternalLink, PackagePlus } from "lucide-react";
-import { CreateBoxModal } from "@/components/admin-create-box-modal";
+import { ArrowRight, ExternalLink } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { useI18n } from "@/lib/i18n";
 import { Card } from "@/components/ui";
@@ -22,9 +20,7 @@ import { GAMES, type GameEntry } from "@/components/admin-games-registry";
 export default function AdminGames() {
   const { t, lang } = useI18n();
   const th = lang === "th";
-  const router = useRouter();
   const [enabled, setEnabled] = useState<Record<string, boolean>>({});
-  const [createOpen, setCreateOpen] = useState(false);
 
   useEffect(() => {
     const keys = GAMES.map((g) => g.keys.find((k) => k.endsWith("_enabled"))).filter(Boolean) as string[];
@@ -68,7 +64,9 @@ export default function AdminGames() {
             href={`/admin/games/${game.id}`}
             className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-[10px] border border-white/12 px-3 py-2 text-xs font-semibold text-white/75 transition hover:bg-white/[0.06] hover:text-white"
           >
-            {th ? "ตั้งค่า" : "Settings"} <ArrowRight className="h-3.5 w-3.5" />
+            {/* CHANGED: the loot box "settings" page is the box manager itself, so say so. */}
+            {game.id === "lootbox" ? (th ? "จัดการกล่อง" : "Manage boxes") : th ? "ตั้งค่า" : "Settings"}{" "}
+            <ArrowRight className="h-3.5 w-3.5" />
           </Link>
           <Link
             href={game.route}
@@ -118,15 +116,6 @@ export default function AdminGames() {
                   <p className="mt-1 text-xs text-white/35">{section.sub}</p>
                 </div>
                 <div className="flex items-center gap-2.5">
-                  {section.category === "boxes" && (
-                    <button
-                      type="button"
-                      onClick={() => setCreateOpen(true)}
-                      className="inline-flex items-center gap-1.5 rounded-[10px] bg-violet px-3 py-2 text-xs font-bold text-white shadow-[0_8px_24px_-10px_rgba(124,92,255,0.9)] transition hover:brightness-110"
-                    >
-                      <PackagePlus className="h-3.5 w-3.5" /> {th ? "สร้างกล่องใหม่" : "New box"}
-                    </button>
-                  )}
                   <span className="text-[11px] font-medium text-white/25">{list.length}</span>
                 </div>
               </div>
@@ -136,14 +125,6 @@ export default function AdminGames() {
         })}
       </div>
 
-      <CreateBoxModal
-        open={createOpen}
-        onClose={() => setCreateOpen(false)}
-        onCreated={(box) => {
-          setCreateOpen(false);
-          router.push(`/admin/games/lootbox?box=${box.id}`);
-        }}
-      />
     </div>
   );
 }

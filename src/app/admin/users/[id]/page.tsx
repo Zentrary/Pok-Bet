@@ -11,6 +11,7 @@ import { useParams } from "next/navigation";
 import { supabase } from "@/lib/supabase";
 import { useToast } from "@/components/providers";
 import { useI18n } from "@/lib/i18n";
+import { usePageTitle } from "@/components/page-title";
 import { fmt } from "@/lib/utils";
 import Link from "next/link";
 import { Badge, Card, Stat } from "@/components/ui";
@@ -50,6 +51,8 @@ export default function AdminUserDetailPage() {
   const { push } = useToast();
   const th = lang === "th";
   const [detail, setDetail] = useState<Detail | null>(null);
+  // CHANGED: tab shows the member being edited, not a generic "Member".
+  usePageTitle(detail?.profile ? `@${String(detail.profile.username ?? "")}` : null);
   const [notFound, setNotFound] = useState(false);
   const [kind, setKind] = useState<HistoryKind>("rounds");
   const [rows, setRows] = useState<Jsonb[]>([]);
