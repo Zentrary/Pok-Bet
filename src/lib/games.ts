@@ -17,7 +17,7 @@ export type GameEntry = {
   /** banner accent, used for the play button glow and the status dot */
   accent: "violet" | "gold" | "cyan" | "pink";
   /** what the round is staked with — drives the hub's two shelves */
-  category: "cards" | "points" | "boxes";
+  category: "cards" | "points" | "slots" | "boxes";
 };
 
 export const games: GameEntry[] = [
@@ -79,4 +79,8 @@ export const games: GameEntry[] = [
   // tcg_loot_boxes — an admin-created box appears here the moment it goes on
   // sale, no deploy needed.
   { id: "baccarat", href: "/games/baccarat", image: "/games/baccarat.jpg", focus: "center 50%", accent: "gold", category: "points" },
+  // CHANGED (Round 76): the slot shelf. One cabinet for now — the maths layer is
+  // table-driven (tcg_slot_reels / tcg_slot_paytable, keyed by `game`), so the next
+  // machine is a new key + a new route, not a new engine.
+  { id: "dragon-slot", href: "/games/dragon-slot", image: "/games/dragon-slot.webp", focus: "center 50%", accent: "gold", category: "slots" },
 ];

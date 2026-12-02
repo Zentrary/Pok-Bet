@@ -6,10 +6,19 @@ import { ArrowUpRight, Coins } from "lucide-react";
 import { GameTile } from "@/components/game-tile";
 import { games } from "@/lib/games";
 import { useI18n } from "@/lib/i18n";
+import { boxName } from "@/lib/lootbox-name";
 import { supabase } from "@/lib/supabase";
 import { fmt } from "@/lib/utils";
 
-type HubBox = { id: string; slug: string; name: string; image_url: string; price_points: number };
+type HubBox = {
+  id: string;
+  slug: string;
+  name: string;
+  name_th?: string | null;
+  name_en?: string | null;
+  image_url: string;
+  price_points: number;
+};
 
 /**
  * A loot box is a game of its own: cover, name, price, straight to its page.
@@ -23,7 +32,7 @@ function BoxTile({ box, th }: { box: HubBox; th: boolean }) {
   return (
     <Link
       href={`/games/lootbox/${box.slug}`}
-      aria-label={box.name}
+      aria-label={boxName(box, th)}
       className="group relative isolate block aspect-[16/10] overflow-hidden rounded-2xl bg-[#0d1017] transition-shadow duration-500 hover:shadow-[0_0_60px_-18px_#7c5cffaa]"
     >
       {box.image_url ? (
@@ -48,7 +57,7 @@ function BoxTile({ box, th }: { box: HubBox; th: boolean }) {
               game tile starts straight at its title, so the box shelf looked like a different
               kind of card sitting next to them. */}
           <h3 className="font-display text-xl font-extrabold leading-tight text-white sm:text-2xl lg:text-3xl">
-            {box.name}
+            {boxName(box, th)}
           </h3>
           <p className="mt-1.5 flex items-center gap-1.5 text-xs leading-5 text-white/45 sm:text-sm">
             <Coins className="h-3.5 w-3.5 shrink-0 text-gold" />
@@ -81,6 +90,7 @@ export function GamesHub() {
 
   const [featured, ...rest] = games;
   const cardShelf = rest.filter((g) => g.category === "cards");
+  const slotShelf = rest.filter((g) => g.category === "slots");
   const pointShelf = rest.filter((g) => g.category === "points");
 
   // Every live loot box is its own game tile (admin-created boxes land here
@@ -89,7 +99,7 @@ export function GamesHub() {
   useEffect(() => {
     void supabase
       .from("tcg_loot_boxes")
-      .select("id,slug,name,image_url,price_points")
+      .select("id,slug,name,name_th,name_en,image_url,price_points")
       .eq("is_active", true)
       .order("sort_order", { ascending: true })
       .order("created_at", { ascending: true })
@@ -150,6 +160,33 @@ export function GamesHub() {
           <GameTile key={game.id} game={game} className="aspect-[16/10]" />
         ))}
       </div>
+
+      {/* ── slots ────────────────────────────────────────────────────────── */}
+      {/* One cabinet for now, so it gets a wide banner instead of a lone tile on a three-column
+          shelf. When a second machine lands this falls back to the normal grid. */}
+      {slotShelf.length === 1 && (
+        <>
+          <div className="mt-10 flex items-end justify-between gap-4">
+            <div>
+              <h2 className="font-display text-lg font-extrabold leading-none">{th ? "สล็อต" : "Slots"}</h2>
+              <p className="mt-1.5 text-xs text-white/35">
+                {th
+                  ? "รีล 5×3 เพย์ไลน์คงที่ เดิมพันด้วยพอยต์ ผลตัดสินบนเซิร์ฟเวอร์ทุกหมุน"
+                  : "5×3 reels, fixed paylines, points stake — every spin settles server-side"}
+              </p>
+            </div>
+          </div>
+          <div className="mt-4">
+            <GameTile game={slotShelf[0]} className="aspect-[21/9]" />
+          </div>
+        </>
+      )}
+      {slotShelf.length > 1 &&
+        shelf(
+          th ? "สล็อต" : "Slots",
+          th ? "รีล 5×3 เพย์ไลน์คงที่ เดิมพันด้วยพอยต์ ผลตัดสินบนเซิร์ฟเวอร์ทุกหมุน" : "5×3 reels, fixed paylines, points stake — every spin settles server-side",
+          slotShelf,
+        )}
 
       {/* ── points games ─────────────────────────────────────────────────── */}
       {shelf(

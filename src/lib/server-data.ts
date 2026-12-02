@@ -108,12 +108,14 @@ export type PublicBox = {
   id: string;
   slug: string;
   name: string;
+  name_th: string | null;
+  name_en: string | null;
   image_url: string;
   description: string;
   price_points: number;
 };
 
-const BOX_FIELDS = "id,slug,name,image_url,description,price_points";
+const BOX_FIELDS = "id,slug,name,name_th,name_en,image_url,description,price_points";
 
 export async function getLiveBoxes(): Promise<PublicBox[] | null> {
   const rows = await rest<PublicBox[]>(

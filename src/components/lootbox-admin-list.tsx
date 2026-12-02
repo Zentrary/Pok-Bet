@@ -30,7 +30,7 @@ export function LootboxAdminList({ embedded = false }: { embedded?: boolean } = 
     const [boxResult, itemResult] = await Promise.all([
       supabase
         .from("tcg_loot_boxes")
-        .select("id,slug,name,image_url,description,price_points,is_active,sort_order")
+        .select("id,slug,name,name_th,name_en,image_url,description,price_points,is_active,sort_order")
         .order("sort_order", { ascending: true })
         .order("created_at", { ascending: true }),
       supabase.from("tcg_loot_items").select("box_id,weight,value_points"),
@@ -154,7 +154,11 @@ export function LootboxAdminList({ embedded = false }: { embedded?: boolean } = 
                 <div className="flex flex-1 flex-col p-3.5">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <h2 className="truncate font-display text-base font-extrabold text-white">{box.name}</h2>
+                      {/* Round 76: both names side by side, so a box missing one is obvious in the back office. */}
+                      <h2 className="truncate font-display text-base font-extrabold text-white">{box.name_th || box.name}</h2>
+                      {box.name_th && box.name_en && (
+                        <p className="truncate text-[11px] text-white/35">{box.name_en}</p>
+                      )}
                     </div>
                   </div>
 

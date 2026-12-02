@@ -43,6 +43,8 @@ function suggestSlug(value: string) {
 
 type BoxDraft = {
   name: string;
+  /** Round 76: the Thai name is a separate column, so the site can switch language on a box. */
+  name_th: string;
   slug: string;
   price_points: string;
   description: string;
@@ -53,6 +55,7 @@ type BoxDraft = {
 
 const emptyDraft = (): BoxDraft => ({
   name: "",
+  name_th: "",
   slug: "",
   price_points: "250",
   description: "",
@@ -78,7 +81,7 @@ function BoxFields({
     <div className="grid gap-3">
       <div>
         <label className={LABEL} htmlFor="box-name">
-          {th ? "ชื่อกล่อง" : "Box name"}
+          {th ? "ชื่ออังกฤษ" : "English name"}
         </label>
         <Input
           id="box-name"
@@ -88,7 +91,20 @@ function BoxFields({
             const name = event.target.value;
             onChange(slugTouched === false ? { name, slug: suggestSlug(name) } : { name });
           }}
-          placeholder={th ? "เช่น กล่องอัญมณี, กล่องซามูไร…" : "e.g. Gem Vault, Samurai Case…"}
+          placeholder={th ? "เช่น Crystal Cavern, Samurai Case…" : "e.g. Crystal Cavern, Samurai Case…"}
+        />
+      </div>
+
+      <div>
+        <label className={LABEL} htmlFor="box-name-th">
+          {th ? "ชื่อไทย" : "Thai name"}
+        </label>
+        <Input
+          id="box-name-th"
+          className="mt-1"
+          value={draft.name_th}
+          onChange={(event) => onChange({ name_th: event.target.value })}
+          placeholder="เช่น ถ้ำคริสตัล, ซุ้มซามูไร…"
         />
       </div>
 
@@ -182,6 +198,8 @@ export function LootboxCreate() {
       .insert({
         slug,
         name,
+        name_th: draft.name_th.trim(),
+        name_en: name,
         image_url: draft.image_url.trim(),
         description: draft.description.trim(),
         price_points: Math.max(0, Math.floor(Number(draft.price_points) || 0)),
@@ -299,7 +317,7 @@ export function LootboxEditor({ boxId }: { boxId: string }) {
   const loadBox = useCallback(async () => {
     const { data, error } = await supabase
       .from("tcg_loot_boxes")
-      .select("id,slug,name,image_url,description,price_points,is_active,sort_order")
+      .select("id,slug,name,name_th,name_en,image_url,description,price_points,is_active,sort_order")
       .eq("id", boxId)
       .maybeSingle();
     if (error) {
@@ -314,7 +332,8 @@ export function LootboxEditor({ boxId }: { boxId: string }) {
     }
     setBox(row);
     setDraft({
-      name: row.name,
+      name: row.name_en?.trim() || row.name,
+      name_th: row.name_th ?? "",
       slug: row.slug,
       price_points: String(row.price_points),
       description: row.description ?? "",
@@ -376,6 +395,8 @@ export function LootboxEditor({ boxId }: { boxId: string }) {
       .update({
         slug,
         name,
+        name_th: draft.name_th.trim(),
+        name_en: name,
         image_url: draft.image_url.trim(),
         description: draft.description.trim(),
         price_points: Math.max(0, Math.floor(Number(draft.price_points) || 0)),
@@ -538,7 +559,7 @@ export function LootboxEditor({ boxId }: { boxId: string }) {
             )}
           </span>
           <div className="min-w-0">
-            <h1 className="truncate font-display text-xl font-extrabold">{draft.name || (th ? "กล่องไม่มีชื่อ" : "Untitled box")}</h1>
+            <h1 className="truncate font-display text-xl font-extrabold">{(th ? draft.name_th : draft.name) || draft.name || draft.name_th || (th ? "กล่องไม่มีชื่อ" : "Untitled box")}</h1>
             <div className="mt-1 flex items-center gap-2 text-[11px] text-white/40">
               <span className={cn("inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 font-bold", draft.is_active ? "bg-emerald-500/15 text-emerald-300" : "bg-white/[0.06] text-white/55")}>
                 <span className={cn("h-1.5 w-1.5 rounded-full", draft.is_active ? "bg-emerald-400" : "bg-white/40")} />

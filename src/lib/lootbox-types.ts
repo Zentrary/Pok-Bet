@@ -9,6 +9,9 @@ export type LootBox = {
   id: string;
   slug: string;
   name: string;
+  /** Round 76: bilingual display names — the UI never translates a box name itself. */
+  name_th?: string | null;
+  name_en?: string | null;
   image_url: string;
   description: string;
   price_points: number;

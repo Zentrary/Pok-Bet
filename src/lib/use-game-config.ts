@@ -150,7 +150,7 @@ export type RoundRow = {
 export type HistoryGame =
   | "tradeup" | "casebreak" | "crash" | "mines"
   | "plinko" | "limbo" | "dice" | "wheel" | "keno" | "coinflip"
-  | "hilo" | "tower" | "blackjack" | "chicken" | "baccarat" | "lootbox";
+  | "hilo" | "tower" | "blackjack" | "chicken" | "baccarat" | "lootbox" | "slot";
 
 export function useRoundHistory(game: HistoryGame, profileId: string | null) {
   const [rows, setRows] = useState<RoundRow[]>([]);
