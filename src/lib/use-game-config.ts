@@ -164,29 +164,36 @@ export function useRoundHistory(game: HistoryGame, profileId: string | null) {
     };
   }, []);
 
-  const reload = useCallback(async () => {
+  const reload = useCallback(async (opts?: { keepOnEmpty?: boolean }) => {
     if (!profileId) {
       setRows([]);
       return;
     }
     setLoading(true);
-    const { data } = await supabase
+    // CHANGED (Round 70): scope the read to this player explicitly, and never let one empty or
+    // failed response wipe a list that is already on screen. A round is committed server-side by
+    // the RPC, so a query that lands a split second too early used to blank the "recent rounds"
+    // card for good — it now keeps the last good snapshot instead.
+    const { data, error } = await supabase
       .from("tcg_game_rounds")
       .select("created_at,won,stake_value,payout_value,detail")
+      .eq("user_id", profileId)
       .eq("game", game)
       .order("created_at", { ascending: false })
       .limit(8);
     if (!mounted.current) return;
     setLoading(false);
-    setRows(((data as RoundRow[] | null) ?? []).map((row) => ({
+    if (error) return;
+    const next = ((data as RoundRow[] | null) ?? []).map((row) => ({
       ...row,
       stake_value: Number(row.stake_value ?? 0),
       payout_value: Number(row.payout_value ?? 0),
-    })));
+    }));
+    setRows((prev) => (next.length === 0 && opts?.keepOnEmpty && prev.length > 0 ? prev : next));
   }, [game, profileId]);
 
   useEffect(() => {
-    void Promise.resolve().then(reload);
+    void Promise.resolve().then(() => reload());
   }, [reload]);
 
   return { rows, loading, reload };

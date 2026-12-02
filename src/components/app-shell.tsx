@@ -129,6 +129,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </nav>
 
           <div className="ml-auto flex items-center gap-2">
+            {/* CHANGED: phones had no balance in the bar at all — a gold chip keeps the point
+                count visible on every page without opening the drawer. */}
+            {profile && (
+              <Link
+                href="/account"
+                className="flex items-center gap-1.5 rounded-lg border border-gold/30 bg-gold/10 px-2.5 py-1.5 text-xs font-bold text-gold sm:hidden"
+                aria-label={`${t("common.points")} ${fmt(balance)}`}
+              >
+                <Coins className="h-4 w-4" />
+                <span className="font-mono tabular-nums">{fmt(balance)}</span>
+              </Link>
+            )}
             <button
               aria-label="sound"
               onClick={() => {
@@ -140,7 +152,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   sfx.coin();
                 }
               }}
-              className="flex h-9 w-9 items-center justify-center rounded-lg text-white/60 hover:bg-white/5 hover:text-white"
+              // CHANGED (Round 70): on a 320px screen the balance chip plus four controls no
+              // longer fit; the sound toggle is the one control a phone can live without.
+              className="flex h-9 w-9 items-center justify-center rounded-lg text-white/60 hover:bg-white/5 hover:text-white max-[359px]:hidden"
             >
               {sound ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
             </button>
@@ -285,9 +299,18 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       {(profile.display_name || profile.username).charAt(0).toUpperCase()}
                     </span>
                   )}
-                  <div className="min-w-0">
+                  <div className="min-w-0 flex-1">
                     <div className="truncate text-sm font-semibold">{profile.display_name || profile.username}</div>
-                    <div className="truncate text-[11px] text-white/35">@{profile.username} · {fmt(balance)} {t("common.points")}</div>
+                    {/* CHANGED: "1,680 pts" in grey read like part of the handle — the balance now
+                        sits on its own gold pill with the word "points" spelled out. */}
+                    <div className="mt-1 flex items-center gap-1.5">
+                      <span className="flex items-center gap-1.5 rounded-lg border border-gold/30 bg-gold/10 px-2 py-1 text-xs font-bold text-gold">
+                        <Coins className="h-3.5 w-3.5" />
+                        <span className="font-mono tabular-nums">{fmt(balance)}</span>
+                        <span className="font-sans text-[11px] font-semibold text-gold/80">{t("common.points")}</span>
+                      </span>
+                      <span className="truncate text-[11px] text-white/30">@{profile.username}</span>
+                    </div>
                   </div>
                 </div>
                 <div className="grid grid-cols-2 gap-1.5">
@@ -319,7 +342,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
             <div className="mt-2 flex items-center gap-2">
               {profile ? (
-                <Button variant="outline" className="w-full" onClick={() => void signOut()}>
+                // CHANGED: red like the desktop exit row, so it never reads as just another tab.
+                <Button
+                  variant="outline"
+                  className="w-full border-red-400/30 text-red-300 hover:border-red-400/50 hover:bg-red-500/10 hover:text-red-200"
+                  onClick={() => void signOut()}
+                >
                   <LogOut className="h-4 w-4" /> {t("nav.logout")}
                 </Button>
               ) : (

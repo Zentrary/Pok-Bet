@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowRight, Gem, PackagePlus, Sparkles } from "lucide-react";
+import { ArrowRight, Gem, PackagePlus } from "lucide-react";
 import { useToast } from "@/components/providers";
 import { Card, Skeleton } from "@/components/ui";
 import { useI18n } from "@/lib/i18n";
@@ -144,7 +144,6 @@ export function LootboxAdminList() {
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <h2 className="truncate font-display text-base font-extrabold text-white">{box.name}</h2>
-                      <p className="truncate font-mono text-[11px] text-white/35">/games/lootbox/{box.slug}</p>
                     </div>
                     <ArrowRight className="mt-0.5 h-4 w-4 shrink-0 text-white/25 transition group-hover:translate-x-0.5 group-hover:text-violet-300" />
                   </div>
@@ -169,19 +168,14 @@ export function LootboxAdminList() {
                     ))}
                   </div>
 
-                  <p className="mt-2.5 flex items-center gap-1.5 text-[10px] leading-4 text-white/40">
-                    {ready ? (
-                      <>
-                        <Sparkles className="h-3 w-3 text-violet-300/70" />
-                        {th ? "พร้อมขายเมื่อเปิดสวิตช์" : "Ready to sell once switched on"}
-                      </>
-                    ) : (
-                      <>
-                        <PackagePlus className="h-3 w-3 text-amber-300/80" />
-                        {th ? "ยังไม่มีไอเทม — เปิดขายไม่ได้" : "No items yet — cannot go on sale"}
-                      </>
-                    )}
-                  </p>
+                  {/* CHANGED (Round 70): the slug path and the "ready to sell" filler line were
+                      noise on every card — only a real blocker (no items) still shows. */}
+                  {!ready && (
+                    <p className="mt-2.5 flex items-center gap-1.5 text-[10px] leading-4 text-amber-300/80">
+                      <PackagePlus className="h-3 w-3" />
+                      {th ? "ยังไม่มีไอเทม — เปิดขายไม่ได้" : "No items yet — cannot go on sale"}
+                    </p>
+                  )}
                 </div>
               </Link>
             );

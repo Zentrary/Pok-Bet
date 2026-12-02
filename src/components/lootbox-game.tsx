@@ -103,6 +103,10 @@ export function LootboxGame({ slug }: { slug: string }) {
   const [landedIdx, setLandedIdx] = useState(-1);
   const [spinning, setSpinning] = useState(false);
   const [result, setResult] = useState<LootItem | null>(null);
+  // CHANGED (Round 70): a box can be opened several times in one go, so the board keeps the
+  // whole batch and shows a summary plate for it.
+  const [batch, setBatch] = useState<LootItem[]>([]);
+  const [qty, setQty] = useState(1);
   const [banner, setBanner] = useState<{ won: boolean; text: string; sub?: string } | null>(null);
 
   const reelRef = useRef<HTMLDivElement | null>(null);
@@ -114,13 +118,16 @@ export function LootboxGame({ slug }: { slug: string }) {
   const totalWeight = useMemo(() => items.reduce((sum, i) => sum + i.weight, 0), [items]);
   const balance = demo ? demoWallet.balance : wallet;
   const price = box ? Number(box.price_points) : 0;
+  const totalCost = price * qty;
   const canOpen =
     Boolean(box) &&
     items.length > 0 &&
     config.lootbox_enabled &&
     !configLoading &&
     !spinning &&
-    (demo ? demoWallet.balance >= price : Boolean(profile) && (wallet === null || wallet >= price));
+    (demo
+      ? demoWallet.balance >= totalCost
+      : Boolean(profile) && (wallet === null || wallet >= totalCost));
 
   // ── data ────────────────────────────────────────────────────────────────
   useEffect(() => {
@@ -167,32 +174,43 @@ export function LootboxGame({ slug }: { slug: string }) {
 
   // ── the spin ────────────────────────────────────────────────────────────
   const settle = useCallback(
-    (won: LootItem, stakeValue: number) => {
+    (won: LootItem, stakeValue: number, wonItems: LootItem[]) => {
       setSpinning(false);
       setLandedIdx(WIN_INDEX);
       setResult(won);
-      const profit = won.value_points - stakeValue;
-      const big = isBigDrop(won.rarity, won.value_points, stakeValue);
+      setBatch(wonItems);
+      const payout = wonItems.reduce((sum, item) => sum + item.value_points, 0);
+      const profit = payout - stakeValue;
+      const big = wonItems.some((item) => isBigDrop(item.rarity, item.value_points, price));
       if (profit >= 0) sfx.win(big);
       else sfx.land(false);
       setBanner({
         won: profit >= 0,
-        text: won.name,
+        text:
+          wonItems.length > 1
+            ? `${th ? "เปิด" : "Opened"} ${wonItems.length} ${th ? "กล่อง" : "boxes"}`
+            : won.name,
         sub:
-          profit >= 0
-            ? `+${fmt(won.value_points)} ${th ? "พอยต์เข้ากระเป๋า" : "points credited"}`
-            : `${fmt(won.value_points)} ${th ? "พอยต์ · สุทธิ" : "points · net"} ${fmt(profit)}`,
+          wonItems.length > 1
+            ? `${fmt(payout)} ${th ? "พอยต์ · สุทธิ" : "points · net"} ${profit >= 0 ? "+" : ""}${fmt(profit)}`
+            : profit >= 0
+              ? `+${fmt(won.value_points)} ${th ? "พอยต์เข้ากระเป๋า" : "points credited"}`
+              : `${fmt(won.value_points)} ${th ? "พอยต์ · สุทธิ" : "points · net"} ${fmt(profit)}`,
       });
       if (demo) {
-        if (won.value_points > 0) demoWallet.gain(won.value_points);
+        if (payout > 0) demoWallet.gain(payout);
         setDemoRounds((r) =>
           [
             {
               created_at: new Date().toISOString(),
-              won: won.value_points >= stakeValue,
+              won: payout >= stakeValue,
               stake_value: stakeValue,
-              payout_value: won.value_points,
-              detail: { box_name: box?.name ?? "", item: { name: won.name, rarity: won.rarity, value_points: won.value_points } },
+              payout_value: payout,
+              detail: {
+                box_name: box?.name ?? "",
+                qty: wonItems.length,
+                item: { name: won.name, rarity: won.rarity, value_points: won.value_points },
+              },
             } as RoundRow,
             ...r,
           ].slice(0, 8),
@@ -200,15 +218,17 @@ export function LootboxGame({ slug }: { slug: string }) {
       } else {
         if (typeof pendingBalance.current === "number") setWallet(pendingBalance.current);
         pendingBalance.current = undefined;
-        void reloadHistory();
+        // keep the list on screen while the round lands, then look once more
+        void reloadHistory({ keepOnEmpty: true });
+        window.setTimeout(() => void reloadHistory({ keepOnEmpty: true }), 1200);
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [demo, th, box?.name],
+    [demo, th, box?.name, price, reloadHistory, demoWallet, setWallet],
   );
 
   const spinTo = useCallback(
-    (winner: LootItem, stakeValue: number) => {
+    (winner: LootItem, stakeValue: number, results: LootItem[] = [winner]) => {
       if (items.length === 0) return;
       const next: LootItem[] = [];
       for (let i = 0; i < STRIP_LEN; i++) next.push(weightedPick(items));
@@ -240,7 +260,7 @@ export function LootboxGame({ slug }: { slug: string }) {
           return;
         }
         setOffset(target);
-        settle(winner, stakeValue);
+        settle(winner, stakeValue, results);
       };
       // two frames so the strip paints at offset 0 before the glide starts
       rafRef.current = requestAnimationFrame(() => {
@@ -260,41 +280,54 @@ export function LootboxGame({ slug }: { slug: string }) {
   const openBox = async () => {
     if (!canOpen || !box) return;
     setBanner(null);
+    setBatch([]);
+    const runs = qty;
     if (demo) {
-      demoWallet.spend(price);
-      spinTo(weightedPick(items), price);
+      // Demo: draw locally, then spend once for the whole batch.
+      const results: LootItem[] = Array.from({ length: runs }, () => weightedPick(items));
+      demoWallet.spend(price * runs);
+      spinTo(results[results.length - 1], price * results.length, results);
       return;
     }
-    const idem = operationKey.current ?? uid();
-    operationKey.current = idem;
-    const { data, error } = await supabase.rpc("tcg_loot_open", {
-      p_box_id: box.id,
-      p_idem: idem,
-      p_legal_confirmed: true,
-    });
-    if (error) {
-      push(arcadeError(error, th), "error");
-      sfx.error();
-      return;
+    // Real: one RPC per box, each with its own idempotency key, so a batch is just N normal
+    // opens. If one fails mid-batch the boxes that already settled still get shown.
+    const base = operationKey.current ?? uid();
+    operationKey.current = base;
+    const results: LootItem[] = [];
+    let lastBalance: number | undefined;
+    for (let i = 0; i < runs; i++) {
+      const { data, error } = await supabase.rpc("tcg_loot_open", {
+        p_box_id: box.id,
+        p_idem: runs === 1 ? base : `${base}-${i + 1}`,
+        p_legal_confirmed: true,
+      });
+      if (error) {
+        push(arcadeError(error, th), "error");
+        sfx.error();
+        break;
+      }
+      const payload = data as {
+        item: { id: string; name: string; image_url: string; rarity: string; value_points: number };
+        balance?: number;
+      };
+      results.push(
+        items.find((item) => item.id === payload.item.id) ?? {
+          id: payload.item.id,
+          box_id: box.id,
+          name: payload.item.name,
+          image_url: payload.item.image_url,
+          rarity: payload.item.rarity,
+          weight: 0,
+          value_points: Number(payload.item.value_points),
+          sort_order: 0,
+        },
+      );
+      if (typeof payload.balance === "number") lastBalance = payload.balance;
     }
     operationKey.current = null;
-    const payload = data as {
-      item: { id: string; name: string; image_url: string; rarity: string; value_points: number };
-      balance?: number;
-    };
-    const wonItem: LootItem =
-      items.find((i) => i.id === payload.item.id) ?? {
-        id: payload.item.id,
-        box_id: box.id,
-        name: payload.item.name,
-        image_url: payload.item.image_url,
-        rarity: payload.item.rarity,
-        weight: 0,
-        value_points: Number(payload.item.value_points),
-        sort_order: 0,
-      };
-    pendingBalance.current = typeof payload.balance === "number" ? payload.balance : undefined;
-    spinTo(wonItem, price);
+    if (results.length === 0) return;
+    pendingBalance.current = lastBalance;
+    spinTo(results[results.length - 1], price * results.length, results);
   };
 
   // ── render ──────────────────────────────────────────────────────────────
@@ -394,6 +427,45 @@ export function LootboxGame({ slug }: { slug: string }) {
                 </p>
               )}
             </div>
+
+            {/* CHANGED (Round 70): every box in a multi-open gets its own row of the same size, so
+                opening 5 boxes at once shows all five drops instead of only the last spin. */}
+            {batch.length > 1 && (
+              <div className="relative border-t border-white/[0.06] px-4 py-3">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {batch.map((item, i) => {
+                    const info = rarityInfo(item.rarity);
+                    return (
+                      <span
+                        key={`${item.id}-${i}`}
+                        className="inline-flex h-7 max-w-[12rem] items-center gap-1.5 rounded-lg border px-2 text-[11px]"
+                        style={{ borderColor: `${info.color}44`, background: `${info.color}0f` }}
+                      >
+                        <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ background: info.color }} />
+                        <span className="truncate text-white/80">{item.name}</span>
+                        <span className="shrink-0 font-mono font-bold tabular-nums text-gold">{fmt(item.value_points)}</span>
+                      </span>
+                    );
+                  })}
+                </div>
+                <div className="mt-2 flex items-center justify-between text-[11px] text-white/45">
+                  <span>
+                    {batch.length} {th ? "กล่อง" : "boxes"} · {fmt(price * batch.length)} {th ? "พอยต์" : "pts"}
+                  </span>
+                  <span className="font-mono text-xs font-bold tabular-nums">
+                    {(() => {
+                      const net = batch.reduce((sum, item) => sum + item.value_points, 0) - price * batch.length;
+                      return (
+                        <span className={net >= 0 ? "text-emerald-300" : "text-red-300/85"}>
+                          {th ? "สุทธิ" : "Net"} {net >= 0 ? "+" : ""}
+                          {fmt(net)}
+                        </span>
+                      );
+                    })()}
+                  </span>
+                </div>
+              </div>
+            )}
           </Card>
 
           {/* side panel */}
@@ -406,6 +478,43 @@ export function LootboxGame({ slug }: { slug: string }) {
                 </span>
                 <span className="font-mono text-sm font-bold tabular-nums text-white">{balance === null ? "…" : fmt(balance)}</span>
               </div>
+              {(demo || profile) && config.lootbox_enabled && !configLoading && (
+                <>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-medium text-white/45">{th ? "จำนวนกล่องต่อครั้ง" : "Boxes per open"}</span>
+                    <div className="flex overflow-hidden rounded-lg border border-white/12">
+                      {[1, 2, 5, 10].map((n) => (
+                        <button
+                          key={n}
+                          type="button"
+                          onClick={() => setQty(n)}
+                          disabled={spinning}
+                          className={cn(
+                            "px-2.5 py-1.5 font-mono text-[11px] font-bold transition disabled:opacity-50",
+                            qty === n ? "bg-violet text-white" : "text-white/50 hover:bg-white/5 hover:text-white",
+                          )}
+                          aria-pressed={qty === n}
+                        >
+                          ×{n}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-between rounded-xl border border-gold/20 bg-gold/[0.06] px-3 py-2">
+                    <span className="text-[11px] text-white/50">
+                      {fmt(price)} × {qty} {th ? "กล่อง" : "boxes"}
+                    </span>
+                    <span className="font-mono text-sm font-extrabold tabular-nums text-gold">
+                      {fmt(totalCost)} <span className="text-[10px] font-semibold text-gold/70">{th ? "พอยต์" : "pts"}</span>
+                    </span>
+                  </div>
+                  {balance !== null && balance < totalCost && !demo && (
+                    <p className="text-center text-[11px] text-red-300/80">
+                      {th ? "พอยต์ไม่พอสำหรับจำนวนนี้" : "Not enough points for this many boxes"}
+                    </p>
+                  )}
+                </>
+              )}
               {!config.lootbox_enabled && !configLoading ? (
                 <p className="rounded-xl border border-amber-300/25 bg-amber-400/[0.07] px-3 py-2.5 text-center text-sm text-amber-200/85">
                   {th ? "กล่องสุ่มปิดชั่วคราว" : "Loot boxes are temporarily closed"}
@@ -416,7 +525,9 @@ export function LootboxGame({ slug }: { slug: string }) {
                 </p>
               ) : (
                 <Button onClick={openBox} disabled={!canOpen} className="w-full">
-                  {spinning ? (th ? "กำลังเปิด…" : "Opening…") : `${th ? "เปิดกล่อง" : "Open"} · ${fmt(price)} ${th ? "พอยต์" : "pts"}`}
+                  {spinning
+                    ? th ? "กำลังเปิด…" : "Opening…"
+                    : `${th ? "เปิด" : "Open"} ${qty > 1 ? `${qty} ${th ? "กล่อง" : "boxes"}` : th ? "กล่อง" : "box"} · ${fmt(totalCost)} ${th ? "พอยต์" : "pts"}`}
                 </Button>
               )}
               {demo && (
@@ -430,7 +541,8 @@ export function LootboxGame({ slug }: { slug: string }) {
               rows={demo ? demoRounds : history}
               th={th}
               detail={(row) => {
-                const d = row.detail as { box_name?: string; item?: { name?: string; value_points?: number } } | null;
+                const d = row.detail as { box_name?: string; qty?: number; item?: { name?: string; value_points?: number } } | null;
+                if (d?.qty && d.qty > 1) return `${d.box_name ?? ""} × ${d.qty}`;
                 return d?.item?.name ? `${d.box_name ?? ""} → ${d.item.name}` : `${fmt(row.stake_value)} → ${fmt(row.payout_value)}`;
               }}
             />

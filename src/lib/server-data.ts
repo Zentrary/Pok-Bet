@@ -101,3 +101,30 @@ export async function getRecentHits<T>(limit = 60): Promise<T[] | null> {
   );
   return rows ?? null;
 }
+
+// ── loot boxes (Round 70: real metadata + sitemap entries for every live box) ──
+
+export type PublicBox = {
+  id: string;
+  slug: string;
+  name: string;
+  image_url: string;
+  description: string;
+  price_points: number;
+};
+
+const BOX_FIELDS = "id,slug,name,image_url,description,price_points";
+
+export async function getLiveBoxes(): Promise<PublicBox[] | null> {
+  const rows = await rest<PublicBox[]>(
+    `tcg_loot_boxes?select=${BOX_FIELDS}&is_active=eq.true&order=sort_order.asc&limit=200`,
+  );
+  return rows ?? null;
+}
+
+export async function getBoxBySlug(slug: string): Promise<PublicBox | null> {
+  const rows = await rest<PublicBox[]>(
+    `tcg_loot_boxes?select=${BOX_FIELDS}&slug=eq.${encodeURIComponent(slug)}&is_active=eq.true&limit=1`,
+  );
+  return rows?.[0] ?? null;
+}
