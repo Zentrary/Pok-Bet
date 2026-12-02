@@ -47,7 +47,7 @@ export const SLOT_META = {
   nameEn: "Golden Dragon",
   rtp: 96.7,
   /** what the certify harness actually measured, shown next to the design number */
-  measured: { rtp: 95.5, spins: 45000, fsRate: 0.96, hitRate: 41.2 },
+  measured: { rtp: 97.2, spins: 57000, fsRate: 0.95, hitRate: 41.3 },
   maxWinX: 5000,
   lines: 20,
   /** gold frames on reels 2–4: 12% of symbols, a third of those carry a value */
@@ -142,7 +142,7 @@ export const frameMult = (cell: string) => {
 /** must match public.tcg_slot_lines() in Postgres */
 export const SLOT_LINES = [
   "11111", "22222", "33333", "12121", "32323", "21212", "23232", "11211", "33233", "22122",
-  "12221", "21312", "12321", "31313", "13131", "21112", "23332", "12221", "32223", "21232",
+  "12221", "21312", "12321", "31313", "13131", "21112", "23332", "31213", "32223", "21232",
 ];
 
 /** Which cells a win covers, as `reel-row` keys — used for the highlight and the line trace. */
