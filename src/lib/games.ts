@@ -73,9 +73,10 @@ export const games: GameEntry[] = [
   { id: "blackjack", href: "/games/blackjack", image: "/games/blackjack.jpg", focus: "center 50%", accent: "gold", category: "points" },
   { id: "coinflip", href: "/games/coinflip", image: "/games/coinflip.jpg", focus: "center 50%", accent: "pink", category: "points" },
   { id: "chicken", href: "/games/chicken", image: "/games/chicken.jpg", focus: "center 50%", accent: "cyan", category: "points" },
-  // CHANGED (Round 64): Baccarat joins the points shelf; lootboxes get a shelf of
-  // their own — the boxes themselves live in the database (admin-created), this
-  // tile is just the door to the case-opening lobby.
+  // CHANGED (Round 64): Baccarat joins the points shelf. Loot boxes are NOT in
+  // this static catalogue at all: every box is its own game with its own page
+  // (/games/lootbox/<slug>), so the hub renders the boxes shelf live from
+  // tcg_loot_boxes — an admin-created box appears here the moment it goes on
+  // sale, no deploy needed.
   { id: "baccarat", href: "/games/baccarat", image: "/games/baccarat.jpg", focus: "center 50%", accent: "gold", category: "points" },
-  { id: "lootbox", href: "/games/lootbox", image: "/games/lootbox.jpg", focus: "center 50%", accent: "violet", category: "boxes" },
 ];

@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { CreateBoxModal } from "@/components/admin-create-box-modal";
 import { Gem, PackagePlus, Plus, Save, Trash2 } from "lucide-react";
 import { ImageUpload } from "@/components/image-upload";
 import { useToast } from "@/components/providers";
@@ -41,7 +43,10 @@ export function AdminLootboxPanel() {
   const { push } = useToast();
 
   const [boxes, setBoxes] = useState<LootBox[]>([]);
+  const searchParams = useSearchParams();
+  const wantedBox = searchParams.get("box");
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [createOpen, setCreateOpen] = useState(false);
   const [boxDraft, setBoxDraft] = useState<BoxDraft | null>(null);
   const [items, setItems] = useState<LootItem[]>([]);
   const [drafts, setDrafts] = useState<Record<string, ItemDraft>>({});
@@ -60,8 +65,12 @@ export function AdminLootboxPanel() {
     }
     const list = (data as LootBox[] | null) ?? [];
     setBoxes(list);
-    setSelectedId((cur) => (cur && list.some((b) => b.id === cur) ? cur : (list[0]?.id ?? null)));
-  }, [push]);
+    setSelectedId((cur) => {
+      if (cur && list.some((b) => b.id === cur)) return cur;
+      if (wantedBox && list.some((b) => b.id === wantedBox)) return wantedBox;
+      return list[0]?.id ?? null;
+    });
+  }, [push, wantedBox]);
 
   useEffect(() => {
     void Promise.resolve().then(() => loadBoxes());
@@ -107,23 +116,7 @@ export function AdminLootboxPanel() {
   }, [drafts, boxDraft?.price_points]);
 
   // ── box actions ─────────────────────────────────────────────────────────
-  const createBox = async () => {
-    setSaving(true);
-    const slug = `box-${Date.now().toString(36)}`;
-    const { data, error } = await supabase
-      .from("tcg_loot_boxes")
-      .insert({ slug, name: th ? "กล่องใหม่" : "New box", price_points: 100, description: "", image_url: "", is_active: false, sort_order: boxes.length })
-      .select("id")
-      .single();
-    setSaving(false);
-    if (error) {
-      push(error.message, "error");
-      return;
-    }
-    push(th ? "สร้างกล่องแล้ว ตั้งค่าให้ครบก่อนเปิดขาย" : "Box created — finish setting it up before activating", "success");
-    await loadBoxes();
-    setSelectedId((data as { id: string }).id);
-  };
+  const createBox = () => setCreateOpen(true);
 
   const saveBox = async () => {
     if (!boxDraft) return;
@@ -288,6 +281,15 @@ export function AdminLootboxPanel() {
           <Button onClick={createBox} disabled={saving} className="w-full">
             <PackagePlus className="mr-1.5 h-4 w-4" /> {th ? "สร้างกล่องใหม่" : "New box"}
           </Button>
+          <CreateBoxModal
+            open={createOpen}
+            onClose={() => setCreateOpen(false)}
+            onCreated={(box) => {
+              setCreateOpen(false);
+              setSelectedId(box.id);
+              void loadBoxes();
+            }}
+          />
         </div>
 
         {/* editor */}

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, Coins, FlaskConical, Gift, PackageOpen, Sparkles } from "lucide-react";
 import { ArcadeHistory, ResultBanner, arcadeError, useArcadeWallet } from "@/components/arcade-ui";
@@ -94,7 +95,7 @@ function ItemTile({ item, landed, dim }: { item: LootItem; landed?: boolean; dim
   );
 }
 
-export function LootboxGame() {
+export function LootboxGame({ slug }: { slug: string }) {
   const { lang } = useI18n();
   const th = lang === "th";
   const { profile } = useAuth();
@@ -106,8 +107,9 @@ export function LootboxGame() {
   const { rows: history, reload: reloadHistory } = useRoundHistory("lootbox", profile?.id ?? null);
   const [demoRounds, setDemoRounds] = useState<RoundRow[]>([]);
 
-  const [boxes, setBoxes] = useState<LootBox[] | null>(null);
-  const [boxId, setBoxId] = useState<string | null>(null);
+  // One box per page (its own game): the hub links straight here by slug.
+  const [box, setBox] = useState<LootBox | null>(null);
+  const [notFound, setNotFound] = useState(false);
   const [items, setItems] = useState<LootItem[]>([]);
   const [itemsLoading, setItemsLoading] = useState(false);
 
@@ -124,7 +126,6 @@ export function LootboxGame() {
   const operationKey = useRef<string | null>(null);
   const pendingBalance = useRef<number | undefined>(undefined);
 
-  const box = useMemo(() => boxes?.find((b) => b.id === boxId) ?? null, [boxes, boxId]);
   const totalWeight = useMemo(() => items.reduce((sum, i) => sum + i.weight, 0), [items]);
   const balance = demo ? demoWallet.balance : wallet;
   const price = box ? Number(box.price_points) : 0;
@@ -141,14 +142,17 @@ export function LootboxGame() {
     void supabase
       .from("tcg_loot_boxes")
       .select("id,slug,name,image_url,description,price_points,is_active,sort_order")
-      .order("sort_order", { ascending: true })
-      .order("created_at", { ascending: true })
+      .eq("slug", slug)
+      .eq("is_active", true)
+      .maybeSingle()
       .then(({ data }) => {
-        const list = ((data as LootBox[] | null) ?? []).filter((b) => b.is_active);
-        setBoxes(list);
-        setBoxId((cur) => cur ?? list[0]?.id ?? null);
+        if (!data) {
+          setNotFound(true);
+          return;
+        }
+        setBox(data as LootBox);
       });
-  }, []);
+  }, [slug]);
 
   const loadItems = useCallback(async (id: string) => {
     setItemsLoading(true);
@@ -173,8 +177,8 @@ export function LootboxGame() {
   }, []);
 
   useEffect(() => {
-    if (boxId) void Promise.resolve().then(() => loadItems(boxId));
-  }, [boxId, loadItems]);
+    if (box) void Promise.resolve().then(() => loadItems(box.id));
+  }, [box, loadItems]);
 
   // ── the spin ────────────────────────────────────────────────────────────
   const settle = useCallback(
@@ -322,7 +326,7 @@ export function LootboxGame() {
           </Link>
           <div>
             <h1 className="font-display text-2xl font-extrabold leading-tight sm:text-3xl">
-              {th ? "กล่องสุ่มสมบัติ" : "Loot boxes"}
+              {box?.name ?? (th ? "กล่องสุ่ม" : "Loot box")}
             </h1>
             <p className="mt-0.5 text-sm text-white/40">
               {th ? "เปิดกล่องสไตล์เคส ไอเทมที่ได้แลกเป็นพอยต์คืนทันที" : "CS-style case opening — every drop pays its value back in points"}
@@ -332,56 +336,22 @@ export function LootboxGame() {
         <PlayModeToggle th={th} />
       </div>
 
-      {/* box shelf */}
-      <div className="mt-6 flex gap-3 overflow-x-auto pb-2">
-        {boxes === null ? (
-          <p className="py-4 text-sm text-white/40">{th ? "กำลังโหลดกล่อง…" : "Loading boxes…"}</p>
-        ) : boxes.length === 0 ? (
-          <Card className="flex w-full items-center gap-3 p-5 text-sm text-white/55">
-            <PackageOpen className="h-5 w-5 shrink-0 text-white/35" />
-            {th ? "ยังไม่มีกล่องเปิดขายตอนนี้ กลับมาเช็คอีกครั้งเร็ว ๆ นี้" : "No boxes are on sale right now — check back soon."}
-          </Card>
-        ) : (
-          boxes.map((b) => (
-            <button
-              key={b.id}
-              type="button"
-              disabled={spinning}
-              onClick={() => {
-                sfx.click();
-                setBoxId(b.id);
-                setBanner(null);
-              }}
-              className={cn(
-                "group relative w-44 shrink-0 overflow-hidden rounded-2xl border text-left transition sm:w-52",
-                b.id === boxId ? "border-violet/70 shadow-[0_0_30px_-8px_rgba(124,92,255,0.6)]" : "border-white/[0.08] hover:border-white/25",
-              )}
-            >
-              <div className="relative aspect-[16/9] bg-black/40">
-                {b.image_url ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={b.image_url} alt={b.name} className="h-full w-full object-cover" draggable={false} />
-                ) : (
-                  <div className="flex h-full items-center justify-center">
-                    <Gift className="h-10 w-10 text-white/25" />
-                  </div>
-                )}
-                <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-transparent" />
-                <span className="absolute bottom-2 left-2.5 font-display text-sm font-extrabold text-white drop-shadow">{b.name}</span>
-              </div>
-              <div className="flex items-center justify-between bg-black/30 px-2.5 py-2">
-                <span className="flex items-center gap-1 font-mono text-xs font-bold tabular-nums text-gold">
-                  <Coins className="h-3.5 w-3.5" /> {fmt(Number(b.price_points))}
-                </span>
-                <span className="text-[10px] font-medium text-white/40">{th ? "ต่อกล่อง" : "/ box"}</span>
-              </div>
-            </button>
-          ))
-        )}
-      </div>
+      {notFound ? (
+        <Card className="mt-6 flex items-center gap-3 p-5 text-sm text-white/55">
+          <PackageOpen className="h-5 w-5 shrink-0 text-white/35" />
+          <span>
+            {th ? "ไม่พบกล่องนี้ หรือกล่องถูกปิดขายแล้ว" : "This box was not found, or it is off sale."}{" "}
+            <Link href="/games" className="font-semibold text-violet-200 underline underline-offset-2">
+              {th ? "กลับไปหน้าเกม" : "Back to games"}
+            </Link>
+          </span>
+        </Card>
+      ) : !box ? (
+        <p className="mt-6 py-4 text-sm text-white/40">{th ? "กำลังโหลดกล่อง…" : "Loading box…"}</p>
+      ) : null}
 
       {box && (
-        <div className="mt-4 grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
+        <div className="mt-6 grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
           {/* opening board */}
           <Card className="relative overflow-hidden p-0">
             <div
@@ -524,6 +494,47 @@ export function LootboxGame() {
               })}
           </div>
         </div>
+      )}
+    </div>
+  );
+}
+
+/** /games/lootbox with no slug: send the player to the first live box. */
+export function LootboxIndexRedirect() {
+  const { lang } = useI18n();
+  const th = lang === "th";
+  const router = useRouter();
+  const [empty, setEmpty] = useState(false);
+
+  useEffect(() => {
+    void supabase
+      .from("tcg_loot_boxes")
+      .select("slug")
+      .eq("is_active", true)
+      .order("sort_order", { ascending: true })
+      .order("created_at", { ascending: true })
+      .limit(1)
+      .then(({ data }) => {
+        const first = (data as { slug: string }[] | null)?.[0];
+        if (first) router.replace(`/games/lootbox/${first.slug}`);
+        else setEmpty(true);
+      });
+  }, [router]);
+
+  return (
+    <div className="mx-auto w-full max-w-7xl px-4 py-10 sm:px-6">
+      {empty ? (
+        <Card className="flex items-center gap-3 p-5 text-sm text-white/55">
+          <PackageOpen className="h-5 w-5 shrink-0 text-white/35" />
+          <span>
+            {th ? "ยังไม่มีกล่องเปิดขายตอนนี้" : "No boxes are on sale right now."}{" "}
+            <Link href="/games" className="font-semibold text-violet-200 underline underline-offset-2">
+              {th ? "กลับไปหน้าเกม" : "Back to games"}
+            </Link>
+          </span>
+        </Card>
+      ) : (
+        <p className="text-sm text-white/40">{th ? "กำลังพาไปกล่องล่าสุด…" : "Taking you to the latest box…"}</p>
       )}
     </div>
   );
