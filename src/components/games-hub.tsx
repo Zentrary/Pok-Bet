@@ -127,11 +127,13 @@ export function GamesHub() {
         <span className="text-[11px] font-medium text-white/25">{cardShelf.length + 1}</span>
       </div>
 
-      <div className="relative mt-4">
-        <GameTile game={featured} className="aspect-[4/3] sm:aspect-[16/9] lg:aspect-[2.35/1]" />
+      {/* Card Upgrade used to get an oversized featured banner; the owner
+          asked for one uniform tile size across the whole lobby. */}
+      <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {[featured, ...cardShelf].map((game) => (
+          <GameTile key={game.id} game={game} className="aspect-[16/10]" />
+        ))}
       </div>
-
-      {shelf("", "", cardShelf, false)}
 
       {/* ── points games ─────────────────────────────────────────────────── */}
       {shelf(

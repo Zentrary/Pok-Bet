@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ArrowLeft, Coins, FlaskConical, History } from "lucide-react";
 import { PlayModeToggle } from "@/components/play-mode-toggle";
+import { useAuth } from "@/components/providers";
 import { Card } from "@/components/ui";
 import { useDeferredEffect } from "@/lib/use-deferred-effect";
 import { useI18n } from "@/lib/i18n";
@@ -23,6 +24,15 @@ import { cn, fmt } from "@/lib/utils";
 /** The signed-in player's real point balance (null while loading / signed out). */
 export function useArcadeWallet(profileId: string | null) {
   const [wallet, setWallet] = useState<number | null>(null);
+  const { setBalance } = useAuth();
+  // The header chip reads the auth context, not this hook — mirror every
+  // wallet change up there so the top bar moves in real time as rounds
+  // settle instead of staying stale until a full page reload. (Games only
+  // call setWallet at settle, so the header still never spoils a result
+  // mid-animation.)
+  useEffect(() => {
+    if (typeof wallet === "number") setBalance(wallet);
+  }, [wallet, setBalance]);
   useDeferredEffect(() => {
     if (!profileId) {
       setWallet(null);
