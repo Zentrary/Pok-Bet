@@ -23,17 +23,17 @@ export type SlotSymbol = {
 };
 
 export const SLOT_SYMBOLS: SlotSymbol[] = [
-  { code: "coin", image: "/slot/coin.webp", th: "เหรียญทอง", en: "Gold coin", pays: [0.1429, 0.3626, 1.0753], tier: "low" },
-  { code: "lantern", image: "/slot/lantern.webp", th: "โคมแดง", en: "Lantern", pays: [0.1429, 0.3626, 1.0753], tier: "low" },
-  { code: "fan", image: "/slot/fan.webp", th: "พัดหยก", en: "Jade fan", pays: [0.1787, 0.4309, 1.4331], tier: "low" },
-  { code: "cracker", image: "/slot/cracker.webp", th: "ประทัด", en: "Firecracker", pays: [0.2153, 0.5701, 1.7922], tier: "mid" },
-  { code: "ingot", image: "/slot/ingot.webp", th: "ทองแท่ง", en: "Gold ingot", pays: [0.2892, 0.7167, 2.1461], tier: "mid" },
-  { code: "koi", image: "/slot/koi.webp", th: "ปลาโกย", en: "Koi", pays: [0.4317, 1.0753, 3.5758], tier: "mid" },
-  { code: "pagoda", image: "/slot/pagoda.webp", th: "เจดีย์", en: "Pagoda", pays: [0.7167, 2.1461, 7.161], tier: "high" },
-  { code: "dragon", image: "/slot/dragon.webp", th: "มังกรเขียว", en: "Dragon", pays: [1.0753, 3.5758, 14.3126], tier: "high" },
-  { code: "emperor", image: "/slot/emperor.webp", th: "มังกรจักรพรรดิ", en: "Emperor dragon", pays: [2.1461, 7.161, 35.7832], tier: "high" },
-  { code: "wild", image: "/slot/wild.webp", th: "ไวลด์ทอง", en: "Golden wild", pays: [1.4331, 5.7263, 28.6316], tier: "special" },
-  { code: "gong", image: "/slot/gong.webp", th: "ฆ้องโชค", en: "Fortune gong", pays: [1.4331, 7.161, 35.7832], tier: "special" },
+  { code: "coin", image: "/slot/coin.webp", th: "เหรียญทอง", en: "Gold coin", pays: [0.1347, 0.3418, 1.0135], tier: "low" },
+  { code: "lantern", image: "/slot/lantern.webp", th: "โคมแดง", en: "Lantern", pays: [0.1347, 0.3418, 1.0135], tier: "low" },
+  { code: "fan", image: "/slot/fan.webp", th: "พัดหยก", en: "Jade fan", pays: [0.1684, 0.4061, 1.3507], tier: "low" },
+  { code: "cracker", image: "/slot/cracker.webp", th: "ประทัด", en: "Firecracker", pays: [0.2029, 0.5373, 1.6891], tier: "mid" },
+  { code: "ingot", image: "/slot/ingot.webp", th: "ทองแท่ง", en: "Gold ingot", pays: [0.2726, 0.6755, 2.0227], tier: "mid" },
+  { code: "koi", image: "/slot/koi.webp", th: "ปลาโกย", en: "Koi", pays: [0.4069, 1.0135, 3.3702], tier: "mid" },
+  { code: "pagoda", image: "/slot/pagoda.webp", th: "เจดีย์", en: "Pagoda", pays: [0.6755, 2.0227, 6.7492], tier: "high" },
+  { code: "dragon", image: "/slot/dragon.webp", th: "มังกรเขียว", en: "Dragon", pays: [1.0135, 3.3702, 13.4896], tier: "high" },
+  { code: "emperor", image: "/slot/emperor.webp", th: "มังกรจักรพรรดิ", en: "Emperor dragon", pays: [2.0227, 6.7492, 33.7257], tier: "high" },
+  { code: "wild", image: "/slot/wild.webp", th: "ไวลด์ทอง", en: "Golden wild", pays: [1.3507, 5.397, 26.9853], tier: "special" },
+  { code: "gong", image: "/slot/gong.webp", th: "ฆ้องโชค", en: "Fortune gong", pays: [1.3507, 6.7492, 33.7257], tier: "special" },
 ];
 
 export const SLOT_BY_CODE: Record<string, SlotSymbol> = Object.fromEntries(
@@ -55,7 +55,7 @@ export const SLOT_META = {
   fs: { base: 15, perExtra: 2, cap: 40 },
   /** gold-frame chance per symbol on reels 2, 3, 4 */
   frameChance: 0.12,
-  buyCostX: 22,
+  buyCostX: 20,
   minStake: 10,
   maxStake: 5000,
   stakes: [10, 50, 100, 500, 1000],

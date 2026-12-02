@@ -451,7 +451,7 @@ export function DragonSlot() {
   const meterPct = Math.min(100, Math.round((Math.max(1, chainMult) / ladderMax) * 100));
 
   return (
-    <div className="mx-auto w-full max-w-6xl px-4 pb-24 pt-6 sm:px-6 sm:pt-8 lg:pb-8">
+    <div className="mx-auto w-full max-w-6xl px-2 pb-24 pt-5 sm:px-6 sm:pt-8 lg:pb-8">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-start gap-3">
           <Link
@@ -561,7 +561,7 @@ export function DragonSlot() {
             </div>
           )}
 
-          <div className="relative px-3 py-4 sm:px-5 sm:py-5">
+          <div className="relative px-2 py-3 sm:px-5 sm:py-5">
             <div className="relative overflow-hidden rounded-2xl border border-white/10 bg-[#0a0b10] p-1.5 sm:p-2">
               {anticipating && (
                 <div className="pointer-events-none absolute inset-0 z-20 animate-pulse rounded-2xl ring-2 ring-inset ring-gold/60" />
@@ -705,14 +705,31 @@ export function DragonSlot() {
               <Coins className="h-3.5 w-3.5 text-gold/70" />
               {th ? "ยอดพอยต์" : "Balance"}
             </div>
+            <div className="mt-2 grid grid-cols-5 gap-1 rounded-xl border border-white/10 bg-black/30 p-1 lg:hidden">
+              {SLOT_META.stakes.map((v) => (
+                <button
+                  key={v}
+                  type="button"
+                  onClick={() => setStake(v)}
+                  disabled={busy}
+                  aria-pressed={stake === v}
+                  className={cn(
+                    "min-h-9 rounded-lg px-1 py-1.5 font-mono text-[10px] font-bold transition disabled:opacity-50",
+                    stake === v ? "bg-violet text-white" : "text-white/50",
+                  )}
+                >
+                  {fmt(v)}
+                </button>
+              ))}
+            </div>
             <div className="mt-1 font-mono text-2xl font-extrabold tabular-nums text-white">
               {typeof balance === "number" ? fmt(balance) : "—"}
             </div>
 
-            <div className="mt-3 text-[11px] font-semibold uppercase tracking-wider text-white/35">
+            <div className="mt-3 hidden text-[11px] font-semibold uppercase tracking-wider text-white/35 lg:block">
               {th ? "เดิมพันต่อหมุน" : "Stake per spin"}
             </div>
-            <div className="mt-1.5 grid grid-cols-5 gap-1 rounded-xl border border-white/10 bg-black/30 p-1">
+            <div className="mt-1.5 hidden grid-cols-5 gap-1 rounded-xl border border-white/10 bg-black/30 p-1 lg:grid">
               {SLOT_META.stakes.map((s) => (
                 <button
                   key={s}
@@ -730,7 +747,7 @@ export function DragonSlot() {
               ))}
             </div>
 
-            <Button onClick={() => spin(false)} disabled={!canSpin} className="mt-3 w-full">
+            <Button onClick={() => spin(false)} disabled={!canSpin} className="mt-3 hidden w-full lg:flex">
               {busy
                 ? th
                   ? "กำลังเล่น…"
@@ -742,7 +759,7 @@ export function DragonSlot() {
               type="button"
               onClick={() => spin(true)}
               disabled={!canBuy}
-              className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl border border-gold/30 bg-gold/[0.08] px-3 py-2.5 text-xs font-bold text-gold transition hover:bg-gold/[0.14] disabled:opacity-40"
+              className="mt-2 hidden w-full items-center justify-center gap-2 rounded-xl border border-gold/30 lg:flex bg-gold/[0.08] px-3 py-2.5 text-xs font-bold text-gold transition hover:bg-gold/[0.14] disabled:opacity-40"
             >
               <Wand2 className="h-3.5 w-3.5" />
               {th
@@ -750,7 +767,7 @@ export function DragonSlot() {
                 : `Buy free spins ${SLOT_META.buyCostX}× · ${fmt(stake * SLOT_META.buyCostX)}`}
             </button>
 
-            <div className="mt-3 grid grid-cols-[1fr_auto] items-center gap-2">
+            <div className="mt-3 hidden grid-cols-[1fr_auto] items-center gap-2 lg:grid">
               <div className="flex items-center gap-1 rounded-xl border border-white/10 bg-black/30 p-1">
                 {auto > 0 ? (
                   <button
