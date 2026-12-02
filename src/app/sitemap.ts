@@ -21,6 +21,8 @@ const GAME_SLUGS = [
   "chicken",
   "blackjack",
   "baccarat",
+  // Round 76: the slot shelf
+  "dragon-slot",
 ];
 
 /**

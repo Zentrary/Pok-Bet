@@ -87,6 +87,13 @@ export function GameTile({ game, className }: { game: GameEntry; className?: str
       title: th ? "บาคาร่า" : "Baccarat",
       blurb: th ? "ผู้เล่น vs เจ้ามือ — ฝั่งใกล้เก้าแต้มชนะ เสมอจ่าย ×9" : "Player vs banker — closest to nine wins, ties pay ×9.",
     },
+    "dragon-slot": {
+      tag: th ? "สล็อต · ฟรีสปิน" : "SLOT · FREE SPINS",
+      title: th ? "มังกรทองคำ" : "Golden Dragon",
+      blurb: th
+        ? "5×3 · 20 เพย์ไลน์ · RTP 96% · ฆ้อง 3 ตัวเข้าฟรีสปินคูณ ×3 สูงสุด 5,000 เท่า"
+        : "5×3 · 20 lines · 96% RTP · three gongs start ×3 free spins, wins up to 5,000×.",
+    },
     lootbox: {
       tag: th ? "พอยต์ · เปิดกล่องสุ่ม" : "POINTS · CASE OPENING",
       title: th ? "กล่องสุ่มสมบัติ" : "Loot boxes",

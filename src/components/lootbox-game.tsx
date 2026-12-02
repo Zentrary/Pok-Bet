@@ -11,6 +11,7 @@ import { ConfigWarning } from "@/components/stake-builder";
 import { Button, Card } from "@/components/ui";
 import { useDemoWallet, usePlayMode } from "@/lib/demo";
 import { useI18n } from "@/lib/i18n";
+import { boxName } from "@/lib/lootbox-name";
 import { imageGuards, useDevtoolsGuard } from "@/lib/use-devtools-guard";
 import { usePageTitle } from "@/components/page-title";
 import type { LootBox, LootItem } from "@/lib/lootbox-types";
@@ -106,7 +107,7 @@ export function LootboxGame({ slug, initialName }: { slug: string; initialName?:
 
   // One box per page (its own game): the hub links straight here by slug.
   const [box, setBox] = useState<LootBox | null>(null);
-  usePageTitle(box?.name);
+  usePageTitle(box ? boxName(box, th) : null);
   const [notFound, setNotFound] = useState(false);
   const [items, setItems] = useState<LootItem[]>([]);
   const [itemsLoading, setItemsLoading] = useState(false);
@@ -153,7 +154,7 @@ export function LootboxGame({ slug, initialName }: { slug: string; initialName?:
   useEffect(() => {
     void supabase
       .from("tcg_loot_boxes")
-      .select("id,slug,name,image_url,description,price_points,is_active,sort_order")
+      .select("id,slug,name,name_th,name_en,image_url,description,price_points,is_active,sort_order")
       .eq("slug", slug)
       .eq("is_active", true)
       .maybeSingle()
@@ -227,7 +228,7 @@ export function LootboxGame({ slug, initialName }: { slug: string; initialName?:
               stake_value: stakeValue,
               payout_value: payout,
               detail: {
-                box_name: box?.name ?? "",
+                box_name: box ? boxName(box, th) : "",
                 qty: wonItems.length,
                 item: { name: won.name, rarity: won.rarity, value_points: won.value_points },
               },
@@ -244,7 +245,7 @@ export function LootboxGame({ slug, initialName }: { slug: string; initialName?:
       }
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [demo, th, box?.name, price, reloadHistory, demoWallet, setWallet],
+    [demo, th, box && boxName(box, th), price, reloadHistory, demoWallet, setWallet],
   );
 
   const spinTo = useCallback(
@@ -412,7 +413,7 @@ export function LootboxGame({ slug, initialName }: { slug: string; initialName?:
           </Link>
           <div>
             <h1 className="font-display text-2xl font-extrabold leading-tight sm:text-3xl">
-              {box?.name ?? initialName ?? (th ? "กล่องสุ่ม" : "Loot box")}
+              {box ? boxName(box, th) : initialName ?? (th ? "กล่องสุ่ม" : "Loot box")}
             </h1>
             <p className="mt-0.5 text-sm text-white/40">
               {th ? "เปิดกล่องสไตล์เคส ไอเทมที่ได้แลกเป็นพอยต์คืนทันที" : "CS-style case opening — every drop pays its value back in points"}
