@@ -11,6 +11,7 @@ import { ConfigWarning } from "@/components/stake-builder";
 import { Button, Card } from "@/components/ui";
 import { useDemoWallet, usePlayMode } from "@/lib/demo";
 import { useI18n } from "@/lib/i18n";
+import { imageGuards, useDevtoolsGuard } from "@/lib/use-devtools-guard";
 import { usePageTitle } from "@/components/page-title";
 import type { LootBox, LootItem } from "@/lib/lootbox-types";
 import { isBigDrop, rarityInfo } from "@/lib/loot-rarity";
@@ -70,7 +71,12 @@ function ItemTile({ item, landed, dim }: { item: LootItem; landed?: boolean; dim
       <div className="flex h-[4.9rem] items-center justify-center bg-black p-1.5">
         {item.image_url ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={item.image_url} alt={item.name} className="h-full w-full object-contain" draggable={false} />
+          <img
+            src={item.image_url}
+            alt={item.name}
+            className="h-full w-full select-none object-contain"
+            {...imageGuards}
+          />
         ) : (
           <Gift className="h-10 w-10 text-white/25" />
         )}
@@ -86,6 +92,8 @@ function ItemTile({ item, landed, dim }: { item: LootItem; landed?: boolean; dim
 
 export function LootboxGame({ slug, initialName }: { slug: string; initialName?: string | null }) {
   const { lang } = useI18n();
+  // Inspector open? Veil the board only — see src/lib/use-devtools-guard.ts.
+  const inspected = useDevtoolsGuard();
   const th = lang === "th";
   const { profile } = useAuth();
   const { push } = useToast();
@@ -433,6 +441,19 @@ export function LootboxGame({ slug, initialName }: { slug: string; initialName?:
           {/* opening board — hugs its own content so a short single-open board never shows a dead
               band under the reel; the sticky bet column sits beside it */}
           <Card className="relative self-start overflow-hidden p-0 lg:col-start-1 lg:row-start-1">
+            {inspected && (
+              <div className="absolute inset-0 z-40 flex flex-col items-center justify-center gap-2 bg-[#07080b]/92 px-6 text-center backdrop-blur-md">
+                <PackageOpen className="h-6 w-6 text-gold/70" />
+                <p className="text-sm font-semibold text-white/85">
+                  {th ? "ปิดเครื่องมือนักพัฒนาเพื่อเล่นต่อ" : "Close developer tools to keep playing"}
+                </p>
+                <p className="max-w-xs text-[11px] leading-relaxed text-white/40">
+                  {th
+                    ? "ผลการเปิดกล่องถูกสุ่มบนเซิร์ฟเวอร์ ไม่ได้อยู่ในหน้านี้ — การดูโค้ดจึงไม่ช่วยให้รู้ผลก่อน"
+                    : "Every roll is committed server-side, so reading the page cannot reveal an outcome."}
+                </p>
+              </div>
+            )}
             <div
               className="pointer-events-none absolute inset-0"
               style={{ background: "radial-gradient(circle at 50% 0%, rgba(124,92,255,0.16), transparent 55%), radial-gradient(circle at 50% 120%, rgba(245,194,75,0.08), transparent 55%)" }}
@@ -688,7 +709,13 @@ export function LootboxGame({ slug, initialName }: { slug: string; initialName?:
                     <div className="flex aspect-square items-center justify-center bg-black p-2.5">
                       {item.image_url ? (
                         // eslint-disable-next-line @next/next/no-img-element
-                        <img src={item.image_url} alt={item.name} className="h-full w-full object-contain" loading="lazy" draggable={false} />
+                        <img
+                      src={item.image_url}
+                      alt={item.name}
+                      className="h-full w-full select-none object-contain"
+                      loading="lazy"
+                      {...imageGuards}
+                    />
                       ) : (
                         <Gift className="h-10 w-10 text-white/25" />
                       )}

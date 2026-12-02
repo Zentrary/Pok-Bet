@@ -57,6 +57,9 @@ type RpcError = { message?: string } | null | undefined;
 export function arcadeError(error: RpcError, th: boolean): string {
   const m = error?.message ?? "";
   if (m.includes("INSUFFICIENT_POINTS")) return th ? "พอยต์ไม่พอ" : "Not enough points";
+  // Round 75: the loot-box RPC now caps a wallet at 40 opens a minute, so a scripted burst gets
+  // a sentence instead of the generic "something went wrong".
+  if (m.includes("RATE_LIMITED")) return th ? "เปิดถี่เกินไป รอสักครู่แล้วลองใหม่" : "Too many opens — wait a moment";
   if (m.includes("POINTS_BELOW_MIN")) return th ? "เดิมพันต่ำกว่าขั้นต่ำ" : "Stake below the minimum";
   if (m.includes("STAKE_ABOVE_MAX")) return th ? "เดิมพันเกินเพดานของเกมนี้" : "Stake above this game's maximum";
   if (m.includes("GAME_DISABLED")) return th ? "เกมปิดชั่วคราว" : "Game is disabled";
