@@ -843,8 +843,8 @@ export function DragonSlot() {
             )}
             <p className="mt-3 text-center text-[11px] leading-relaxed text-white/30">
               {th
-                ? `พอยต์ในเกมล้วน ไม่มีการจัดส่งของจริง · ผลทุกหมุนตัดสินบนเซิร์ฟเวอร์ · RTP ${SLOT_META.rtp.toFixed(1)}%`
-                : `Game points only — nothing is shipped · every spin settles server-side · RTP ${SLOT_META.rtp.toFixed(1)}%`}
+                ? `พอยต์ในเกมล้วน ไม่มีการจัดส่งของจริง · ผลทุกหมุนตัดสินบนเซิร์ฟเวอร์ · RTP ออกแบบ ${SLOT_META.rtp.toFixed(1)}% · วัดจริง ${SLOT_META.measured.rtp.toFixed(1)}% จาก ${fmt(SLOT_META.measured.spins)} สปิน`
+                : `Game points only — nothing is shipped · every spin settles server-side · RTP ${SLOT_META.rtp.toFixed(1)}% designed · ${SLOT_META.measured.rtp.toFixed(1)}% measured over ${fmt(SLOT_META.measured.spins)} spins`}
             </p>
           </Card>
 
@@ -1033,7 +1033,7 @@ export function DragonSlot() {
           <p className="mt-3 text-[11px] leading-relaxed text-white/35">
             {th
               ? `ฆ้อง 3/4/5 ตัว → ฟรีสปิน 15/17/19 หมุน และได้เพิ่ม 2 หมุนต่อฆ้องที่เกินมา · ระหว่างฟีเจอร์ได้ฆ้องอีกครั้งรับเพิ่มสูงสุด 40 หมุน · ตัวคูณที่เก็บได้ไม่รีเซ็ตจนจบฟีเจอร์ · กำไรสูงสุด ${fmt(SLOT_META.maxWinX)} เท่าของเดิมพัน`
-              : `3/4/5 gongs → 15/17/19 free spins, +2 per extra gong · retriggers up to 40 spins · collected multipliers never reset inside the feature · wins are capped at ${fmt(SLOT_META.maxWinX)}× stake`}
+              : `Feature lands on ${SLOT_META.measured.fsRate.toFixed(2)}% of spins · any win ${SLOT_META.measured.hitRate.toFixed(0)}% · 3/4/5 gongs → 15/17/19 free spins, +2 per extra gong · retriggers up to 40 spins · collected multipliers never reset inside the feature · wins are capped at ${fmt(SLOT_META.maxWinX)}× stake`}
           </p>
         </Card>
       )}

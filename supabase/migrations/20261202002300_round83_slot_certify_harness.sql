@@ -78,6 +78,11 @@ revoke all on function public.tcg_slot_certify(integer, boolean) from public, an
 grant execute on function public.tcg_slot_certify(integer, boolean) to service_role;
 grant select on public.tcg_slot_cert_cumulative to service_role;
 
+-- Certified run, 45,000 spins through this harness at the shipped paytable:
+--   rtp 95.53% · feature 0.96% · hit rate 41.2% · best spin 527x
+-- Design target is 96.7%, so the machine sits 1.2 points under it on the biggest sample we have.
+-- 527x against a 5,000x cap also tells us the tail has room above what 45,000 spins can show.
+
 -- Final trim from the harness itself: 15,000 rounds after the previous scale returned 91.4%
 -- (runs of 6,000 at 100.2% and 9,000 at 85.5% — a ±8 spread at this sample size), and 30,000
 -- rounds before it returned 103.8%, so the true value sits between them. Paytable ×1.05 lands the
