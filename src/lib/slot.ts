@@ -47,7 +47,7 @@ export const SLOT_META = {
   nameEn: "Golden Dragon",
   rtp: 96.7,
   /** what the certify harness actually measured, shown next to the design number */
-  measured: { rtp: 95.5, spins: 45000, fsRate: 0.96, hitRate: 41.2 },
+  measured: { rtp: 97.2, spins: 57000, fsRate: 0.95, hitRate: 41.3 },
   maxWinX: 5000,
   lines: 20,
   /** gold frames on reels 2–4: 12% of symbols, a third of those carry a value */
