@@ -173,7 +173,9 @@ export function ArcadeHistory({
   th: boolean;
   detail?: (row: RoundRow) => string;
 }) {
-  if (rows.length === 0) return null;
+  // CHANGED (Round 70): the card used to disappear the moment its list went empty, which made the
+  // right-hand column collapse and the whole board reflow mid-play. An empty state keeps the
+  // space (and tells a new player what the list is) instead of leaving a hole.
   return (
     <Card className="flex-1 p-4">
       <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-white/40">
@@ -181,6 +183,11 @@ export function ArcadeHistory({
         {th ? "รอบล่าสุด" : "Recent rounds"}
       </div>
       <div className="mt-3 flex flex-col divide-y divide-white/[0.05]">
+        {rows.length === 0 && (
+          <p className="py-6 text-center text-xs leading-5 text-white/30">
+            {th ? "ยังไม่มีรอบที่เล่น — เปิดกล่องแรกแล้วประวัติจะขึ้นที่นี่" : "No rounds yet — open a box and it shows up here."}
+          </p>
+        )}
         {rows.slice(0, 8).map((row, i) => {
           const net = Number(row.payout_value) - Number(row.stake_value);
           return (

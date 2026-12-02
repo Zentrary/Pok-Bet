@@ -11,39 +11,55 @@ import { fmt } from "@/lib/utils";
 
 type HubBox = { id: string; slug: string; name: string; image_url: string; price_points: number };
 
-/** A loot box is a game of its own: cover, name, price, straight to its page. */
+/**
+ * A loot box is a game of its own: cover, name, price, straight to its page.
+ *
+ * CHANGED (Round 70): the tile used to be a bare picture with a small arrow in the top-right
+ * corner, which made the loot box shelf look like a gallery next to the other games. It now
+ * follows the lobby's own tile language — title, one line of copy, and the same white
+ * "play" pill sitting bottom-left, so every game on the page is entered the same way.
+ */
 function BoxTile({ box, th }: { box: HubBox; th: boolean }) {
   return (
     <Link
       href={`/games/lootbox/${box.slug}`}
-      className="group relative block aspect-[16/10] overflow-hidden rounded-2xl border border-white/[0.08] bg-[#0d1017] transition hover:border-violet/50"
+      aria-label={box.name}
+      className="group relative isolate block aspect-[16/10] overflow-hidden rounded-2xl bg-[#0d1017] transition-shadow duration-500 hover:shadow-[0_0_60px_-18px_#7c5cffaa]"
     >
       {box.image_url ? (
         // eslint-disable-next-line @next/next/no-img-element
         <img
           src={box.image_url}
-          alt={box.name}
-          className="absolute inset-0 h-full w-full object-cover transition duration-500 group-hover:scale-[1.04]"
+          alt=""
+          className="absolute inset-0 h-full w-full object-cover transition duration-700 ease-out group-hover:scale-[1.04]"
           loading="lazy"
           draggable={false}
         />
       ) : (
         <div className="absolute inset-0 bg-gradient-to-br from-violet/25 via-transparent to-gold/10" />
       )}
-      <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/20 to-transparent" />
-      <span className="absolute right-3 top-3 flex h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-black/45 text-white/70 backdrop-blur transition group-hover:bg-violet group-hover:text-white">
-        <ArrowUpRight className="h-4 w-4" />
-      </span>
-      <div className="absolute inset-x-0 bottom-0 p-4">
-        <div className="text-[10px] font-semibold uppercase tracking-[0.18em] text-violet-200/80">
-          {th ? "กล่องสุ่ม · เปิดเคส" : "Loot box · Case opening"}
-        </div>
-        <div className="mt-1 font-display text-xl font-extrabold leading-tight text-white drop-shadow">{box.name}</div>
-        <div className="mt-1.5 flex items-center gap-1.5 text-xs text-white/60">
-          <Coins className="h-3.5 w-3.5 text-gold" />
-          {th ? "เปิดกล่องละ" : "Open for"}{" "}
-          <span className="font-mono font-bold tabular-nums text-gold">{fmt(Number(box.price_points))}</span>{" "}
-          {th ? "พอยต์" : "points"}
+      <div className="absolute inset-0 bg-gradient-to-t from-ink via-ink/50 to-ink/10" />
+      <div className="absolute inset-0 hidden bg-gradient-to-r from-ink via-ink/65 to-transparent sm:block" />
+      <div className="pointer-events-none absolute inset-0 rounded-[inherit] ring-1 ring-inset ring-white/10 group-hover:ring-white/20" />
+
+      <div className="relative flex h-full flex-col justify-end p-5 sm:p-7">
+        <div className="max-w-[19rem] sm:max-w-sm">
+          <div className="text-[10px] font-semibold uppercase tracking-[0.18em] text-violet-200/80">
+            {th ? "กล่องสุ่ม · เปิดเคส" : "Loot box · Case opening"}
+          </div>
+          <h3 className="mt-1 font-display text-xl font-extrabold leading-tight text-white sm:text-2xl lg:text-3xl">
+            {box.name}
+          </h3>
+          <p className="mt-1.5 flex items-center gap-1.5 text-xs leading-5 text-white/45 sm:text-sm">
+            <Coins className="h-3.5 w-3.5 shrink-0 text-gold" />
+            {th ? "เปิดกล่องละ" : "Open for"}{" "}
+            <span className="font-mono font-bold tabular-nums text-gold">{fmt(Number(box.price_points))}</span>{" "}
+            {th ? "พอยต์" : "points"}
+          </p>
+          <span className="mt-3 inline-flex items-center gap-1.5 rounded-lg bg-white px-3.5 py-2 text-xs font-bold text-ink transition group-hover:bg-violet group-hover:text-white">
+            {th ? "เล่นเลย" : "Play now"}
+            <ArrowUpRight className="h-3.5 w-3.5" />
+          </span>
         </div>
       </div>
     </Link>

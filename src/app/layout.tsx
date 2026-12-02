@@ -31,6 +31,38 @@ export const metadata: Metadata = {
     description: "เปิดซองการ์ดสะสมออนไลน์ เก็บเข้าคลัง ขายคืนเป็นพอยต์ หรือขอรับการ์ดจริง",
   },
   robots: { index: true, follow: true },
+  // CHANGED (Round 70): give crawlers the words people actually type ("TCGBet", "tcgbet",
+  // "เปิดซองการ์ด"), and let Search Console verification be dropped in without a code edit.
+  keywords: ["TCGBet", "tcgbet", "TCG Bet", "เปิดซองการ์ดออนไลน์", "การ์ดโปเกมอน", "กล่องสุ่มการ์ด", "ลุ้นการ์ด", "card pack opening"],
+  category: "games",
+  verification: { google: process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION },
+};
+
+/**
+ * Structured data: one graph for the brand and one for the site, so Google can attach the name
+ * "TCGBet" to the domain instead of guessing from the <title>.
+ */
+const JSON_LD = {
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Organization",
+      "@id": `${SITE_URL}/#org`,
+      name: "TCGBet",
+      alternateName: ["tcgbet", "TCG Bet"],
+      url: SITE_URL,
+      description:
+        "แพลตฟอร์มเปิดซองการ์ดสะสมออนไลน์ การ์ดจริงจัดส่งถึงบ้าน และกล่องสุ่มไอเทมสะสม",
+    },
+    {
+      "@type": "WebSite",
+      "@id": `${SITE_URL}/#site`,
+      name: "TCGBet",
+      url: SITE_URL,
+      inLanguage: ["th", "en"],
+      publisher: { "@id": `${SITE_URL}/#org` },
+    },
+  ],
 };
 
 export const viewport: Viewport = {
@@ -53,6 +85,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <link
           href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;700;800&family=IBM+Plex+Sans+Thai:wght@400;500;600;700&family=Inter:wght@400;500;600&display=swap"
           rel="stylesheet"
+        />
+        <script
+          type="application/ld+json"
+          // structured data is static and server-rendered; nothing user-supplied goes in here
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(JSON_LD) }}
         />
       </head>
       <body className="min-h-dvh antialiased">
