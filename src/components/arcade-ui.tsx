@@ -106,7 +106,9 @@ export function ArcadeLayout({
           under the recent-rounds card. Mobile still stacks. */}
       <div className="mt-5 grid items-stretch gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
         <Card className="relative h-full overflow-hidden p-0">{stage}</Card>
-        <div className="flex h-full flex-col gap-4">{panel}</div>
+        {/* CHANGED (Round 71): the column keeps its natural height — the history card is fixed —
+            so a long round list can never make the whole page taller. */}
+        <div className="flex h-full min-h-0 flex-col gap-4">{panel}</div>
       </div>
     </div>
   );
@@ -176,16 +178,21 @@ export function ArcadeHistory({
   // CHANGED (Round 70): the card used to disappear the moment its list went empty, which made the
   // right-hand column collapse and the whole board reflow mid-play. An empty state keeps the
   // space (and tells a new player what the list is) instead of leaving a hole.
+  //
+  // CHANGED (Round 71): the card itself now has a FIXED height instead of flex-1. With flex-1 it
+  // grew with its rows, so every round played pushed the page taller on every game (worst on
+  // baccarat, whose right column is the tallest). The list scrolls inside a constant box now, so
+  // the page height never changes while you play.
   return (
-    <Card className="flex min-h-0 flex-1 flex-col p-4">
+    <Card className="flex h-[14.5rem] shrink-0 flex-col p-4">
       <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-white/40">
         <History className="h-3.5 w-3.5" />
         {th ? "รอบล่าสุด" : "Recent rounds"}
       </div>
-      {/* Bounded viewport: the list scrolls in place (~5 rows) instead of
-          stretching the page taller with every round played. flex-1 lets it
-          fill a stretched side panel (ArcadeLayout) without exceeding it. */}
-      <div className="scroll-slim mt-3 flex max-h-44 min-h-0 flex-1 flex-col divide-y divide-white/[0.05] overflow-y-auto overscroll-contain pr-1">
+      {/* Bounded viewport: the list scrolls in place (~4 rows) instead of
+          stretching the page taller with every round played. The card around it
+          is fixed-height, so this can simply fill whatever is left. */}
+      <div className="scroll-slim mt-3 flex min-h-0 flex-1 flex-col divide-y divide-white/[0.05] overflow-y-auto overscroll-contain pr-1">
         {/* CHANGED (Round 70): the card used to disappear the moment its list went empty, which
             collapsed the column and reflowed the board mid-play. The empty state keeps the space. */}
         {rows.length === 0 && (

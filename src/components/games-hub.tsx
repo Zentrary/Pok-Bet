@@ -44,10 +44,10 @@ function BoxTile({ box, th }: { box: HubBox; th: boolean }) {
 
       <div className="relative flex h-full flex-col justify-end p-5 sm:p-7">
         <div className="max-w-[19rem] sm:max-w-sm">
-          <div className="text-[10px] font-semibold uppercase tracking-[0.18em] text-violet-200/80">
-            {th ? "กล่องสุ่ม · เปิดเคส" : "Loot box · Case opening"}
-          </div>
-          <h3 className="mt-1 font-display text-xl font-extrabold leading-tight text-white sm:text-2xl lg:text-3xl">
+          {/* CHANGED (Round 71): the "กล่องสุ่ม · เปิดเคส" eyebrow was removed — every other
+              game tile starts straight at its title, so the box shelf looked like a different
+              kind of card sitting next to them. */}
+          <h3 className="font-display text-xl font-extrabold leading-tight text-white sm:text-2xl lg:text-3xl">
             {box.name}
           </h3>
           <p className="mt-1.5 flex items-center gap-1.5 text-xs leading-5 text-white/45 sm:text-sm">

@@ -19,7 +19,7 @@ import { cn, fmt } from "@/lib/utils";
  * (`/admin/games/lootbox/new`) and editing is a page per box (`/admin/games/lootbox/[boxId]`),
  * so there is exactly one way to do each thing.
  */
-export function LootboxAdminList() {
+export function LootboxAdminList({ embedded = false }: { embedded?: boolean } = {}) {
   const { lang } = useI18n();
   const th = lang === "th";
   const { push } = useToast();
@@ -62,15 +62,25 @@ export function LootboxAdminList() {
 
   return (
     <div>
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="font-display text-2xl font-extrabold">{th ? "กล่องสุ่ม" : "Loot boxes"}</h1>
-          <p className="mt-1 text-sm text-white/45">
-            {th
-              ? "ทุกกล่องรวมอยู่ที่นี่ — เปิดกล่องเพื่อแก้ไขราคา ปก ไอเทม และสถานะการขาย"
-              : "Every box in one place — open one to edit its price, cover, items and sale status."}
-          </p>
-        </div>
+      {/* CHANGED (Round 71): `embedded` lets the games page own the heading and show the whole
+          box shelf inline — creating and editing a box no longer hides behind "จัดการกล่อง". */}
+      <div className={cn("flex flex-wrap items-end justify-between gap-3", embedded && "mt-1")}>
+        {embedded ? (
+          <span className="text-xs text-white/45">
+            {boxes === null
+              ? th ? "กำลังโหลดกล่อง…" : "Loading boxes…"
+              : `${th ? "กล่องทั้งหมด" : "All boxes"} ${boxes.length} · ${th ? "เปิดขาย" : "on sale"} ${liveCount}`}
+          </span>
+        ) : (
+          <div>
+            <h1 className="font-display text-2xl font-extrabold">{th ? "กล่องสุ่ม" : "Loot boxes"}</h1>
+            <p className="mt-1 text-sm text-white/45">
+              {th
+                ? "ทุกกล่องรวมอยู่ที่นี่ — เปิดกล่องเพื่อแก้ไขราคา ปก ไอเทม และสถานะการขาย"
+                : "Every box in one place — open one to edit its price, cover, items and sale status."}
+            </p>
+          </div>
+        )}
         <div className="flex items-center gap-2">
           <span className="hidden rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 text-[11px] text-white/50 sm:inline">
             {th ? "เปิดขาย" : "On sale"} <span className="font-mono font-bold text-emerald-300">{liveCount}</span>
