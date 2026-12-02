@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { CreateBoxModal } from "@/components/admin-create-box-modal";
+import { useConfirm } from "@/components/confirm";
 import { Gem, PackagePlus, Plus, Save, Trash2 } from "lucide-react";
 import { ImageUpload } from "@/components/image-upload";
 import { useToast } from "@/components/providers";
@@ -38,6 +39,7 @@ const toItemDraft = (i: LootItem): ItemDraft => ({
 });
 
 export function AdminLootboxPanel() {
+  const confirm = useConfirm();
   const { lang } = useI18n();
   const th = lang === "th";
   const { push } = useToast();
@@ -154,7 +156,13 @@ export function AdminLootboxPanel() {
 
   const deleteBox = async () => {
     if (!boxDraft) return;
-    if (!window.confirm(th ? `ลบกล่อง "${boxDraft.name}" และไอเทมทั้งหมดในกล่อง?` : `Delete box "${boxDraft.name}" and all its items?`)) return;
+    const ok = await confirm({
+      title: th ? `ลบกล่อง "${boxDraft.name}"?` : `Delete box "${boxDraft.name}"?`,
+      body: th ? "ไอเทมทั้งหมดในกล่องจะถูกลบไปด้วย การลบนี้ย้อนกลับไม่ได้" : "All items in this box will be deleted too. This cannot be undone.",
+      confirmText: th ? "ลบกล่อง" : "Delete box",
+      tone: "danger",
+    });
+    if (!ok) return;
     setSaving(true);
     const { error } = await supabase.from("tcg_loot_boxes").delete().eq("id", boxDraft.id);
     setSaving(false);
@@ -223,7 +231,13 @@ export function AdminLootboxPanel() {
   };
 
   const deleteItem = async (item: LootItem) => {
-    if (!window.confirm(th ? `ลบไอเทม "${item.name}"?` : `Delete item "${item.name}"?`)) return;
+    const ok = await confirm({
+      title: th ? `ลบไอเทม "${item.name}"?` : `Delete item "${item.name}"?`,
+      body: th ? "ไอเทมจะหายจากกล่องทันที การลบนี้ย้อนกลับไม่ได้" : "The item leaves the box immediately. This cannot be undone.",
+      confirmText: th ? "ลบไอเทม" : "Delete item",
+      tone: "danger",
+    });
+    if (!ok) return;
     const { error } = await supabase.from("tcg_loot_items").delete().eq("id", item.id);
     if (error) {
       push(error.message, "error");

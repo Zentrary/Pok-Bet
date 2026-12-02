@@ -8,6 +8,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import { useToast } from "@/components/providers";
+import { useConfirm } from "@/components/confirm";
 import { useI18n } from "@/lib/i18n";
 import { Badge, Button, Input, Modal, Select } from "@/components/ui";
 import { Bell, Link2, Pencil, Send, Trash2, Webhook } from "lucide-react";
@@ -38,6 +39,7 @@ const EMPTY_FORM: HookForm = { id: "", name: "", url: "", events: ["topup_new"],
 export function DiscordWebhooks() {
   const { t, lang } = useI18n();
   const { push } = useToast();
+  const confirm = useConfirm();
   const th = lang === "th";
   const [hooks, setHooks] = useState<Hook[] | null>(null);
   const [form, setForm] = useState<HookForm | null>(null);
@@ -89,7 +91,13 @@ export function DiscordWebhooks() {
   };
 
   const remove = async (h: Hook) => {
-    if (!window.confirm(th ? `ลบ webhook "${h.name}"?` : `Delete webhook "${h.name}"?`)) return;
+    const ok = await confirm({
+      title: th ? `ลบ webhook "${h.name}"?` : `Delete webhook "${h.name}"?`,
+      body: th ? "ระบบจะไม่ส่งการแจ้งเตือนไปที่ webhook นี้อีก การลบนี้ย้อนกลับไม่ได้" : "Notifications will stop going to this webhook. This cannot be undone.",
+      confirmText: th ? "ลบ webhook" : "Delete webhook",
+      tone: "danger",
+    });
+    if (!ok) return;
     const { error } = await supabase.rpc("tcg_admin_notify_delete", { p_id: h.id });
     if (error) return push(error.message, "error");
     push(th ? "ลบ webhook แล้ว" : "Webhook deleted", "success");

@@ -41,6 +41,11 @@ export function DiceGame() {
   const [banner, setBanner] = useState<{ won: boolean; text: string; sub?: string } | null>(null);
   const rafRef = useRef<number | null>(null);
   const operationKey = useRef<string | null>(null);
+  // Spam-click lock: `busy` state only lands on the next render, so a burst of
+  // clicks in the same tick could all pass the state check. This ref flips
+  // synchronously and is the real gate — a new roll cannot start until the
+  // previous round has fully settled (animation + payout + history).
+  const lockRef = useRef(false);
 
   const points = Math.max(0, Math.floor(Number(pointsText) || 0));
   const maxStake = Number(config.dice_max_stake || 20000);
@@ -68,6 +73,8 @@ export function DiceGame() {
         return;
       }
       setDisplayRoll(result);
+      setBusy(false);
+      lockRef.current = false;
       setOutcome(won);
       if (won) {
         sfx.land(true);
@@ -99,7 +106,12 @@ export function DiceGame() {
   };
 
   const play = async () => {
-    if (!canPlay) return;
+    // One round in flight at a time: the button stays locked from the tap
+    // until the roll animation settles — it used to unlock the moment the RPC
+    // answered, so spam-clicks could stack new rounds over the sweeping
+    // marker and cancel the in-flight settle.
+    if (!canPlay || lockRef.current) return;
+    lockRef.current = true;
     setBanner(null);
     setOutcome(null);
     setBusy(true);
@@ -111,7 +123,6 @@ export function DiceGame() {
       const payout = won ? Math.floor(points * mult) : 0;
       setRoll(result);
       animateRoll(result, won, payout, points);
-      setBusy(false);
       return;
     }
     const idem = operationKey.current ?? uid();
@@ -122,8 +133,9 @@ export function DiceGame() {
       p_idem: idem,
       p_legal_confirmed: true,
     });
-    setBusy(false);
     if (error) {
+      setBusy(false);
+      lockRef.current = false;
       push(arcadeError(error, th), "error");
       sfx.error();
       return;

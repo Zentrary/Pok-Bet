@@ -47,6 +47,10 @@ export function LimboGame() {
   const [banner, setBanner] = useState<{ won: boolean; text: string; sub?: string } | null>(null);
   const rafRef = useRef<number | null>(null);
   const operationKey = useRef<string | null>(null);
+  // Spam-click lock (same pattern as Dice): flipped synchronously so a burst
+  // of clicks in one tick cannot stack rounds; released only when the climb
+  // animation settles.
+  const lockRef = useRef(false);
 
   const points = Math.max(0, Math.floor(Number(pointsText) || 0));
   const target = Math.max(0, Math.floor((Number(targetText) || 0) * 100) / 100);
@@ -83,6 +87,8 @@ export function LimboGame() {
       }
       setDisplay(result);
       setClimbing(false);
+      setBusy(false);
+      lockRef.current = false;
       setOutcome(won);
       if (won) {
         sfx.land(true);
@@ -114,7 +120,10 @@ export function LimboGame() {
   };
 
   const play = async () => {
-    if (!canPlay) return;
+    // One round in flight at a time — locked from the tap until the climb
+    // settles (it used to unlock as soon as the RPC answered).
+    if (!canPlay || lockRef.current) return;
+    lockRef.current = true;
     setBanner(null);
     setOutcome(null);
     setBusy(true);
@@ -126,7 +135,6 @@ export function LimboGame() {
       const won = result >= target;
       const payout = won ? Math.floor(points * target) : 0;
       animateTo(result, won, payout, points);
-      setBusy(false);
       return;
     }
     const idem = operationKey.current ?? uid();
@@ -137,8 +145,9 @@ export function LimboGame() {
       p_idem: idem,
       p_legal_confirmed: true,
     });
-    setBusy(false);
     if (error) {
+      setBusy(false);
+      lockRef.current = false;
       push(arcadeError(error, th), "error");
       sfx.error();
       return;
