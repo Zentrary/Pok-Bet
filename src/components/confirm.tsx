@@ -2,7 +2,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { AlertTriangle, Check, X } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { Button } from "@/components/ui";
+import { Button, useBodyScrollLock } from "@/components/ui";
 
 export type ConfirmDetail = { label: string; from?: string; to?: string } | string;
 
@@ -26,6 +26,8 @@ export function useConfirm() {
 
 export function ConfirmProvider({ children }: { children: React.ReactNode }) {
   const [pending, setPending] = useState<Pending | null>(null);
+  // CHANGED: confirmation dialogs participate in the shared, nested scroll lock.
+  useBodyScrollLock(Boolean(pending));
   const seq = useRef(0);
 
   const confirm = useCallback((opts: ConfirmOptions) => {
@@ -75,7 +77,7 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
           onClick={() => close(false)}
         >
           <div
-            className="animate-up glass w-full max-w-md rounded-t-3xl border border-white/12 shadow-[0_40px_120px_-40px_rgba(0,0,0,0.9)] sm:rounded-3xl"
+            className="animate-up glass max-h-[92dvh] w-full max-w-md overflow-y-auto overscroll-contain touch-pan-y touch-pinch-zoom rounded-t-3xl border border-white/12 shadow-[0_40px_120px_-40px_rgba(0,0,0,0.9)] sm:rounded-3xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start gap-3 p-5 pb-0 sm:p-6 sm:pb-0">

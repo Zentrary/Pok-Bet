@@ -77,7 +77,8 @@ export function OpeningStudio({
   const [auto, setAuto] = useState(false);
   const [speed, setSpeed] = useState(2);
   const [zoom, setZoom] = useState<PullCard | null>(null);
-  useBodyScrollLock(Boolean(zoom));
+  // CHANGED: the full-screen studio stays locked even before and after card zoom.
+  useBodyScrollLock(true);
   const cardBack = useCardBackImage();
   const started = useRef(false);
   const dragRef = useRef(0);
@@ -545,7 +546,7 @@ export function OpeningStudio({
           >
             <X className="h-4 w-4" />
           </button>
-          <div className="animate-up w-[min(88vw,430px)]" onClick={(e) => e.stopPropagation()}>
+          <div className="animate-up max-h-[92dvh] w-[min(88vw,430px)] overflow-y-auto overscroll-contain touch-pan-y touch-pinch-zoom" onClick={(e) => e.stopPropagation()}>
             <div
               className={cn(
                 "relative overflow-hidden rounded-2xl",
@@ -718,7 +719,7 @@ export function OpeningStudio({
           {/* The scroll container clips to its own rounded frame so the scrollbar
               can never paint outside the card (it used to float over the backdrop). */}
           <div className="glass max-h-[min(86dvh,40rem)] w-full overflow-hidden rounded-3xl">
-            <div className="no-scrollbar max-h-[min(86dvh,40rem)] overflow-y-auto overscroll-contain rounded-3xl p-5 sm:p-7">
+            <div className="no-scrollbar max-h-[min(86dvh,40rem)] overflow-y-auto overscroll-contain touch-pan-y touch-pinch-zoom rounded-3xl p-5 sm:p-7">
             <div className="text-center">
               <div className="text-[11px] uppercase tracking-[0.2em] text-white/40">{t("open.summary")}</div>
               <div className="mt-1 font-display text-2xl font-extrabold">

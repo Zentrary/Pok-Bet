@@ -4,19 +4,24 @@ import { Loader2, X } from "lucide-react";
 import { useEffect } from "react";
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, SelectHTMLAttributes } from "react";
 
-const BODY_SCROLL_LOCK_PROPERTIES = ["position", "top", "left", "right", "overflow"] as const;
+// CHANGED: overflow is a shorthand, so preserve both longhands (including !important) too.
+const BODY_SCROLL_LOCK_PROPERTIES = ["position", "top", "left", "right", "overflow", "overflow-x", "overflow-y"] as const;
 type BodyScrollLockProperty = (typeof BODY_SCROLL_LOCK_PROPERTIES)[number];
 type BodyScrollStyle = { value: string; priority: string };
 
 let bodyScrollLockCount = 0;
 let bodyScrollLockY = 0;
+let bodyScrollRestoreY = 0;
 let bodyScrollLockElement: HTMLElement | null = null;
 let savedBodyScrollStyles: Record<BodyScrollLockProperty, BodyScrollStyle> | null = null;
 
-function acquireBodyScrollLock() {
+function acquireBodyScrollLock(restoreY?: number) {
   if (bodyScrollLockCount === 0) {
     bodyScrollLockElement = document.body;
-    bodyScrollLockY = window.scrollY;
+    // CHANGED: Safari can report a negative scrollY during top-edge rubber-banding.
+    bodyScrollLockY = Math.max(0, window.scrollY);
+    // CHANGED: an expanding drawer may move the page before this effect runs.
+    bodyScrollRestoreY = Math.max(0, restoreY ?? bodyScrollLockY);
     savedBodyScrollStyles = {} as Record<BodyScrollLockProperty, BodyScrollStyle>;
 
     for (const property of BODY_SCROLL_LOCK_PROPERTIES) {
@@ -54,16 +59,16 @@ function acquireBodyScrollLock() {
 
     bodyScrollLockElement = null;
     savedBodyScrollStyles = null;
-    window.scrollTo(0, bodyScrollLockY);
+    window.scrollTo(0, bodyScrollRestoreY);
   };
 }
 
-/** Freeze the document at its current scroll position while an overlay is open. */
-export function useBodyScrollLock(open: boolean) {
+/** Freeze the document while an overlay is open, optionally restoring its pre-open position. */
+export function useBodyScrollLock(open: boolean, restoreY?: number) {
   useEffect(() => {
     if (!open) return;
-    return acquireBodyScrollLock();
-  }, [open]);
+    return acquireBodyScrollLock(restoreY);
+  }, [open, restoreY]);
 }
 
 export function Button({

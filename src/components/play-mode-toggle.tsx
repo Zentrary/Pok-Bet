@@ -10,7 +10,7 @@ import { fmt } from "@/lib/utils";
  * opening never offer it). Demo is a full simulation against a pretend balance; see
  * `src/lib/demo.tsx`.
  */
-export function PlayModeToggle({ th }: { th: boolean }) {
+export function PlayModeToggle({ th, hideBalance = false, disabled = false }: { th: boolean; hideBalance?: boolean; disabled?: boolean }) {
   const { mode, setMode } = usePlayMode();
   const { balance, refill } = useDemoWallet();
   const demo = mode === "demo";
@@ -26,6 +26,7 @@ export function PlayModeToggle({ th }: { th: boolean }) {
           type="button"
           role="tab"
           aria-selected={!demo}
+          disabled={disabled}
           onClick={() => {
             sfx.click();
             setMode("real");
@@ -40,6 +41,7 @@ export function PlayModeToggle({ th }: { th: boolean }) {
           type="button"
           role="tab"
           aria-selected={demo}
+          disabled={disabled}
           onClick={() => {
             sfx.click();
             setMode("demo");
@@ -54,7 +56,8 @@ export function PlayModeToggle({ th }: { th: boolean }) {
         </button>
       </div>
 
-      {demo && (
+      {/* CHANGED: card-only games can hide the unrelated demo points wallet. */}
+      {demo && !hideBalance && (
         <>
           <span className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300/25 bg-amber-300/[0.07] px-2.5 py-1.5 text-[11px] tabular-nums text-amber-100/80">
             <Coins className="h-3.5 w-3.5 text-gold" />

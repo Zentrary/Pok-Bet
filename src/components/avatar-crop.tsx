@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Check, Loader2, Minus, Plus, X } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
-import { Button } from "@/components/ui";
+import { Button, useBodyScrollLock } from "@/components/ui";
 
 const STAGE = 280; // px of the round preview stage
 const OUT = 512; // exported canvas size
@@ -23,6 +23,8 @@ export function AvatarCropModal({
 }) {
   const { lang } = useI18n();
   const th = lang === "th";
+  // CHANGED: the cropper is mounted only while its modal is open.
+  useBodyScrollLock(true);
   const [img, setImg] = useState<HTMLImageElement | null>(null);
   const [failed, setFailed] = useState(false);
   const [zoom, setZoom] = useState(1);
@@ -96,8 +98,8 @@ export function AvatarCropModal({
   const k = img ? Math.max(STAGE / img.width, STAGE / img.height) * zoom : 1;
 
   return (
-    <div className="fixed inset-0 z-[120] flex items-center justify-center bg-black/80 p-4 backdrop-blur-md" role="dialog" aria-modal="true">
-      <div className="animate-up w-full max-w-sm rounded-3xl border border-white/12 bg-[#0c0e14] p-5 shadow-[0_40px_120px_-40px_rgba(0,0,0,0.95)]">
+    <div className="fixed inset-0 z-[120] flex items-start justify-center overflow-y-auto overscroll-contain touch-pan-y touch-pinch-zoom bg-black/80 p-4 backdrop-blur-md" role="dialog" aria-modal="true">
+      <div className="animate-up my-auto w-full max-w-sm rounded-3xl border border-white/12 bg-[#0c0e14] p-5 shadow-[0_40px_120px_-40px_rgba(0,0,0,0.95)]">
         <div className="flex items-center justify-between">
           <h3 className="font-display text-base font-bold text-white">{th ? "จัดกรอบรูปโปรไฟล์" : "Crop profile photo"}</h3>
           <button onClick={onCancel} aria-label="close" className="flex h-8 w-8 items-center justify-center rounded-full bg-white/5 text-white/50 hover:text-white">
