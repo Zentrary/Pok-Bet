@@ -10,14 +10,17 @@ import { useI18n } from "@/lib/i18n";
 import { usePageTitle } from "@/components/page-title";
 import {
   SLOT_BY_CODE,
+  frameMult,
   SLOT_LINES,
   SLOT_META,
   SLOT_SYMBOLS,
   cellAt,
+  isFramed,
   lineCells,
-  multiplierForSpin,
-  type SlotGridResult,
+  symOf,
+  type SlotLineHit,
   type SlotSpinResult,
+  type SlotStep,
 } from "@/lib/slot";
 import { sfx } from "@/lib/sound";
 import { supabase } from "@/lib/supabase";
@@ -25,16 +28,15 @@ import { useRoundHistory } from "@/lib/use-game-config";
 import { cn, fmt, uid } from "@/lib/utils";
 
 /**
- * The slot board.
+ * The slot board — a cascade ("tumble") cabinet.
  *
- * Everything that decides money happens in Postgres — this file only performs the round the
- * server already settled. Three things follow from that:
+ * Every outcome is settled in Postgres before the first frame moves; this file replays it:
  *
- *   1. the free-spin sequence arrives as a finished list, so the board replays it instead of
- *      asking for spin after spin (a refresh cannot lose or duplicate part of a feature);
- *   2. an interrupted animation is never an interrupted round — the round is committed with the
- *      first request, and the idempotency key is only cleared once the result is on screen;
- *   3. presentation cannot change the outcome, so the animation is free to be as loud as it likes.
+ *   * a spin arrives as a *chain* of grids (one per cascade), so the tumble is animating a list
+ *     the server already paid, not rolling its own dice;
+ *   * free spins arrive as finished chains too, with the multiplier that carried in and out;
+ *   * gold-framed cells (`symbol*`) are only decoration until a step's own grid shows them
+ *     transformed into wilds — the server decides that, the board just has to show it.
  */
 
 const TURBO = 0.55;
@@ -43,7 +45,6 @@ type Phase = "idle" | "spinning" | "reveal" | "free" | "settle";
 
 const sleep = (ms: number) => new Promise((r) => window.setTimeout(r, ms));
 
-/** the "clatter" frame: a cheap random glyph, no state, no timers to clean up */
 function RandomCell() {
   const [code, setCode] = useState(() => SLOT_SYMBOLS[Math.floor(Math.random() * 9)].code);
   useEffect(() => {
@@ -56,27 +57,47 @@ function RandomCell() {
   return <CellImage code={code} dim />;
 }
 
-function CellImage({ code, dim, glowing }: { code: string; dim?: boolean; glowing?: boolean }) {
-  const sym = SLOT_BY_CODE[code];
+function CellImage({
+  code,
+  framed,
+  dim,
+  glowing,
+}: {
+  code: string;
+  framed?: boolean;
+  dim?: boolean;
+  glowing?: boolean;
+}) {
+  const sym = SLOT_BY_CODE[symOf(code)];
+  const mult = frameMult(code);
   if (!sym) return null;
   return (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img
-      src={sym.image}
-      alt={sym.th}
-      draggable={false}
-      onContextMenu={(e) => e.preventDefault()}
-      onDragStart={(e) => e.preventDefault()}
-      className={cn(
-        "h-full w-full select-none object-contain transition duration-300",
-        dim && "opacity-70",
-        glowing && "drop-shadow-[0_0_18px_rgba(245,194,75,0.9)]",
+    <div className="relative h-full w-full">
+      {framed && (
+        <span className="pointer-events-none absolute inset-0 z-10 rounded-md ring-2 ring-gold/80 shadow-[inset_0_0_14px_rgba(245,194,75,0.55)]" />
       )}
-    />
+      {mult > 0 && (
+        <span className="pointer-events-none absolute bottom-0.5 right-0.5 z-20 rounded bg-gold px-1 font-mono text-[9px] font-extrabold leading-4 text-ink shadow-[0_0_10px_rgba(245,194,75,0.9)] sm:text-[10px]">
+          ×{mult}
+        </span>
+      )}
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={sym.image}
+        alt={sym.th}
+        draggable={false}
+        onContextMenu={(e) => e.preventDefault()}
+        onDragStart={(e) => e.preventDefault()}
+        className={cn(
+          "h-full w-full select-none object-contain transition duration-300",
+          dim && "opacity-70",
+          glowing && "drop-shadow-[0_0_18px_rgba(245,194,75,0.9)]",
+        )}
+      />
+    </div>
   );
 }
 
-/** Operator switch, read once from the maths schema (fails open: the RPC is the real gate). */
 function useSlotEnabled() {
   const [enabled, setEnabled] = useState<boolean | null>(null);
   useEffect(() => {
@@ -93,8 +114,7 @@ function useSlotEnabled() {
   return enabled;
 }
 
-/** Ticks a number up so a win reads as it lands instead of snapping. */
-function useCountUp(target: number, ms = 480) {
+function useCountUp(target: number, ms = 420) {
   const [shown, setShown] = useState(target);
   const from = useRef(target);
   useEffect(() => {
@@ -118,15 +138,6 @@ function useCountUp(target: number, ms = 480) {
   return shown;
 }
 
-/** Counting gongs on the reels the player can already see — the anticipation cue. */
-function scatterReels(grid: string[]) {
-  const reels: number[] = [];
-  for (let r = 0; r < 5; r++) {
-    if (grid[r * 3] === "gong" || grid[r * 3 + 1] === "gong" || grid[r * 3 + 2] === "gong") reels.push(r);
-  }
-  return reels;
-}
-
 export function DragonSlot() {
   const { lang } = useI18n();
   const th = lang === "th";
@@ -141,21 +152,30 @@ export function DragonSlot() {
   const [phase, setPhase] = useState<Phase>("idle");
   const [grid, setGrid] = useState<string[]>(() => Array.from({ length: 15 }, () => "coin"));
   const [landed, setLanded] = useState<Set<number>>(new Set([0, 1, 2, 3, 4]));
-  const [winLines, setWinLines] = useState<SlotGridResult["lines"]>([]);
-  const [expanded, setExpanded] = useState<number[]>([]);
-  const [theme, setTheme] = useState<SlotGridResult>({ win: 0, scatter: 0, lines: [] });
+  const [popping, setPopping] = useState(false);
+  const [winLines, setWinLines] = useState<SlotLineHit[]>([]);
+  const [chainMult, setChainMult] = useState(1);
+  const [cascadeIdx, setCascadeIdx] = useState(0);
   const [displayWin, setDisplayWin] = useState(0);
   const [fsIndex, setFsIndex] = useState(0);
   const [fsTotal, setFsTotal] = useState(0);
-  const [fsMult, setFsMult] = useState<number>(SLOT_META.ladder.start);
   const [fsRunning, setFsRunning] = useState(0);
   const [scatterCount, setScatterCount] = useState(0);
-  const [anticipating, setAnticipating] = useState(false);
   const [showInfo, setShowInfo] = useState(false);
   const [turbo, setTurbo] = useState(false);
+  const [ante, setAnte] = useState(false);
   const [auto, setAuto] = useState(0);
   const [tier, setTier] = useState<{ th: string; en: string; accent: string; mult: number } | null>(null);
   const [result, setResult] = useState<SlotSpinResult | null>(null);
+  const [anticipating, setAnticipating] = useState(false);
+  const [fsIntro, setFsIntro] = useState(false);
+  const [shake, setShake] = useState(false);
+  const [coins, setCoins] = useState<{ id: number; x: number; d: number; s: number }[]>([]);
+  /** the value a frame just dropped into the meter, so it can fly up the screen */
+  const [burst, setBurst] = useState<{ n: number; id: number } | null>(null);
+  /** the feature's own total, shown once before the board settles back to idle */
+  const [fsSummary, setFsSummary] = useState<number | null>(null);
+  const prevCollected = useRef(0);
 
   const run = useRef(0);
   const autoRef = useRef(0);
@@ -166,70 +186,130 @@ export function DragonSlot() {
   const busy = phase !== "idle";
   const ms = useCallback((n: number) => Math.round(n * (turboRef.current ? TURBO : 1)), []);
   const balance = wallet ?? (profile ? null : 0);
-  const canSpin = !!profile && !busy && (balance === null || balance >= stake);
+  /** ante pays +26% per spin for a fatter scatter reel — buy ignores it, the feature is guaranteed */
+  const anteX = 1.26;
+  const spinCost = ante ? Math.ceil(stake * anteX) : stake;
+  const canSpin = !!profile && !busy && (balance === null || balance >= spinCost);
   const canBuy = !!profile && !busy && (balance === null || balance >= stake * SLOT_META.buyCostX);
   const shownWin = useCountUp(displayWin);
 
-  /** one line at a time, so the eye can follow the trace */
   const [activeLine, setActiveLine] = useState(0);
   useEffect(() => {
-    if (winLines.length <= 1) {
-      setActiveLine(0);
-      return;
-    }
-    const id = window.setInterval(() => setActiveLine((i) => (i + 1) % winLines.length), 780);
+    setActiveLine(0);
+    if (winLines.length === 0) return;
+    sfx.line(0);
+    if (winLines.length === 1) return;
+    const id = window.setInterval(() => {
+      setActiveLine((i) => {
+        const next = (i + 1) % winLines.length;
+        sfx.line(next);
+        return next;
+      });
+    }, 620);
     return () => window.clearInterval(id);
   }, [winLines]);
 
+  /** the cascade itself is audible: each step lands a little brighter than the last */
+  useEffect(() => {
+    if (cascadeIdx > 1) sfx.cascade(cascadeIdx);
+  }, [cascadeIdx]);
+
   const litCells = useMemo(() => {
     if (winLines.length === 0) return new Set<string>();
-    const hit = winLines[activeLine] ?? winLines[0];
-    return new Set(lineCells(hit));
-  }, [winLines, activeLine, activeLine]);
+    return new Set(lineCells(winLines[activeLine] ?? winLines[0]));
+  }, [winLines, activeLine]);
 
   const activeHit = winLines[activeLine];
 
+  /** Play one paid spin: base chain, then (if it triggered) the free-spin chains. */
   const playResult = useCallback(
     async (res: SlotSpinResult) => {
       const my = ++run.current;
       const alive = () => my === run.current;
-      const buy = res.buy;
+
+      const playChain = async (
+        steps: SlotStep[],
+        scatter: number,
+        opts: { free: boolean; startMult: number },
+      ) => {
+        let acc = 0;
+        if (steps.length === 0) {
+          // a chain with no win: still show the grid it landed on
+          setCascadeIdx(0);
+          setChainMult(opts.startMult);
+          setWinLines([]);
+          setScatterCount(scatter);
+          return 0;
+        }
+        for (let i = 0; i < steps.length; i++) {
+          if (!alive()) return acc;
+          const step = steps[i];
+          const stepWin = (step.lines ?? []).reduce((a, l) => a + Number(l.win || 0), 0);
+          const collectedNow = Math.max(1, Number(step.collected ?? 1));
+          if (collectedNow > prevCollected.current) {
+            setBurst({ n: collectedNow - prevCollected.current, id: Date.now() });
+            window.setTimeout(() => setBurst(null), 950);
+          }
+          prevCollected.current = collectedNow;
+          setCascadeIdx(i + 1);
+          setChainMult(collectedNow);
+          setGrid(step.grid);
+          setLanded(new Set([0, 1, 2, 3, 4]));
+          setPopping(false);
+          setWinLines(step.lines ?? []);
+          setScatterCount(scatter);
+          setDisplayWin(acc + stepWin);
+          if (stepWin > 0) sfx.win();
+          await sleep(ms(opts.free ? 560 : 620));
+          if (!alive()) return acc;
+          acc += stepWin;
+          if (i < steps.length - 1) {
+            // bust the winning cells, then let the survivors drop
+            setPopping(true);
+            await sleep(ms(240));
+            if (!alive()) return acc;
+            setPopping(false);
+            setWinLines([]);
+            await sleep(ms(120));
+          }
+        }
+        return acc;
+      };
 
       setWinLines([]);
-      setExpanded([]);
-      setScatterCount(0);
+      prevCollected.current = 0;
       setFsTotal(0);
       setFsRunning(0);
       setFsIndex(0);
-      setFsMult(res.ladder?.start ?? SLOT_META.ladder.start);
-
-      // ── base spin ──
+      setTier(null);
       setPhase("reveal");
       setGrid(res.base_grid);
       setLanded(new Set());
-      const seen = scatterReels(res.base_grid);
-      const anticipation = !buy && seen.length === 2 && seen[3] !== 0 && seen[4] !== 0;
+      setDisplayWin(0);
+      const gongs = res.base_grid.filter((c) => symOf(c) === "gong").length;
       for (let reel = 0; reel < 5; reel++) {
         if (!alive()) return;
-        if (reel === 4 && anticipation) {
+        if (reel >= 3 && gongs >= 2) {
           setAnticipating(true);
           sfx.tick();
-          await sleep(ms(1000));
-          setAnticipating(false);
+          await sleep(ms(560));
           if (!alive()) return;
         }
         setLanded((prev) => new Set(prev).add(reel));
         if (reel < 4) sfx.tick();
-        await sleep(ms(115));
+        await sleep(ms(105));
       }
+      setAnticipating(false);
       if (!alive()) return;
-      const baseWin = Number(res.base?.win ?? 0);
-      setTheme(res.base);
-      setWinLines(res.base?.lines ?? []);
-      setScatterCount(Number(res.base?.scatter ?? 0));
+
+      const baseSteps = res.base?.steps ?? [];
+      const baseWin = await playChain(baseSteps, Number(res.base?.scatter ?? 0), {
+        free: false,
+        startMult: Math.max(1, Number(res.base?.collected ?? 0)),
+      });
+      if (!alive()) return;
       setDisplayWin(baseWin);
-      if (baseWin > 0) sfx.win();
-      await sleep(ms(760));
+      await sleep(ms(420));
       if (!alive()) return;
 
       const spins = res.free_spins ?? [];
@@ -238,30 +318,48 @@ export function DragonSlot() {
         return;
       }
 
-      // ── free spins: the server already played them ──
+      if (autoRef.current > 0) {
+        autoRef.current = 0;
+        setAuto(0);
+      }
       setPhase("free");
+      setFsIntro(true);
       setFsTotal(spins.length);
+      setCoins(
+        Array.from({ length: 16 }, (_, i) => ({
+          id: i,
+          x: Math.round(Math.random() * 100),
+          d: Math.round(Math.random() * 500),
+          s: 0.6 + Math.random() * 0.9,
+        })),
+      );
+      sfx.win(true);
+      await sleep(ms(1100));
+      if (!alive()) return;
+      setFsIntro(false);
       setFsRunning(baseWin);
-      let acc = baseWin;
+      let total = baseWin;
       for (let i = 0; i < spins.length; i++) {
         if (!alive()) return;
         const spin = spins[i];
         setFsIndex(i + 1);
-        setFsMult(Number(spin.mult ?? multiplierForSpin(i)));
-        setGrid(spin.grid);
-        setLanded(new Set([0, 1, 2, 3, 4]));
-        setExpanded((spin.wild_reels ?? []).map((r) => r - 1));
-        setWinLines(spin.lines ?? []);
-        setScatterCount(Number(spin.scatter ?? 0));
-        setDisplayWin(Number(spin.win ?? 0));
-        if (Number(spin.win ?? 0) > 0) sfx.win();
-        acc += Number(spin.win ?? 0);
-        setFsRunning(acc);
-        await sleep(ms(660));
+        setFsIndex(i + 1);
+        const spinWin = await playChain(spin.steps ?? [], Number(spin.scatter ?? 0), {
+          free: true,
+          startMult: Math.max(1, Number(spin.run_mult ?? 1)),
+        });
+        if (!alive()) return;
+        total += spinWin;
+        setFsRunning(total);
+        await sleep(ms(220));
       }
       if (!alive()) return;
       setPhase("settle");
-      await sleep(ms(360));
+      setFsSummary(Math.max(0, total - baseWin));
+      await sleep(ms(1500));
+      if (!alive()) return;
+      setFsSummary(null);
+      await sleep(ms(200));
       if (!alive()) return;
       finish(res, Number(res.total_win ?? 0));
     },
@@ -273,31 +371,33 @@ export function DragonSlot() {
     setPhase("idle");
     setResult(res);
     setGrid(res.base_grid);
-    setExpanded([]);
+    setWinLines([]);
+    setPopping(false);
     setDisplayWin(total);
     if (typeof res.balance === "number") setWallet(res.balance);
     const mult = total / Math.max(1, res.stake);
     const hit = SLOT_META.tiers.find((t) => mult >= t.at);
     if (hit) {
       setTier({ ...hit, mult });
+      setShake(true);
+      window.setTimeout(() => setShake(false), 520);
       sfx.win(true);
-      window.setTimeout(() => setTier(null), 2600);
+      window.setTimeout(() => setTier(null), 2800);
     }
     reload();
-    // autoplay: fire the next round once this one has fully settled
     if (autoRef.current > 0) {
       autoRef.current -= 1;
       setAuto(autoRef.current);
       window.setTimeout(() => {
         if (autoRef.current >= 0) spinRef.current(false);
-      }, 420);
+      }, 380);
     }
   };
 
   const spin = useCallback(
     async (buy: boolean) => {
       if (!profile || busy) return;
-      const price = buy ? stake * SLOT_META.buyCostX : stake;
+      const price = buy ? stake * SLOT_META.buyCostX : ante ? Math.ceil(stake * anteX) : stake;
       if (typeof balance === "number" && balance < price) {
         push(th ? "พอยต์ไม่พอสำหรับเดิมพันนี้" : "Not enough points for this stake", "error");
         autoRef.current = 0;
@@ -305,8 +405,11 @@ export function DragonSlot() {
         return;
       }
       setShowInfo(false);
-      setDisplayWin(0);
       setTier(null);
+      setPopping(false);
+      setCascadeIdx(0);
+      setWinLines([]);
+      setDisplayWin(0);
       setPhase("spinning");
       const idem = `${buy ? "b" : "s"}-${uid()}`;
       const started = Date.now();
@@ -314,6 +417,7 @@ export function DragonSlot() {
         p_stake: stake,
         p_idem: idem,
         p_buy: buy,
+        p_ante: ante && !buy,
       });
       if (error) {
         setPhase("idle");
@@ -324,25 +428,34 @@ export function DragonSlot() {
         return;
       }
       const res = data as SlotSpinResult;
-      // keep the whole settled round in state before the animation starts: the free-spin HUD
-      // reads each spin's win from it, and a mid-animation stop still has the real numbers
       setResult(res);
-      const wait = Math.max(0, ms(1250) - (Date.now() - started));
+      const wait = Math.max(0, ms(900) - (Date.now() - started));
       await sleep(wait);
       void playResult(res);
     },
-    [balance, busy, ms, playResult, profile, push, stake, th],
+    [ante, balance, busy, ms, playResult, profile, push, stake, th],
   );
 
   spinRef.current = (buy: boolean) => void spin(buy);
 
-  // stop everything on unmount so a route change cannot leave a loop running
   useEffect(() => {
     return () => {
       run.current += 1;
       autoRef.current = 0;
     };
   }, []);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code !== "Space") return;
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "BUTTON") return;
+      e.preventDefault();
+      if (phase === "idle" && profile) void spin(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [phase, profile, spin]);
 
   const startAuto = (n: number) => {
     if (busy) return;
@@ -354,29 +467,28 @@ export function DragonSlot() {
   const stop = () => {
     autoRef.current = 0;
     setAuto(0);
-    if (phase === "free" || phase === "reveal" || phase === "settle") {
+    if (phase !== "idle") {
       run.current += 1;
-      const res = result;
-      setPhase("idle");
-      setAnticipating(false);
+      setPopping(false);
       setLanded(new Set([0, 1, 2, 3, 4]));
+      setPhase("idle");
+      const res = result;
       if (res) {
         setGrid(res.base_grid);
         setDisplayWin(Number(res.total_win ?? 0));
+        setWinLines([]);
         if (typeof res.balance === "number") setWallet(res.balance);
         reload();
       }
     }
   };
 
-  const ladderSteps = useMemo(() => {
-    const out: number[] = [];
-    for (let m = SLOT_META.ladder.start; m <= SLOT_META.ladder.cap; m++) out.push(m);
-    return out;
-  }, []);
+  /** how far the collected multiplier has climbed, against the biggest frame value ×100 */
+  const ladderMax = 100;
+  const meterPct = Math.min(100, Math.round((Math.max(1, chainMult) / ladderMax) * 100));
 
   return (
-    <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
+    <div className="mx-auto w-full max-w-6xl px-2 pb-24 pt-5 sm:px-6 sm:pt-8 lg:pb-8">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-start gap-3">
           <Link
@@ -392,8 +504,8 @@ export function DragonSlot() {
             </h1>
             <p className="mt-0.5 text-sm text-white/40">
               {th
-                ? `สล็อต 5×3 · ${SLOT_META.lines} เพย์ไลน์ · RTP ${SLOT_META.rtp.toFixed(1)}% · สูงสุด ${fmt(SLOT_META.maxWinX)} เท่า`
-                : `5×3 slot · ${SLOT_META.lines} lines · RTP ${SLOT_META.rtp.toFixed(1)}% · max ${fmt(SLOT_META.maxWinX)}×`}
+                ? `สล็อต 5×3 · ${SLOT_META.lines} เพย์ไลน์ · น้ำตก + ตัวคูณไต่ขั้น · RTP ${SLOT_META.rtp.toFixed(1)}% · สูงสุด ${fmt(SLOT_META.maxWinX)} เท่า`
+                : `5×3 · ${SLOT_META.lines} lines · cascades + multiplier ladder · RTP ${SLOT_META.rtp.toFixed(1)}% · max ${fmt(SLOT_META.maxWinX)}×`}
             </p>
           </div>
         </div>
@@ -409,7 +521,12 @@ export function DragonSlot() {
 
       <div className="mt-5 grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
         {/* ── machine ── */}
-        <Card className="relative overflow-hidden p-0">
+        <Card
+          className={cn(
+            "relative overflow-hidden p-0",
+            shake && "animate-[slotshake_520ms_ease-in-out]",
+          )}
+        >
           <div
             className="pointer-events-none absolute inset-0"
             style={{
@@ -418,6 +535,7 @@ export function DragonSlot() {
             }}
           />
 
+          {/* top strip: feature counter + multiplier ladder + running win */}
           <div className="relative flex items-center justify-between gap-3 border-b border-white/[0.07] px-4 py-2.5">
             <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-white/35">
               <Sparkles className="h-3.5 w-3.5 text-gold/70" />
@@ -427,47 +545,103 @@ export function DragonSlot() {
                   ? "มังกรทองคำ"
                   : "Golden Dragon"}
             </div>
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2">
               {scatterCount > 0 && (
                 <span className="inline-flex items-center gap-1 rounded-full border border-gold/25 bg-gold/10 px-2 py-0.5 text-[10px] font-bold text-gold">
                   {scatterCount}/3 {th ? "ฆ้อง" : "gongs"}
                 </span>
               )}
+              <span
+                className={cn(
+                  "inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-mono text-[11px] font-bold transition",
+                  cascadeIdx > 0 ? "bg-gold text-ink" : "bg-white/[0.06] text-white/40",
+                )}
+                title={th ? "ตัวคูณน้ำตก" : "cascade multiplier"}
+              >
+                ×{chainMult}
+                <span className="text-[9px] font-semibold opacity-70">
+                  {cascadeIdx > 0 ? `/ ${ladderMax}` : ""}
+                </span>
+              </span>
               <div className="font-mono text-sm font-bold tabular-nums text-gold">
                 {fmt(phase === "free" ? fsRunning : shownWin)}
               </div>
             </div>
           </div>
 
-          {/* free-spin ladder */}
-          {phase === "free" && (
-            <div className="relative flex items-center justify-center gap-1.5 border-b border-white/[0.05] bg-black/25 px-3 py-1.5">
-              {ladderSteps.map((m) => (
-                <span
-                  key={m}
-                  className={cn(
-                    "rounded-md px-2 py-0.5 font-mono text-[11px] font-bold transition",
-                    m === fsMult ? "bg-gold text-ink shadow-[0_0_14px_-2px_rgba(245,194,75,0.8)]" : "text-white/30",
-                  )}
-                >
-                  ×{m}
-                </span>
-              ))}
-              <span className="ml-2 text-[10px] text-white/30">
-                {th ? "ตัวคูณเพิ่มทุก 6 สปิน" : "goes up every 6 spins"}
+          {/* ladder meter: how far up the chain we are, and the cap for this mode */}
+          <div className="relative flex items-center gap-2 border-b border-white/[0.05] bg-black/20 px-3 py-1.5">
+            <span className="text-[9px] font-bold uppercase tracking-wider text-white/25">
+              {th ? "ตัวคูณที่เก็บได้" : "collected"}
+            </span>
+            <div className="relative h-1.5 flex-1 overflow-hidden rounded-full bg-white/10">
+              <span
+                className="absolute inset-y-0 left-0 rounded-full bg-gold shadow-[0_0_8px_rgba(245,194,75,0.6)] transition-all duration-500"
+                style={{ width: `${meterPct}%` }}
+              />
+            </div>
+            <span className="font-mono text-[10px] font-bold tabular-nums text-gold/80">
+              ×{chainMult}
+            </span>
+          </div>
+
+          {burst && (
+            <span
+              key={burst.id}
+              className="pointer-events-none absolute left-1/2 top-14 z-30 -translate-x-1/2 rounded-full border border-gold/60 bg-gold px-2 py-0.5 font-mono text-[11px] font-extrabold text-ink shadow-[0_0_18px_rgba(245,194,75,0.8)]"
+              style={{ animation: "coinpop 900ms ease-out forwards" }}
+            >
+              +×{burst.n}
+            </span>
+          )}
+
+          {/* cascade counter */}
+          {(phase === "reveal" || phase === "free" || phase === "settle") && cascadeIdx > 0 && (
+            <div className="relative flex items-center justify-center gap-2 border-b border-white/[0.05] bg-black/25 px-3 py-1 text-[10px] text-white/35">
+              <span className="font-semibold text-gold/80">
+                {th ? `น้ำตกเทิร์น ${cascadeIdx}` : `cascade ${cascadeIdx}`}
               </span>
+              <span>·</span>
+              <span>{th ? `ตัวคูณ ×${chainMult}` : `multiplier ×${chainMult}`}</span>
+              <span>·</span>
+              <span>{th ? `เพดาน ×${ladderMax}` : `cap ×${ladderMax}`}</span>
             </div>
           )}
 
-          <div className="relative px-3 py-4 sm:px-5 sm:py-5">
-            <div
-              className={cn(
-                "relative overflow-hidden rounded-2xl border bg-[#0a0b10] p-1.5 transition-colors duration-300 sm:p-2",
-                anticipating ? "border-gold/60 shadow-[0_0_40px_-10px_rgba(245,194,75,0.9)]" : "border-white/10",
+          <div className="relative px-2 py-3 sm:px-5 sm:py-5">
+            <div className="relative overflow-hidden rounded-2xl border border-white/10 bg-[#0a0b10] p-1.5 sm:p-2">
+              {anticipating && (
+                <div className="pointer-events-none absolute inset-0 z-20 animate-pulse rounded-2xl ring-2 ring-inset ring-gold/60" />
               )}
-            >
-              {/* payline traces */}
-              {activeHit && (
+
+              {fsIntro && (
+                <div className="absolute inset-0 z-30 flex flex-col items-center justify-center overflow-hidden rounded-2xl bg-black/80 backdrop-blur-[2px]">
+                  {coins.map((c) => (
+                    <span
+                      key={c.id}
+                      className="pointer-events-none absolute bottom-0 h-6 w-6 rounded-full bg-gold/80 blur-[0.5px]"
+                      style={{
+                        left: `${c.x}%`,
+                        animation: `coinpop 1100ms ease-out ${c.d}ms forwards`,
+                        transform: `scale(${c.s})`,
+                      }}
+                    />
+                  ))}
+                  <div className="relative animate-[pulse_900ms_ease-in-out_infinite] text-center">
+                    <div className="font-display text-3xl font-black tracking-tight text-gold drop-shadow-[0_0_30px_rgba(245,194,75,0.6)] sm:text-5xl">
+                      {th ? "ฟรีสปิน!" : "FREE SPINS!"}
+                    </div>
+                    <div className="mt-1 font-mono text-lg font-extrabold text-white sm:text-2xl">
+                      {fsTotal} {th ? "หมุน" : "spins"}
+                    </div>
+                    <div className="mt-1 text-[10px] font-semibold uppercase tracking-[0.2em] text-white/50">
+                      {th ? "ตัวคูณที่เก็บได้สะสมจนจบฟีเจอร์" : "collected multipliers stack until the end"}
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {activeHit && !popping && (
                 <svg
                   viewBox="0 0 500 300"
                   preserveAspectRatio="none"
@@ -491,68 +665,76 @@ export function DragonSlot() {
               )}
 
               <div className="grid grid-cols-5 gap-1 sm:gap-1.5">
-                {Array.from({ length: 5 }).map((_, reel) => {
-                  const isWildReel = expanded.includes(reel);
-                  return (
-                    <div key={reel} className="flex flex-col gap-1 sm:gap-1.5">
-                      {Array.from({ length: 3 }).map((__, row) => {
-                        const spinning = phase === "spinning";
-                        const isLanded = landed.has(reel) || phase === "free" || phase === "settle";
-                        const lit = phase !== "spinning" && litCells.has(`${reel}-${row}`);
-                        return (
-                          <div
-                            key={row}
-                            className={cn(
-                              "relative aspect-square overflow-hidden rounded-lg border transition-all duration-300",
-                              lit
-                                ? "border-gold/70 bg-gold/10 shadow-[0_0_24px_-6px_rgba(245,194,75,0.85)]"
-                                : "border-white/[0.06] bg-black/50",
-                              isWildReel && "border-gold/40 bg-gold/[0.06]",
-                              spinning && "-translate-y-0.5",
-                            )}
-                          >
-                            {spinning || !isLanded ? (
-                              <RandomCell />
-                            ) : (
-                              <div className={cn("h-full w-full p-1", lit && "scale-[1.06]", isWildReel && "animate-pulse")}>
-                                <CellImage code={cellAt(grid, reel, row)} glowing={lit || isWildReel} />
-                              </div>
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  );
-                })}
+                {Array.from({ length: 5 }).map((_, reel) => (
+                  <div key={reel} className="flex flex-col gap-1 sm:gap-1.5">
+                    {Array.from({ length: 3 }).map((__, row) => {
+                      const spinning = phase === "spinning";
+                      const isLanded = landed.has(reel) || phase === "free" || phase === "settle";
+                      const cell = cellAt(grid, reel, row);
+                      const lit = phase !== "spinning" && !popping && litCells.has(`${reel}-${row}`);
+                      const bust = popping && litCells.has(`${reel}-${row}`);
+                      return (
+                        <div
+                          key={row}
+                          className={cn(
+                            "relative aspect-square overflow-hidden rounded-lg border transition-all duration-300",
+                            lit
+                              ? "border-gold/70 bg-gold/10 shadow-[0_0_24px_-6px_rgba(245,194,75,0.85)]"
+                              : "border-white/[0.06] bg-black/50",
+                            bust && "scale-75 opacity-0",
+                            spinning && "-translate-y-0.5",
+                          )}
+                        >
+                          {spinning || !isLanded ? (
+                            <RandomCell />
+                          ) : (
+                            <div
+                              className={cn(
+                                "h-full w-full p-1 transition-transform duration-200",
+                                lit && "scale-[1.06]",
+                                !popping && "animate-[slotdrop_260ms_ease-out]",
+                              )}
+                            >
+                              <CellImage code={cell} framed={isFramed(cell)} glowing={lit} />
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                ))}
               </div>
             </div>
 
             <div className="mt-3 flex min-h-[1.5rem] items-center justify-center text-center text-[12px] text-white/45">
               {phase === "idle" && !result && (th ? "กดหมุนเพื่อเริ่ม" : "Press spin to start")}
-              {phase === "idle" && result && (
-                Number(result.total_win) > 0 ? (
+              {phase === "idle" && result &&
+                (Number(result.total_win) > 0 ? (
                   <span className="text-gold">
                     {th ? `ได้ ${fmt(Number(result.total_win))} พอยต์` : `Won ${fmt(Number(result.total_win))} points`}
                   </span>
                 ) : (
                   <span>{th ? "ไม่ได้รางวัลรอบนี้" : "No win this time"}</span>
-                )
-              )}
+                ))}
               {phase === "spinning" && (th ? "กำลังหมุน…" : "Spinning…")}
-              {(phase === "reveal" || phase === "settle") && !anticipating && (th ? "…" : "…")}
-              {anticipating && <span className="text-gold">{th ? "ลุ้นอยู่…" : "Anticipation…"}</span>}
+              {(phase === "reveal" || phase === "settle") && (
+                <span>{th ? "น้ำตกกำลังไหล…" : "Cascading…"}</span>
+              )}
+              {winLines.length > 1 && (phase === "reveal" || phase === "free") && (
+                <span className="font-mono text-[11px] text-gold/70">
+                  {th ? "เพย์ไลน์" : "line"} {activeLine + 1}/{winLines.length}
+                </span>
+              )}
               {phase === "free" && (
                 <span className="inline-flex items-center gap-2 text-gold">
                   <Wand2 className="h-3.5 w-3.5" />
-                  {th
-                    ? `ฟรีสปิน ×${fsMult} · ${fmt(Number(result?.free_spins?.[fsIndex - 1]?.win ?? 0))}`
-                    : `Free spin ×${fsMult} · ${fmt(Number(result?.free_spins?.[fsIndex - 1]?.win ?? 0))}`}
+                  {th ? `ฟรีสปิน ×${chainMult}` : `Free spin ×${chainMult}`}
                 </span>
               )}
             </div>
           </div>
 
-          {(phase === "free" || phase === "reveal") && (
+          {phase !== "idle" && (
             <button
               type="button"
               onClick={stop}
@@ -570,14 +752,31 @@ export function DragonSlot() {
               <Coins className="h-3.5 w-3.5 text-gold/70" />
               {th ? "ยอดพอยต์" : "Balance"}
             </div>
+            <div className="mt-2 grid grid-cols-5 gap-1 rounded-xl border border-white/10 bg-black/30 p-1 lg:hidden">
+              {SLOT_META.stakes.map((v) => (
+                <button
+                  key={v}
+                  type="button"
+                  onClick={() => setStake(v)}
+                  disabled={busy}
+                  aria-pressed={stake === v}
+                  className={cn(
+                    "min-h-9 rounded-lg px-1 py-1.5 font-mono text-[10px] font-bold transition disabled:opacity-50",
+                    stake === v ? "bg-violet text-white" : "text-white/50",
+                  )}
+                >
+                  {fmt(v)}
+                </button>
+              ))}
+            </div>
             <div className="mt-1 font-mono text-2xl font-extrabold tabular-nums text-white">
               {typeof balance === "number" ? fmt(balance) : "—"}
             </div>
 
-            <div className="mt-3 text-[11px] font-semibold uppercase tracking-wider text-white/35">
+            <div className="mt-3 hidden text-[11px] font-semibold uppercase tracking-wider text-white/35 lg:block">
               {th ? "เดิมพันต่อหมุน" : "Stake per spin"}
             </div>
-            <div className="mt-1.5 grid grid-cols-5 gap-1 rounded-xl border border-white/10 bg-black/30 p-1">
+            <div className="mt-1.5 hidden grid-cols-5 gap-1 rounded-xl border border-white/10 bg-black/30 p-1 lg:grid">
               {SLOT_META.stakes.map((s) => (
                 <button
                   key={s}
@@ -595,19 +794,38 @@ export function DragonSlot() {
               ))}
             </div>
 
-            <Button onClick={() => spin(false)} disabled={!canSpin} className="mt-3 w-full">
+            <button
+              type="button"
+              onClick={() => setAnte((v) => !v)}
+              aria-pressed={ante}
+              className={cn(
+                "mt-3 hidden w-full items-center justify-between rounded-xl border px-3 py-2 text-[11px] font-bold transition lg:flex",
+                ante
+                  ? "border-gold/40 bg-gold/[0.12] text-gold"
+                  : "border-white/10 bg-black/30 text-white/45 hover:text-white",
+              )}
+            >
+              <span className="inline-flex items-center gap-1.5">
+                <Sparkles className="h-3.5 w-3.5" />
+                {th ? "เดิมพันแบบ Ante (+26%)" : "Ante bet (+26%)"}
+              </span>
+              <span className="font-mono text-[10px]">
+                {ante ? `${fmt(spinCost)}` : `${th ? "ฆ้อง +32%" : "gongs +32%"}`}
+              </span>
+            </button>
+            <Button onClick={() => spin(false)} disabled={!canSpin} className="mt-3 hidden w-full lg:flex">
               {busy
                 ? th
                   ? "กำลังเล่น…"
                   : "In play…"
-                : `${th ? "หมุน" : "Spin"} · ${fmt(stake)} ${th ? "พอยต์" : "pts"}`}
+                : `${th ? "หมุน" : "Spin"} · ${fmt(spinCost)} ${th ? "พอยต์" : "pts"}`}
             </Button>
 
             <button
               type="button"
               onClick={() => spin(true)}
               disabled={!canBuy}
-              className="mt-2 flex w-full items-center justify-center gap-2 rounded-xl border border-gold/30 bg-gold/[0.08] px-3 py-2.5 text-xs font-bold text-gold transition hover:bg-gold/[0.14] disabled:opacity-40"
+              className="mt-2 hidden w-full items-center justify-center gap-2 rounded-xl border border-gold/30 lg:flex bg-gold/[0.08] px-3 py-2.5 text-xs font-bold text-gold transition hover:bg-gold/[0.14] disabled:opacity-40"
             >
               <Wand2 className="h-3.5 w-3.5" />
               {th
@@ -615,8 +833,7 @@ export function DragonSlot() {
                 : `Buy free spins ${SLOT_META.buyCostX}× · ${fmt(stake * SLOT_META.buyCostX)}`}
             </button>
 
-            {/* autoplay + turbo */}
-            <div className="mt-3 grid grid-cols-[1fr_auto] items-center gap-2">
+            <div className="mt-3 hidden grid-cols-[1fr_auto] items-center gap-2 lg:grid">
               <div className="flex items-center gap-1 rounded-xl border border-white/10 bg-black/30 p-1">
                 {auto > 0 ? (
                   <button
@@ -668,8 +885,8 @@ export function DragonSlot() {
             )}
             <p className="mt-3 text-center text-[11px] leading-relaxed text-white/30">
               {th
-                ? `พอยต์ในเกมล้วน ไม่มีการจัดส่งของจริง · ผลทุกหมุนตัดสินบนเซิร์ฟเวอร์ · RTP ${SLOT_META.rtp.toFixed(1)}%`
-                : `Game points only — nothing is shipped · every spin settles server-side · RTP ${SLOT_META.rtp.toFixed(1)}%`}
+                ? `พอยต์ในเกมล้วน ไม่มีการจัดส่งของจริง · ผลทุกหมุนตัดสินบนเซิร์ฟเวอร์ · RTP ออกแบบ ${SLOT_META.rtp.toFixed(1)}% · วัดจริง ${SLOT_META.measured.rtp.toFixed(1)}% จาก ${fmt(SLOT_META.measured.spins)} สปิน`
+                : `Game points only — nothing is shipped · every spin settles server-side · RTP ${SLOT_META.rtp.toFixed(1)}% designed · ${SLOT_META.measured.rtp.toFixed(1)}% measured over ${fmt(SLOT_META.measured.spins)} spins`}
             </p>
           </Card>
 
@@ -684,7 +901,87 @@ export function DragonSlot() {
         </div>
       </div>
 
-      {/* win curtain */}
+      {/* phones: stake, buy feature and spin live within thumb reach */}
+      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-white/10 bg-[#0a0b12]/95 px-3 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 backdrop-blur-md lg:hidden">
+        <div className="mx-auto flex max-w-md items-center gap-2">
+          <button
+            type="button"
+            onClick={() => spin(true)}
+            disabled={!canBuy}
+            aria-label={th ? "ซื้อฟรีสปิน" : "Buy free spins"}
+            className="flex h-12 shrink-0 flex-col items-center justify-center rounded-xl border border-gold/30 bg-gold/[0.08] px-3 leading-none text-gold transition disabled:opacity-40"
+          >
+            <Wand2 className="h-4 w-4" />
+            <span className="mt-0.5 font-mono text-[9px] font-bold">×{SLOT_META.buyCostX}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => spin(false)}
+            disabled={!canSpin}
+            className="h-12 flex-1 rounded-xl bg-violet font-display text-sm font-extrabold text-white shadow-[0_6px_20px_-6px_rgba(124,92,255,0.8)] transition active:scale-[0.98] disabled:opacity-40"
+          >
+            {busy ? (th ? "กำลังเล่น…" : "In play…") : `${th ? "หมุน" : "Spin"} · ${fmt(spinCost)}`}
+          </button>
+          <button
+            type="button"
+            onClick={() => setAnte((v) => !v)}
+            aria-pressed={ante}
+            aria-label={th ? "เดิมพัน Ante" : "Ante bet"}
+            className={cn(
+              "flex h-12 w-11 shrink-0 flex-col items-center justify-center rounded-xl border font-mono text-[9px] font-bold leading-none transition",
+              ante ? "border-gold/40 bg-gold/15 text-gold" : "border-white/10 bg-black/40 text-white/45",
+            )}
+          >
+            <Sparkles className="h-3.5 w-3.5" />
+            <span className="mt-0.5">1.26</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setTurbo((v) => !v)}
+            aria-label={th ? "โหมดเร็ว" : "Turbo"}
+            aria-pressed={turbo}
+            className={cn(
+              "flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border transition",
+              turbo
+                ? "border-gold/40 bg-gold/15 text-gold"
+                : "border-white/10 bg-black/40 text-white/45",
+            )}
+          >
+            <Zap className="h-4 w-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => (auto > 0 ? stop() : startAuto(25))}
+            disabled={!canSpin && auto === 0}
+            aria-label={th ? "อัตโนมัติ" : "Autoplay"}
+            className={cn(
+              "flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border font-mono text-[10px] font-bold transition disabled:opacity-40",
+              auto > 0
+                ? "border-red-400/40 bg-red-500/15 text-red-300"
+                : "border-white/10 bg-black/40 text-white/45",
+            )}
+          >
+            {auto > 0 ? auto : "A"}
+          </button>
+        </div>
+      </div>
+
+      {fsSummary !== null && (
+        <div className="pointer-events-none fixed inset-0 z-40 flex items-center justify-center bg-black/70 backdrop-blur-[2px]">
+          <div className="text-center">
+            <div className="text-[11px] font-bold uppercase tracking-[0.3em] text-white/45">
+              {th ? "จบฟีเจอร์" : "feature complete"}
+            </div>
+            <div className="mt-2 font-display text-4xl font-black text-gold drop-shadow-[0_0_30px_rgba(245,194,75,0.55)] sm:text-6xl">
+              {fmt(fsSummary)}
+            </div>
+            <div className="mt-1 text-xs font-semibold uppercase tracking-[0.25em] text-white/50">
+              {th ? "จากฟรีสปิน" : "from free spins"}
+            </div>
+          </div>
+        </div>
+      )}
+
       {tier && (
         <div className="pointer-events-none fixed inset-0 z-40 flex items-center justify-center">
           <div className="absolute inset-0 bg-black/60 backdrop-blur-[2px]" />
@@ -733,28 +1030,35 @@ export function DragonSlot() {
             ))}
           </div>
 
-          <div className="mt-4 grid gap-2 sm:grid-cols-3">
+          <div className="mt-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
             {[
               {
-                th: "ไวลด์ขยายกลางรีล",
-                en: "Expanding wild",
+                th: "น้ำตก (cascade)",
+                en: "Cascading reels",
                 body: th
-                  ? "ในฟรีสปิน ถ้าไวลด์ลงรีลกลาง รีลกลางทั้งรีลกลายเป็นไวลด์"
-                  : "During free spins a wild on the middle reel expands to fill the whole reel.",
+                  ? "สัญลักษณ์ที่ชนะถูกเก็บออก ตัวที่เหลือตกลงมาและเติมใหม่ แล้วตรวจซ้ำจนกว่าจะไม่ชนะ"
+                  : "Winning symbols are removed, the rest drop and refill, and the grid is checked again.",
               },
               {
-                th: "ตัวคูณไต่ขั้น",
-                en: "Multiplier ladder",
+                th: "ตัวคูณบนกรอบทอง",
+                en: "Frame multipliers",
                 body: th
-                  ? `ฟรีสปินเริ่มที่ ×${SLOT_META.ladder.start} และเพิ่มขึ้นทีละขั้นทุก ${SLOT_META.ladder.step} สปิน สูงสุด ×${SLOT_META.ladder.cap}`
-                  : `Free spins start at ×${SLOT_META.ladder.start} and step up every ${SLOT_META.ladder.step} spins, up to ×${SLOT_META.ladder.cap}.`,
+                  ? `กรอบทองอาจพกตัวคูณ ×2 ถึง ×100 · เก็บเมื่อกรอบทองนั้นติดรางวัล แล้วรวมกันคูณกับยอดทั้งสปินตอนจบ`
+                  : `A frame can carry ×2–×100 · its value is collected only when that framed symbol wins, then the summed multiplier is applied to the whole spin at the end.`,
+              },
+              {
+                th: "กรอบทอง",
+                en: "Gold frames",
+                body: th
+                  ? "รีล 2–4 มีกรอบทอง ถ้ากรอบทองติดรางวัลจะกลายเป็นไวลด์แล้วอยู่ต่อ ไม่ถูกลบ"
+                  : "Reels 2–4 can land gold-framed; a framed symbol that wins turns wild and stays on the grid.",
               },
               {
                 th: "ซื้อฟรีสปิน",
                 en: "Buy the feature",
                 body: th
-                  ? `จ่าย ${SLOT_META.buyCostX} เท่าของเดิมพันเพื่อเข้าฟรีสปินทันที (RTP ของโหมดซื้อ ≈ 96%)`
-                  : `Pay ${SLOT_META.buyCostX}× the stake to enter free spins immediately (buy RTP ≈ 96%).`,
+                  ? `จ่าย ${SLOT_META.buyCostX} เท่าของเดิมพัน เข้าฟรีสปินทันที`
+                  : `Pay ${SLOT_META.buyCostX}× the stake to enter free spins immediately.`,
               },
             ].map((f) => (
               <div key={f.en} className="rounded-xl border border-white/[0.07] bg-black/25 p-3">
@@ -786,8 +1090,8 @@ export function DragonSlot() {
 
           <p className="mt-3 text-[11px] leading-relaxed text-white/35">
             {th
-              ? `ฆ้อง 3/4/5 ตัวที่ไหนก็ได้ → ฟรีสปิน 10/15/20 หมุน · ระหว่างฟรีสปินได้ฆ้องครบ 3 อีกครั้งรับเพิ่ม 5 หมุน (สูงสุด 40) · กำไรสูงสุด ${fmt(SLOT_META.maxWinX)} เท่าของเดิมพัน`
-              : `3/4/5 gongs anywhere → 10/15/20 free spins; 3 gongs during the feature adds 5 more (max 40) · wins are capped at ${fmt(SLOT_META.maxWinX)}× stake`}
+              ? `ฆ้อง 3/4/5 ตัว → ฟรีสปิน 15/17/19 หมุน และได้เพิ่ม 2 หมุนต่อฆ้องที่เกินมา · ระหว่างฟีเจอร์ได้ฆ้องอีกครั้งรับเพิ่มสูงสุด 40 หมุน · ตัวคูณที่เก็บได้ไม่รีเซ็ตจนจบฟีเจอร์ · กำไรสูงสุด ${fmt(SLOT_META.maxWinX)} เท่าของเดิมพัน`
+              : `Feature lands on ${SLOT_META.measured.fsRate.toFixed(2)}% of spins · any win ${SLOT_META.measured.hitRate.toFixed(0)}% · 3/4/5 gongs → 15/17/19 free spins, +2 per extra gong · retriggers up to 40 spins · collected multipliers never reset inside the feature · wins are capped at ${fmt(SLOT_META.maxWinX)}× stake`}
           </p>
         </Card>
       )}

@@ -258,6 +258,21 @@ export const sfx = {
 
   /* ---------------- shared game atoms ---------------- */
 
+  /** Each winning payline gets a step up the scale, the way a cascade cabinet counts them. */
+  line(step = 0) {
+    const scale = [523.25, 587.33, 659.25, 783.99, 880, 1046.5, 1174.66, 1318.5];
+    const f = scale[Math.min(scale.length - 1, Math.max(0, step))];
+    tone(f, 0.1, "triangle", 0.05);
+    tone(f * 2, 0.14, "sine", 0.02, 0.03);
+  },
+
+  /** A cascade landing again: a short rising blip plus a soft coin sparkle. */
+  cascade(step = 1) {
+    tone(392 + Math.min(8, step) * 42, 0.09, "square", 0.032);
+    tone(784 + Math.min(8, step) * 60, 0.12, "sine", 0.016, 0.03);
+    noise(0.06, 0.02, 0.02, { type: "highpass", f0: 4200 });
+  },
+
   /** Short tick (climbing counters, quick picks, needle sweeps). */
   tick() {
     tone(1250, 0.03, "square", 0.028);

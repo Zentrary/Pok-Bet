@@ -1,10 +1,16 @@
 /**
  * "มังกรทองคำ" (Golden Dragon) slot — display metadata only.
  *
- * The maths (weights, paylines, payouts, free spins, the multiplier ladder, the expanding wild)
- * lives in Postgres: see supabase/migrations/20261202001700_round77_slot_features.sql. Nothing
- * here decides an outcome — the numbers below are what the browser needs to draw the paytable and
- * the labels. tcg_slot_public_info() is the server copy; tcg_slot_simulate() is the RTP audit.
+ * The maths lives in Postgres (see supabase/migrations/20261202001800_round78_slot_cascade.sql).
+ * Nothing here decides an outcome: the browser draws the paytable, the ladder and the labels.
+ *
+ * Systems, matching what a modern provider cabinet ships:
+ *   * 5×3, 20 fixed paylines, left-to-right
+ *   * cascading reels — winners are removed, the rest drop, the grid is re-checked
+ *   * multiplier ladder per chain: base ×1→×5, free spins ×2→×20 and it carries across spins
+ *   * gold-framed symbols on reels 2–4 turn into wilds after they win (they stay, the win pays)
+ *   * 3+ scatters → 10 free spins, +2 per extra scatter, retrigger +2 per extra scatter (cap 40)
+ *   * buy the feature for 28× stake
  */
 export type SlotSymbol = {
   code: string;
@@ -17,17 +23,17 @@ export type SlotSymbol = {
 };
 
 export const SLOT_SYMBOLS: SlotSymbol[] = [
-  { code: "coin", image: "/slot/coin.webp", th: "เหรียญทอง", en: "Gold coin", pays: [0.33, 0.84, 2.491], tier: "low" },
-  { code: "lantern", image: "/slot/lantern.webp", th: "โคมแดง", en: "Lantern", pays: [0.33, 0.84, 2.491], tier: "low" },
-  { code: "fan", image: "/slot/fan.webp", th: "พัดหยก", en: "Jade fan", pays: [0.415, 1.0, 3.321], tier: "low" },
-  { code: "cracker", image: "/slot/cracker.webp", th: "ประทัด", en: "Firecracker", pays: [0.5, 1.321, 4.152], tier: "low" },
-  { code: "ingot", image: "/slot/ingot.webp", th: "ทองแท่ง", en: "Gold ingot", pays: [0.67, 1.661, 4.973], tier: "mid" },
-  { code: "koi", image: "/slot/koi.webp", th: "ปลาโกย", en: "Koi", pays: [1.0, 2.491, 8.285], tier: "mid" },
-  { code: "pagoda", image: "/slot/pagoda.webp", th: "เจดีย์", en: "Pagoda", pays: [1.661, 4.973, 16.588], tier: "mid" },
-  { code: "dragon", image: "/slot/dragon.webp", th: "มังกรเขียว", en: "Dragon", pays: [2.491, 8.285, 33.158], tier: "high" },
-  { code: "emperor", image: "/slot/emperor.webp", th: "มังกรจักรพรรดิ", en: "Emperor dragon", pays: [4.973, 16.588, 82.905], tier: "high" },
-  { code: "wild", image: "/slot/wild.webp", th: "ไวลด์ทอง", en: "Golden wild", pays: [3.321, 13.267, 66.335], tier: "special" },
-  { code: "gong", image: "/slot/gong.webp", th: "ฆ้องโชค", en: "Fortune gong", pays: [3.321, 16.588, 82.905], tier: "special" },
+  { code: "coin", image: "/slot/coin.webp", th: "เหรียญทอง", en: "Gold coin", pays: [0.1414, 0.3589, 1.0642], tier: "low" },
+  { code: "lantern", image: "/slot/lantern.webp", th: "โคมแดง", en: "Lantern", pays: [0.1414, 0.3589, 1.0642], tier: "low" },
+  { code: "fan", image: "/slot/fan.webp", th: "พัดหยก", en: "Jade fan", pays: [0.1768, 0.4264, 1.4182], tier: "low" },
+  { code: "cracker", image: "/slot/cracker.webp", th: "ประทัด", en: "Firecracker", pays: [0.213, 0.5642, 1.7736], tier: "mid" },
+  { code: "ingot", image: "/slot/ingot.webp", th: "ทองแท่ง", en: "Gold ingot", pays: [0.2862, 0.7093, 2.1238], tier: "mid" },
+  { code: "koi", image: "/slot/koi.webp", th: "ปลาโกย", en: "Koi", pays: [0.4272, 1.0642, 3.5387], tier: "mid" },
+  { code: "pagoda", image: "/slot/pagoda.webp", th: "เจดีย์", en: "Pagoda", pays: [0.7093, 2.1238, 7.0867], tier: "high" },
+  { code: "dragon", image: "/slot/dragon.webp", th: "มังกรเขียว", en: "Dragon", pays: [1.0642, 3.5387, 14.1641], tier: "high" },
+  { code: "emperor", image: "/slot/emperor.webp", th: "มังกรจักรพรรดิ", en: "Emperor dragon", pays: [2.1238, 7.0867, 35.412], tier: "high" },
+  { code: "wild", image: "/slot/wild.webp", th: "ไวลด์ทอง", en: "Golden wild", pays: [1.4182, 5.6669, 28.3346], tier: "special" },
+  { code: "gong", image: "/slot/gong.webp", th: "ฆ้องโชค", en: "Fortune gong", pays: [1.4182, 7.0867, 35.412], tier: "special" },
 ];
 
 export const SLOT_BY_CODE: Record<string, SlotSymbol> = Object.fromEntries(
@@ -39,45 +45,68 @@ export const SLOT_META = {
   game: "dragon-gold",
   nameTh: "มังกรทองคำ",
   nameEn: "Golden Dragon",
-  rtp: 96.0,
+  rtp: 96.7,
+  /** what the certify harness actually measured, shown next to the design number */
+  measured: { rtp: 95.5, spins: 45000, fsRate: 0.96, hitRate: 41.2 },
   maxWinX: 5000,
   lines: 20,
-  /** free-spin ladder: ×2 for spins 1–6, ×3 for 7–12, ×4 from 13 on */
-  ladder: { start: 2, step: 6, cap: 4 },
-  /** in free spins the middle reel turns wild when a wild lands on it */
-  wildReel: 3,
-  buyCostX: 35,
+  /** gold frames on reels 2–4: 12% of symbols, a third of those carry a value */
+  frameMults: [2, 3, 5, 10, 25, 50, 100],
+  frameMultChance: 0.35,
+  /** 15 free spins for three gongs, +2 each extra, retriggerable, 40 max */
+  fs: { base: 15, perExtra: 2, cap: 40 },
+  /** gold-frame chance per symbol on reels 2, 3, 4 */
+  frameChance: 0.12,
+  buyCostX: 20,
+  /** ante bet: +26% per spin, scatter weight ×1.32 → the feature turns up about twice as often */
+  anteCostX: 1.26,
   minStake: 10,
   maxStake: 5000,
   stakes: [10, 50, 100, 500, 1000],
-  /** UI only: the tiers a round is announced at, as a multiple of the stake */
   tiers: [
-    { at: 100, th: "ชนะมหึมา", en: "EPIC WIN", accent: "#f472b6" },
-    { at: 50, th: "ชนะใหญ่สุด", en: "MEGA WIN", accent: "#a78bfa" },
-    { at: 20, th: "ชนะใหญ่", en: "BIG WIN", accent: "#f5c24b" },
+    { at: 75, th: "ชนะมหึมา", en: "EPIC WIN", accent: "#f472b6" },
+    { at: 30, th: "ชนะใหญ่สุด", en: "MEGA WIN", accent: "#a78bfa" },
+    { at: 10, th: "ชนะใหญ่", en: "BIG WIN", accent: "#f5c24b" },
   ],
 } as const;
 
-export function multiplierForSpin(index: number, ladder = SLOT_META.ladder) {
-  return Math.min(ladder.cap, ladder.start + Math.floor(index / ladder.step));
-}
+export type SlotLineHit = {
+  line: number;
+  symbol: string;
+  count: number;
+  win: number;
+  /** the cells the line covered, e.g. `["koi*10", "wild", ...]` */
+  cells?: string[];
+};
 
-export type SlotLineHit = { line: number; symbol: string; count: number; win: number };
+export type SlotStep = {
+  grid: string[];
+  lines: SlotLineHit[];
+  /** frame values collected up to and including this step */
+  collected?: number;
+};
+
+export type SlotBaseResult = {
+  steps: SlotStep[];
+  win: number;
+  raw_win?: number;
+  collected?: number;
+  scatter: number;
+  cascades?: number;
+  transformed?: number;
+};
 
 export type SlotFreeSpin = {
   grid: string[];
+  steps: SlotStep[];
   win: number;
-  mult: number;
+  raw_win?: number;
+  collected?: number;
+  /** the multiplier this spin was paid at — the running total of every collected frame */
+  run_mult?: number;
   scatter: number;
-  lines: SlotLineHit[];
-  wild_reels?: number[];
-};
-
-export type SlotGridResult = {
-  win: number;
-  scatter: number;
-  lines: SlotLineHit[];
-  wild_reels?: number[];
+  cascades?: number;
+  transformed?: number;
 };
 
 export type SlotSpinResult = {
@@ -88,20 +117,27 @@ export type SlotSpinResult = {
   cost: number;
   buy: boolean;
   base_grid: string[];
-  base: SlotGridResult;
+  base: SlotBaseResult;
   free_spins: SlotFreeSpin[];
-  fs_multiplier: number;
-  ladder?: { start: number; step: number; cap: number };
+  ante?: boolean;
   total_win: number;
   won: boolean;
   balance?: number;
   replayed?: boolean;
 };
 
-/** grid is reel-major: index r*3+c */
+/** grid is reel-major; a cell is `koi`, `koi*` (framed) or `koi*10` (framed, worth ×10) */
 export function cellAt(grid: string[], reel: number, row: number) {
   return grid[reel * 3 + row] ?? "coin";
 }
+export const symOf = (cell: string) => cell.split("*")[0];
+export const isFramed = (cell: string) => cell.includes("*");
+/** the multiplier a framed symbol is carrying, or 0 */
+export const frameMult = (cell: string) => {
+  const part = cell.split("*")[1];
+  const n = part ? Number(part) : 0;
+  return Number.isFinite(n) ? n : 0;
+};
 
 /** must match public.tcg_slot_lines() in Postgres */
 export const SLOT_LINES = [

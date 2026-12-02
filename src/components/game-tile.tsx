@@ -91,8 +91,8 @@ export function GameTile({ game, className }: { game: GameEntry; className?: str
       tag: th ? "สล็อต · ฟรีสปิน" : "SLOT · FREE SPINS",
       title: th ? "มังกรทองคำ" : "Golden Dragon",
       blurb: th
-        ? "5×3 · 20 เพย์ไลน์ · RTP 96% · ไวลด์ขยายรีลกลาง + ตัวคูณไต่ขั้น ×2→×4 ถึง 5,000 เท่า"
-        : "5×3 · 20 lines · 96% RTP · expanding wild + ×2→×4 multiplier ladder, up to 5,000×.",
+        ? "5×3 · 20 เพย์ไลน์ · น้ำตก + กรอบทองกลายไวลด์ + ตัวคูณไต่ขั้นถึง ×20 · สูงสุด 5,000 เท่า"
+        : "5×3 · 20 lines · cascades, gold frames that turn wild, multiplier ladder to ×20, up to 5,000×.",
     },
     lootbox: {
       tag: th ? "พอยต์ · เปิดกล่องสุ่ม" : "POINTS · CASE OPENING",
