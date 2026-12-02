@@ -736,7 +736,7 @@ export function TradeUpGame() {
             {(demo ? demoRounds : history).length === 0 ? (
               <p className="mt-3 text-center text-[11px] text-white/55">{th ? "ยังไม่มีประวัติ" : "No rounds yet"}</p>
             ) : (
-              <div className="mt-2 space-y-1">
+              <div className="scroll-slim mt-2 max-h-40 space-y-1 overflow-y-auto overscroll-contain pr-0.5">
                 {(demo ? demoRounds : history).map((row, index) => (
                   <div
                     key={`${row.created_at}-${index}`}

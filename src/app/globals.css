@@ -143,6 +143,13 @@ h1, h2, h3, h4, .font-display {
 .no-scrollbar::-webkit-scrollbar { display: none; }
 .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
 
+/* Slim themed scrollbar for bounded inner scrollers (e.g. recent-rounds lists
+   that must scroll in place instead of stretching the page). */
+.scroll-slim { scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.16) transparent; }
+.scroll-slim::-webkit-scrollbar { width: 5px; height: 5px; }
+.scroll-slim::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.16); border-radius: 999px; }
+.scroll-slim::-webkit-scrollbar-track { background: transparent; }
+
 @keyframes float-up {
   from { opacity: 0; transform: translateY(14px); }
   to { opacity: 1; transform: translateY(0); }
