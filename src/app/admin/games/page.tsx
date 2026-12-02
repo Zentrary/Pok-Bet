@@ -1,8 +1,10 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { ArrowRight, ExternalLink } from "lucide-react";
+import { ArrowRight, ExternalLink, PackagePlus } from "lucide-react";
+import { CreateBoxModal } from "@/components/admin-create-box-modal";
 import { supabase } from "@/lib/supabase";
 import { useI18n } from "@/lib/i18n";
 import { Card } from "@/components/ui";
@@ -20,7 +22,9 @@ import { GAMES, type GameEntry } from "@/components/admin-games-registry";
 export default function AdminGames() {
   const { t, lang } = useI18n();
   const th = lang === "th";
+  const router = useRouter();
   const [enabled, setEnabled] = useState<Record<string, boolean>>({});
+  const [createOpen, setCreateOpen] = useState(false);
 
   useEffect(() => {
     const keys = GAMES.map((g) => g.keys.find((k) => k.endsWith("_enabled"))).filter(Boolean) as string[];
@@ -113,13 +117,33 @@ export default function AdminGames() {
                   <h2 className="font-display text-base font-extrabold leading-none">{section.title}</h2>
                   <p className="mt-1 text-xs text-white/35">{section.sub}</p>
                 </div>
-                <span className="text-[11px] font-medium text-white/25">{list.length}</span>
+                <div className="flex items-center gap-2.5">
+                  {section.category === "boxes" && (
+                    <button
+                      type="button"
+                      onClick={() => setCreateOpen(true)}
+                      className="inline-flex items-center gap-1.5 rounded-[10px] bg-violet px-3 py-2 text-xs font-bold text-white shadow-[0_8px_24px_-10px_rgba(124,92,255,0.9)] transition hover:brightness-110"
+                    >
+                      <PackagePlus className="h-3.5 w-3.5" /> {th ? "สร้างกล่องใหม่" : "New box"}
+                    </button>
+                  )}
+                  <span className="text-[11px] font-medium text-white/25">{list.length}</span>
+                </div>
               </div>
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{list.map(gameCard)}</div>
             </section>
           );
         })}
       </div>
+
+      <CreateBoxModal
+        open={createOpen}
+        onClose={() => setCreateOpen(false)}
+        onCreated={(box) => {
+          setCreateOpen(false);
+          router.push(`/admin/games/lootbox?box=${box.id}`);
+        }}
+      />
     </div>
   );
 }
