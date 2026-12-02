@@ -14,6 +14,7 @@ import { useI18n } from "@/lib/i18n";
 import { supabase } from "@/lib/supabase";
 import { fmt, uid } from "@/lib/utils";
 import { sfx } from "@/lib/sound";
+import { cashOutEstimate, chartX, chartY, CRASH_STEP_MS, displayFromMultiplier } from "@/lib/crash-display";
 import { useGameConfig, useRoundHistory } from "@/lib/use-game-config";
 
 /**
@@ -34,7 +35,7 @@ import { useGameConfig, useRoundHistory } from "@/lib/use-game-config";
 
 // CHANGED (Round 48): rounds are clock-driven (migration 20261130001200) — one step every
 // STEP_MS of server time, animated continuously; POLL_MS is only the bust-oracle cadence.
-const STEP_MS = 100;
+const STEP_MS = CRASH_STEP_MS;
 const POLL_MS = 400;
 
 type CrashStart = {
@@ -232,10 +233,12 @@ export function CrashGame() {
   const stakeValue = points;
   // CHANGED: the counter counts up from 0.00 (owner request). The server's payout multiplier is
   // 1 + shown and still starts at ×1.00 under the hood — only the display baseline moved.
-  const shown = Math.max(0, shownMult - 1);
-  // the server pays floor(stake × multiplier); mirror its rounding rather than the display string.
-  // Uses the animated value so the "cash out now" amount climbs smoothly with the counter.
-  const potential = Math.floor(Math.round(stakeValue * shownMult * 10000) / 10000);
+  const shown = displayFromMultiplier(shownMult);
+  // CHANGED (item 4): "cash out now" is an ESTIMATE derived from the same two decimals the
+  // player reads, not from the raw interpolation. The server settles on its own clock step, so
+  // the amount it pays can differ by at most one step (≤1% of the stake); the cash-out result
+  // panel shows the settled figure. See src/lib/crash-display.ts.
+  const potential = cashOutEstimate(stakeValue, shownMult);
   const edge = Number(config.crash_edge_percent || 3);
   useEffect(() => {
     edgeRef.current = edge;
@@ -325,7 +328,8 @@ export function CrashGame() {
       aliveRef.current = false;
       clearPoll();
       const stake = demoStakeRef.current;
-      const payout = Math.floor(Math.round(stake * mult * 10000) / 10000);
+      // the demo can be exact: it pays the same number the board showed
+      const payout = cashOutEstimate(stake, mult);
       demoGain(payout);
       setCashed({ ok: true, status: "cashed", step: 0, multiplier: mult, stake_value: stake, payout_points: payout, balance: 0 });
       setMultiplier(mult);
@@ -359,10 +363,9 @@ export function CrashGame() {
         push(th ? "รอตัวคูณขึ้นก่อนค่อยถอน" : "Let the multiplier climb first", "error");
         return;
       }
+      // CHANGED (item 4): a failed request does not mean the round died. Keep it alive so the
+      // player can retry and the poll keeps watching, instead of faking a bust that never was.
       push(th ? "ถอนไม่สำเร็จ กรุณาลองใหม่" : "Cash-out failed, try again", "error");
-      // the round may still be alive; let the server settle it on the next start
-      aliveRef.current = false;
-      setPhase("busted");
       return;
     }
     const payload = data as CrashCashout;
@@ -472,7 +475,8 @@ export function CrashGame() {
     // CHANGED (Round 48): the auto cash-out target now SURVIVES the start — it used to be
     // wiped here, which is why auto cash-out never fired and everyone had to press by hand.
     setPhase("running");
-    setWallet((w) => (w === null ? w : w - points));
+    // trust the balance the server returned for the round it just took
+    setWallet((w) => (typeof payload.balance === "number" ? payload.balance : w === null ? w : w - points));
     sfx.bet();
     // CHANGED (Round 48): no step chain anymore — the animator runs on the server clock
     // (effect below) and a light poll asks the server oracle whether the round has busted.
@@ -615,19 +619,21 @@ export function CrashGame() {
   const MILESTONES = [0.5, 1, 2, 3, 5, 10, 20].filter((m) => m < capDisp);
   const ladderPct = (v: number) =>
     Math.min(100, (Math.log1p(Math.max(0, v)) / Math.log1p(capDisp)) * 100);
-  const nextMilestone = MILESTONES.find((m) => m > shown);
-  // a dashed preview of the curve while idle, so the stage is never an empty box
-  const ghostPath = (() => {
+  // CHANGED (item 4): the ghost preview now uses the same linear value axis as the live
+  // chart (it used to be squeezed onto a log axis against a fixed ×2.40 ceiling, so the idle
+  // preview and the round it announced drew two different shapes). Its ceiling is the value
+  // the curve actually reaches after 26 s.
+  const ghost = (() => {
     const g = 1 / (1 - edge / 100);
+    const ceiling = Math.pow(g, 26) - 1;
     const pts: string[] = [];
     for (let sec = 0; sec <= 26; sec += 1) {
       const d = Math.pow(g, sec) - 1;
-      const x = (sec / 26) * 100;
-      const y = 57 - (Math.log1p(d) / Math.log1p(2.4)) * 50;
-      pts.push(`${sec === 0 ? "M" : "L"} ${x.toFixed(1)} ${y.toFixed(1)}`);
+      pts.push(`${sec === 0 ? "M" : "L"} ${chartX(sec, 0, 26).toFixed(1)} ${chartY(d, ceiling).toFixed(1)}`);
     }
-    return pts.join(" ");
+    return { path: pts.join(" "), ceiling, endY: chartY(ceiling, ceiling) };
   })();
+  const nextMilestone = MILESTONES.find((m) => m > shown);
 
   return (
     <div className="relative mx-auto w-full px-3 py-4 sm:px-4">
@@ -701,8 +707,8 @@ export function CrashGame() {
           {phase === "idle" && (
             <div className="pointer-events-none absolute inset-x-4 bottom-24 top-20 opacity-40" aria-hidden>
               <svg className="h-full w-full" viewBox="0 0 100 60" preserveAspectRatio="none">
-                <path d={ghostPath} fill="none" stroke="#22d3ee" strokeOpacity="0.55" strokeWidth="2" strokeDasharray="4 3" vectorEffect="non-scaling-stroke" strokeLinecap="round" />
-                <circle cx="100" cy={57 - (Math.log1p(Math.pow(1 / (1 - edge / 100), 26) - 1) / Math.log1p(2.4)) * 50} r="1.8" fill="#67e8f9" />
+                <path d={ghost.path} fill="none" stroke="#22d3ee" strokeOpacity="0.55" strokeWidth="2" strokeDasharray="4 3" vectorEffect="non-scaling-stroke" strokeLinecap="round" />
+                <circle cx="100" cy={ghost.endY} r="1.8" fill="#67e8f9" />
               </svg>
             </div>
           )}
@@ -755,16 +761,16 @@ export function CrashGame() {
 
           {/* CHANGED: a real sampled curve, not a decorative arc. The animator records
               { t, d } points ~30x/s (d = displayed multiplier, 0.00-based); x is a scrolling
-              26-second window and y is log-scaled against a ceiling that only grows with the
-              peak, so the exponential climb reads slow-then-fast and never rescales in jumps. */}
+              26-second window. CHANGED (item 4): y is now a LINEAR value axis — on the old log
+              axis the exponential climb was drawn as an almost straight line. The ceiling still
+              only grows with the peak, so the shape does not jump around mid-round. */}
           {phase !== "idle" && (() => {
             const pts = chartPts;
             const lastT = pts.length ? pts[pts.length - 1].t : 0;
-            const t1 = Math.max(26, lastT);
-            const t0 = t1 - 26;
+            const t0 = Math.max(0, lastT - 26);
             const dMax = Math.max(1, (peak - 1) * 1.18, shown * 1.05);
-            const yOf = (d: number) => 57 - (Math.log1p(Math.max(0, d)) / Math.log1p(dMax)) * 50;
-            const xOf = (t: number) => ((t - t0) / 26) * 100;
+            const yOf = (d: number) => chartY(d, dMax);
+            const xOf = (t: number) => chartX(t, t0, 26);
             const visible = pts.filter((p) => p.t >= t0);
             const line = visible
               .map((p, i) => `${i === 0 ? "M" : "L"} ${xOf(p.t).toFixed(2)} ${yOf(p.d).toFixed(2)}`)
@@ -1009,10 +1015,15 @@ export function CrashGame() {
                     </div>
                     <div className="mt-4 w-full max-w-xs rounded-xl border border-emerald-400/25 bg-emerald-400/[0.07] px-3 py-2">
                       <div className="text-[9px] uppercase tracking-wider text-emerald-200/50">
-                        {th ? "ถอนตอนนี้ได้" : "cash out now"}
+                        {th ? "ถอนตอนนี้ได้ (ประมาณการ)" : "cash out now (estimate)"}
                       </div>
                       <div className="font-display text-xl font-extrabold tabular-nums text-emerald-300">
-                        {fmt(potential)}
+                        ≈ {fmt(potential)}
+                      </div>
+                      <div className="mt-0.5 text-[9px] leading-3 text-emerald-200/45">
+                        {th
+                          ? "ยอดจริงคิดจากเวลาที่เซิร์ฟเวอร์ได้รับคำขอ อาจต่างไม่เกิน 1%"
+                          : "Final amount uses the server's clock at request time, within ~1%"}
                       </div>
                     </div>
                     {nextMilestone !== undefined && (
@@ -1059,6 +1070,13 @@ export function CrashGame() {
                         <span className="ml-2 text-white/55">({th ? "สูงสุดที่ไปถึง" : "peak"} ×{Math.max(0, peak - 1).toFixed(2)})</span>
                       )}
                     </p>
+                    {!demo && (
+                      <p className="mt-1 text-[9.5px] leading-4 text-emerald-200/50">
+                        {th
+                          ? "ยอดนี้คือผลตัดสินจริงจากเซิร์ฟเวอร์ ตามเวลาที่คำขอถอนไปถึง"
+                          : "Settled by the server at the time the cash-out arrived"}
+                      </p>
+                    )}
                     {/* CHANGED: no "play again" button — the board resets itself (drain bar) */}
                     <div className="mx-auto mt-3 w-44">
                       <div className="h-1 overflow-hidden rounded-full bg-white/10">
@@ -1149,6 +1167,9 @@ export function CrashGame() {
                 accent="#22d3ee"
                 min={config.min_points}
                 max={Math.min(maxStake, effectiveBalance ?? maxStake)}
+                // CHANGED (item 4): Crash had no way to clear the stake — every other game
+                // has ½ / 2× / MAX but this one only had a field. Only this board passes it.
+                onClear={() => setPointsText("")}
               />
             </div>
 
@@ -1233,7 +1254,9 @@ export function CrashGame() {
               <p className="mt-1.5 text-[10px] text-amber-200/80">
                 {tooSmall
                   ? th ? `ขั้นต่ำ ${config.min_points} พอยต์` : `Minimum ${config.min_points} points`
-                  : th ? `สูงสุด ${fmt(Math.min(maxStake, wallet ?? maxStake))}` : `Maximum ${fmt(Math.min(maxStake, wallet ?? maxStake))}`}
+                  : th
+                    ? `สูงสุด ${fmt(Math.min(maxStake, effectiveBalance ?? maxStake))}`
+                    : `Maximum ${fmt(Math.min(maxStake, effectiveBalance ?? maxStake))}`}
               </p>
             )}
 

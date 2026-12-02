@@ -31,7 +31,7 @@ import { PriceFilterBar, type PriceRange, type PriceSort } from "@/components/pr
 import { FilterDrawer } from "@/components/filter-drawer";
 import { useConfirm } from "@/components/confirm";
 import { useAuth, useToast } from "@/components/providers";
-import { Badge, Button, Card, Input, Select, Skeleton } from "@/components/ui";
+import { Badge, Button, Card, Input, Select, Skeleton, useBodyScrollLock } from "@/components/ui";
 import { useI18n } from "@/lib/i18n";
 import { supabase } from "@/lib/supabase";
 import { fmt, uid } from "@/lib/utils";
@@ -406,6 +406,8 @@ export function CardUpgradeGame() {
 
   // The gate shows on entry and again if a player dismisses it without answering "yes".
   const showAgeGate = !demo && Boolean(profile && config.enabled && ageGate.ready && !ageGate.confirmed);
+  // CHANGED: lock only when the age dialog is actually rendered, not during loading.
+  useBodyScrollLock(showAgeGate && !authLoading && !configLoading);
 
   const canPlay = demo
     ? Boolean(
@@ -860,7 +862,7 @@ export function CardUpgradeGame() {
       {/* One-time age gate: asked when entering the game, then remembered per account. */}
       {showAgeGate && (
         <div className="fixed inset-0 z-[93] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="age-gate-title">
-          <div className="animate-up w-full max-w-sm rounded-2xl border border-white/12 bg-[#13161f] p-5 shadow-[0_40px_120px_-40px_rgba(0,0,0,0.95)]">
+          <div className="animate-up max-h-[92dvh] w-full max-w-sm overflow-y-auto overscroll-contain touch-pan-y touch-pinch-zoom rounded-2xl border border-white/12 bg-[#13161f] p-5 shadow-[0_40px_120px_-40px_rgba(0,0,0,0.95)]">
             <div className="flex items-center gap-2.5">
               <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-gold/25 bg-gold/10 text-gold">
                 <ShieldQuestion className="h-4 w-4" />
@@ -1124,8 +1126,8 @@ export function CardUpgradeGame() {
             </div>
           </div>
 
-          {/* CHANGED: the middle content scrolls inside the column; the CTA below is a fixed
-              footer so the yellow button is always on screen (it used to be clipped). */}
+          {/* CHANGED: the middle content scrolls inside the column; the action lives in the
+              board-wide sticky footer so it remains reachable while the other columns scroll. */}
           <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4 pt-5">
             <UpgradeDial
               chance={pending ? pending.attempt.chance : estimatedChance}
@@ -1244,25 +1246,6 @@ export function CardUpgradeGame() {
 
           </div>
 
-          {/* CHANGED: CTA pinned as a column footer — always visible, never clipped below fold */}
-          <div className="shrink-0 border-t border-white/[0.07] p-3">
-            <Button
-              className="w-full"
-              variant="gold"
-              size="lg"
-              loading={busy}
-              disabled={!canPlay}
-              onClick={() => {
-                if (profile && config.enabled && ageGate.ready && !ageGate.confirmed) {
-                  setAgeGate({ ready: true, confirmed: false });
-                  return;
-                }
-                void attemptUpgrade();
-              }}
-            >
-              <Zap className="h-4 w-4" /> {t("games.upgrade.submit")}
-            </Button>
-          </div>
         </Card>
 
         {/* ---------- target cards ---------- */}
@@ -1468,6 +1451,27 @@ export function CardUpgradeGame() {
         </Card>
       </div>
 
+      {/* CHANGED: one board-wide action stays in view on mobile and desktop, including safe areas. */}
+      <div className="sticky bottom-0 z-40 -mx-3 mt-3 shrink-0 border-t border-white/[0.07] bg-[#0c0e14]/95 px-3 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-sm sm:-mx-4 sm:px-4 lg:mx-0 lg:border-0 lg:bg-transparent lg:px-0 lg:pb-0">
+        <div className="mx-auto w-full lg:max-w-[340px]">
+          <Button
+            className="w-full"
+            variant="gold"
+            size="lg"
+            loading={busy}
+            disabled={!canPlay}
+            onClick={() => {
+              if (!demo && profile && config.enabled && ageGate.ready && !ageGate.confirmed) {
+                setAgeGate({ ready: true, confirmed: false });
+                return;
+              }
+              void attemptUpgrade();
+            }}
+          >
+            <Zap className="h-4 w-4" /> {t("games.upgrade.submit")}
+          </Button>
+        </div>
+      </div>
     </div>
   );
 }

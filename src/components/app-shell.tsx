@@ -17,8 +17,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const { profile, balance, isStaff, signOut } = useAuth();
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
+  const [drawerScrollY, setDrawerScrollY] = useState<number | undefined>();
   const [sound, setSound] = useState(true);
-  useBodyScrollLock(open);
+  useBodyScrollLock(open, drawerScrollY);
   const [maintenance, setMaintenance] = useState<{ active: boolean; message: string | null }>({ active: false, message: null });
   const [logoUrl, setLogoUrl] = useState<string | null>(null);
   const [logoBroken, setLogoBroken] = useState(false);
@@ -35,6 +36,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     setOpen(false);
     setMenuOpen(false);
   }, [pathname]);
+  // CHANGED: a hidden mobile drawer must not leave the desktop page locked.
+  useEffect(() => {
+    const closeOnDesktop = () => {
+      if (window.matchMedia("(min-width: 64rem)").matches) setOpen(false);
+    };
+    window.addEventListener("resize", closeOnDesktop);
+    return () => window.removeEventListener("resize", closeOnDesktop);
+  }, []);
   useEffect(() => {
     void supabase
       .from("tcg_settings")
@@ -223,7 +232,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             )}
 
             <button
-              onClick={() => setOpen((o) => !o)}
+              onClick={() => {
+                // CHANGED: capture before expanding the header changes scroll anchoring.
+                if (!open) setDrawerScrollY(window.scrollY);
+                setOpen((o) => !o);
+              }}
               className="flex h-9 w-9 items-center justify-center rounded-lg text-white/70 hover:bg-white/5 lg:hidden"
               aria-label="menu"
             >
@@ -233,7 +246,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
 
         {open && (
-          <div className="max-h-[calc(100dvh-4rem)] overflow-y-auto overscroll-contain touch-pan-y border-t border-white/8 bg-[#07080b] px-4 pb-4 lg:hidden">
+          <div
+            className="max-h-[calc(100dvh-4rem)] overflow-y-auto overscroll-contain touch-pan-y border-t border-white/8 bg-[#07080b] px-4 pb-4 lg:hidden"
+            onClickCapture={(event) => {
+              // CHANGED: unlock before a drawer link navigates so the new page can scroll normally.
+              if (event.target instanceof Element && event.target.closest("a[href]")) setOpen(false);
+            }}
+          >
             <nav className="grid gap-1 py-2">
               {links.map((l) => (
                 <Link

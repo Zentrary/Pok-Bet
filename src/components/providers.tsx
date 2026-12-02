@@ -6,7 +6,7 @@ import { LogOut, ShieldAlert, UserX } from "lucide-react";
 import { supabase, type Profile } from "@/lib/supabase";
 import { I18nProvider, useI18n } from "@/lib/i18n";
 import { ConfirmProvider } from "@/components/confirm";
-import { Button } from "@/components/ui";
+import { Button, useBodyScrollLock } from "@/components/ui";
 
 type Toast = { id: string; message: string; kind: "success" | "error" | "info" };
 
@@ -76,6 +76,8 @@ type GuardMsg = { kind: "intruder" | "victim" | "kicked"; at: string | null };
 function SessionGuard({ uid }: { uid: string | null }) {
   const { lang } = useI18n();
   const [msg, setMsg] = useState<GuardMsg | null>(null);
+  // CHANGED: session alerts lock the page just like other modal dialogs.
+  useBodyScrollLock(Boolean(msg));
   const shownIntrusion = useRef<string | null>(null);
 
   useEffect(() => {
@@ -164,7 +166,7 @@ function SessionGuard({ uid }: { uid: string | null }) {
 
   return (
     <div className="fixed inset-0 z-[130] flex items-center justify-center bg-black/75 p-4 backdrop-blur-md" role="alertdialog" aria-modal="true">
-      <div className="animate-up w-full max-w-sm rounded-3xl border border-white/12 bg-[#0c0e14] p-6 text-center shadow-[0_40px_120px_-40px_rgba(0,0,0,0.95)]">
+      <div className="animate-up max-h-[92dvh] w-full max-w-sm overflow-y-auto overscroll-contain touch-pan-y touch-pinch-zoom rounded-3xl border border-white/12 bg-[#0c0e14] p-6 text-center shadow-[0_40px_120px_-40px_rgba(0,0,0,0.95)]">
         <span className={`mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border ${copy.tone}`}>
           <copy.icon className="h-6 w-6" />
         </span>

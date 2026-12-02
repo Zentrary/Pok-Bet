@@ -25,6 +25,7 @@ export function StakeAmountInput({
   presets = [100, 500, 1000, 5000],
   label,
   compact = false,
+  onClear,
 }: {
   /** the raw text in the field (games keep their own `pointsText` state) */
   value: string;
@@ -40,6 +41,11 @@ export function StakeAmountInput({
   presets?: number[];
   label?: string;
   compact?: boolean;
+  /**
+   * CHANGED: optional "clear the bet" button inside the field. Only rendered when a caller
+   * passes it, so games that do not want one keep exactly the previous control.
+   */
+  onClear?: () => void;
 }) {
   const amount = Math.max(0, Math.floor(Number(value) || 0));
   const clampMax = (n: number) => (max !== undefined ? Math.min(n, Math.max(0, Math.floor(max))) : n);
@@ -91,6 +97,21 @@ export function StakeAmountInput({
           placeholder={min !== undefined ? String(min) : "0"}
           aria-label={label ?? (th ? "จำนวนเดิมพัน" : "Stake amount")}
         />
+        {onClear && (
+          <button
+            type="button"
+            disabled={disabled || value === ""}
+            onClick={() => {
+              sfx.click();
+              onClear();
+            }}
+            aria-label={th ? "ล้างจำนวนเดิมพัน" : "Clear the stake"}
+            title={th ? "ล้างจำนวนเดิมพัน" : "Clear the stake"}
+            className="flex w-9 shrink-0 items-center justify-center border-l border-white/10 text-base font-bold text-white/45 transition hover:bg-white/[0.06] hover:text-white disabled:opacity-30"
+          >
+            ×
+          </button>
+        )}
         <div className="flex shrink-0 flex-col border-l border-white/10">
           <button
             type="button"

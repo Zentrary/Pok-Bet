@@ -199,6 +199,7 @@ export function StakeBuilder({
   refreshSignal = 0,
   cardsOnly = false,
   autoTier = false,
+  selectableTiers,
 }: {
   userId: string | null;
   config: StakeConfig;
@@ -224,6 +225,8 @@ export function StakeBuilder({
   cardsOnly?: boolean;
   /** CHANGED: auto-detect the tier from the first picked card and lock the rest to it (trade-up) */
   autoTier?: boolean;
+  /** Optional allow-list for auto-tier games; other games keep their existing picker behaviour. */
+  selectableTiers?: readonly string[];
 }) {
   const { lang } = useI18n();
   const th = lang === "th";
@@ -306,13 +309,13 @@ export function StakeBuilder({
   useEffect(() => {
     void Promise.all([
       supabase.from("tcg_rarity_tiers").select("code,name_th,name_en,color").order("sort_order", { ascending: true }),
-      userId ? supabase.from("tcg_wallets").select("balance_points").eq("user_id", userId).maybeSingle() : Promise.resolve({ data: null }),
+      !cardsOnly && userId ? supabase.from("tcg_wallets").select("balance_points").eq("user_id", userId).maybeSingle() : Promise.resolve({ data: null }),
     ]).then(([tierResult, walletResult]) => {
       setTiers((tierResult.data as typeof tiers | null) ?? []);
       const balance = (walletResult.data as { balance_points: number } | null)?.balance_points;
       setWallet(balance === undefined || balance === null ? null : Number(balance));
     });
-  }, [userId, bonusFlash]);
+  }, [userId, bonusFlash, cardsOnly]);
 
   const emit = useCallback(
     (nextIds: string[], rawPoints: number, registry: typeof known = known) => {
@@ -321,8 +324,8 @@ export function StakeBuilder({
       const picked = nextIds
         .map((id) => ({ id, ...(registry[id] ?? { value: 0, name: "", image_small: null, image_large: null }) }))
         .filter((row) => row.name !== "" || row.value > 0);
-      // CHANGED: the tier of the selection is whatever tier the picked cards share (auto-detected).
-      const detectedTier = picked.find((row) => row.tier)?.tier ?? null;
+      // CHANGED: Postgres treats a null rarity as common; the first selected card locks the tier.
+      const detectedTier = autoTier && picked.length ? (picked[0].tier ?? "common") : picked.find((row) => row.tier)?.tier ?? null;
       const cardValueRaw = picked.reduce((sum, row) => sum + row.value, 0);
       const cardValue = Math.round(cardValueRaw * (1 + config.card_bonus_percent / 100));
       const stakeValue = cardValue + Math.max(0, nextPoints);
@@ -332,6 +335,8 @@ export function StakeBuilder({
       if (stakeValue > config.max_value) issues.push("STAKE_ABOVE_MAX");
       if (wallet !== null && nextPoints > wallet) issues.push("INSUFFICIENT_POINTS");
       if (nextIds.length > maxCards) issues.push("TOO_MANY_CARDS");
+      if (autoTier && picked.some((row) => (row.tier ?? "common") !== detectedTier)) issues.push("MIXED_TIERS");
+      if (autoTier && detectedTier && selectableTiers && !selectableTiers.includes(detectedTier)) issues.push("TOP_TIER");
       onChange({
         vaultIds: nextIds,
         points: nextPoints,
@@ -351,7 +356,7 @@ export function StakeBuilder({
         })),
       });
     },
-    [cardsOnly, config.card_bonus_percent, config.max_value, config.min_points, known, maxCards, onChange, wallet],
+    [autoTier, cardsOnly, config.card_bonus_percent, config.max_value, config.min_points, known, maxCards, onChange, selectableTiers, wallet],
   );
 
   // Learn the value of every card that appears, then re-price the current selection with it.
@@ -366,12 +371,14 @@ export function StakeBuilder({
             name: row.card_name,
             image_small: row.image_small,
             image_large: row.image_large,
+            // CHANGED: retain rarity when this cache refreshes so auto-tier survives paging/repricing.
+            ...(autoTier ? { tier: row.rarity_tier ?? "common" } : {}),
           };
         });
         return next;
       });
     });
-  }, [rows]);
+  }, [rows, autoTier]);
 
   // re-price whenever the registry grows (a card selected earlier finally has a value)
   const selectionKey = value.vaultIds.join(",");
@@ -386,7 +393,8 @@ export function StakeBuilder({
     const has = selected.has(row.id);
     // CHANGED: in autoTier mode the first card picked locks the round to its tier — tapping a
     // card of another tier is refused here (the server would reject MIXED_TIERS anyway).
-    if (!has && autoTier && value.tier && row.rarity_tier && row.rarity_tier !== value.tier) {
+    const rowTier = row.rarity_tier ?? "common";
+    if (!has && autoTier && ((value.tier && rowTier !== value.tier) || (selectableTiers && !selectableTiers.includes(rowTier)))) {
       sfx.error();
       return;
     }
@@ -403,7 +411,7 @@ export function StakeBuilder({
         name: row.card_name,
         image_small: row.image_small,
         image_large: row.image_large,
-        tier: row.rarity_tier,
+        tier: autoTier ? rowTier : row.rarity_tier,
       },
     };
     setKnown(registry);
@@ -424,7 +432,13 @@ export function StakeBuilder({
    */
   const quickFill = () => {
     if (disabled || !quickPick) return;
-    const pool = (rows ?? []).filter((row) => !selected.has(row.id));
+    // CHANGED: in auto-tier mode a shortcut may only add eligible cards of the existing tier.
+    const pool = (rows ?? []).filter((row) => {
+      if (selected.has(row.id)) return false;
+      if (!autoTier) return true;
+      const rowTier = row.rarity_tier ?? "common";
+      return (!selectableTiers || selectableTiers.includes(rowTier)) && (!value.tier || rowTier === value.tier);
+    });
     if (!pool.length) return;
     // Top up to the requirement rather than adding it again: with two cards already picked,
     // "take 5 cheapest" must give five in total, not seven.
@@ -437,7 +451,9 @@ export function StakeBuilder({
     // allowMixed and takes the cheapest cards across all tiers to fill a pile in one click.
     const picks = allowMixed
       ? pool.slice(0, slots)
-      : pool.filter((row) => row.rarity_tier === pool[0].rarity_tier).slice(0, Math.min(quickPick, slots));
+      : autoTier
+        ? pool.filter((row) => (row.rarity_tier ?? "common") === (value.tier ?? pool[0].rarity_tier ?? "common")).slice(0, slots)
+        : pool.filter((row) => row.rarity_tier === pool[0].rarity_tier).slice(0, Math.min(quickPick, slots));
     if (!picks.length) return;
     const registry = { ...known };
     picks.forEach((row) => {
@@ -446,6 +462,7 @@ export function StakeBuilder({
         name: row.card_name,
         image_small: row.image_small,
         image_large: row.image_large,
+        ...(autoTier ? { tier: row.rarity_tier ?? "common" } : {}),
       };
     });
     setKnown(registry);
@@ -477,7 +494,7 @@ export function StakeBuilder({
               <span className="font-display text-2xl font-extrabold leading-none tabular-nums text-white">
                 {fmt(value.stakeValue)}
               </span>
-              <span className="text-[11px] font-medium text-white/55">{th ? "พอยต์" : "pts"}</span>
+              {!cardsOnly && <span className="text-[11px] font-medium text-white/55">{th ? "พอยต์" : "pts"}</span>}
             </div>
           </div>
           <div className="text-right text-[10px] leading-4">
@@ -493,10 +510,12 @@ export function StakeBuilder({
                 </span>
               )}
             </div>
-            <div className="text-white/55">
-              {th ? "พอยต์" : "points"}{" "}
-              <span className="font-semibold tabular-nums text-gold">{fmt(value.points)}</span>
-            </div>
+            {!cardsOnly && (
+              <div className="text-white/55">
+                {th ? "พอยต์" : "points"}{" "}
+                <span className="font-semibold tabular-nums text-gold">{fmt(value.points)}</span>
+              </div>
+            )}
           </div>
         </div>
 
@@ -621,14 +640,17 @@ export function StakeBuilder({
             <div className="grid grid-cols-4 gap-1.5">
               {rows.map((row) => {
                 const on = selected.has(row.id);
+                const rowTier = row.rarity_tier ?? "common";
+                const tierBlocked = autoTier && !on && Boolean((value.tier && rowTier !== value.tier) || (selectableTiers && !selectableTiers.includes(rowTier)));
                 return (
                   <button
                     key={row.id}
                     type="button"
                     aria-pressed={on}
-                    disabled={disabled}
+                    disabled={disabled || tierBlocked}
+                    title={tierBlocked ? (th ? "เลือกระดับเดียวกันที่สามารถอัปได้" : "Choose an upgradable card of the same tier") : undefined}
                     onClick={() => toggle(row)}
-                    className={`relative min-w-0 rounded-md border p-1 text-left transition ${
+                    className={`relative min-w-0 rounded-md border p-1 text-left transition ${autoTier ? "disabled:cursor-not-allowed disabled:opacity-40" : ""} ${
                       on
                         ? "border-violet/70 bg-violet/10 ring-1 ring-violet/40"
                         : "border-white/[0.07] bg-white/[0.02] hover:border-white/20 hover:bg-white/[0.05]"
