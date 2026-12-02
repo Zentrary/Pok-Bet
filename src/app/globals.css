@@ -528,3 +528,9 @@ h1, h2, h3, h4, .font-display {
   mask-image: linear-gradient(to bottom, #000 calc(100% - 18px), transparent 100%);
   -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 18px), transparent 100%);
 }
+
+/* Round 78: a cascading slot cell drops into place after the survivors fall. */
+@keyframes slotdrop {
+  from { transform: translateY(-28%); opacity: 0.35; }
+  to { transform: translateY(0); opacity: 1; }
+}
