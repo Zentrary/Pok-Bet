@@ -84,7 +84,7 @@ function ItemTile({ item, landed, dim }: { item: LootItem; landed?: boolean; dim
   );
 }
 
-export function LootboxGame({ slug }: { slug: string }) {
+export function LootboxGame({ slug, initialName }: { slug: string; initialName?: string | null }) {
   const { lang } = useI18n();
   const th = lang === "th";
   const { profile } = useAuth();
@@ -404,7 +404,7 @@ export function LootboxGame({ slug }: { slug: string }) {
           </Link>
           <div>
             <h1 className="font-display text-2xl font-extrabold leading-tight sm:text-3xl">
-              {box?.name ?? (th ? "กล่องสุ่ม" : "Loot box")}
+              {box?.name ?? initialName ?? (th ? "กล่องสุ่ม" : "Loot box")}
             </h1>
             <p className="mt-0.5 text-sm text-white/40">
               {th ? "เปิดกล่องสไตล์เคส ไอเทมที่ได้แลกเป็นพอยต์คืนทันที" : "CS-style case opening — every drop pays its value back in points"}
@@ -597,7 +597,10 @@ export function LootboxGame({ slug }: { slug: string }) {
                           onClick={() => setQty(n)}
                           disabled={spinning}
                           className={cn(
-                            "px-2.5 py-1.5 font-mono text-[11px] font-bold transition disabled:opacity-50",
+                            // 44px tall on touch screens: at py-1.5 these chips were 29px, well
+                            // under the iOS hit-target minimum, and they are the control a
+                            // player taps most often mid-session.
+                            "px-2.5 py-1.5 font-mono text-[11px] font-bold transition disabled:opacity-50 sm:min-h-0 sm:py-1.5 max-sm:min-h-11 max-sm:px-3.5",
                             qty === n ? "bg-violet text-white" : "text-white/50 hover:bg-white/5 hover:text-white",
                           )}
                           aria-pressed={qty === n}
@@ -642,6 +645,14 @@ export function LootboxGame({ slug }: { slug: string }) {
                   {th ? "โหมดทดลอง: สุ่มจากน้ำหนักจริงของกล่อง ไม่ใช้พอยต์จริง" : "Demo: drawn with the box's real weights, no real points"}
                 </p>
               )}
+              {/* Round 75: the disclosure line the brief asks for — every drop pays out game points
+                  only, and the product artwork is a rendered illustration rather than a photo of a
+                  real item, so nobody reads the shelf as a shop. */}
+              <p className="text-center text-[11px] leading-relaxed text-white/30">
+                {th
+                  ? "พอยต์ในเกมล้วน ไม่มีการจัดส่งของจริง · ภาพสินค้าเป็นภาพจำลองที่สร้างด้วย AI"
+                  : "Game points only — nothing is shipped · Item artwork is AI-generated illustration"}
+              </p>
               <ConfigWarning show={usingDefaults} th={th} />
             </Card>
             <ArcadeHistory
