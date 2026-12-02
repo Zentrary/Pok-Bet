@@ -173,6 +173,8 @@ export function DragonSlot() {
   const [coins, setCoins] = useState<{ id: number; x: number; d: number; s: number }[]>([]);
   /** the value a frame just dropped into the meter, so it can fly up the screen */
   const [burst, setBurst] = useState<{ n: number; id: number } | null>(null);
+  /** the feature's own total, shown once before the board settles back to idle */
+  const [fsSummary, setFsSummary] = useState<number | null>(null);
   const prevCollected = useRef(0);
 
   const run = useRef(0);
@@ -353,7 +355,11 @@ export function DragonSlot() {
       }
       if (!alive()) return;
       setPhase("settle");
-      await sleep(ms(320));
+      setFsSummary(Math.max(0, total - baseWin));
+      await sleep(ms(1500));
+      if (!alive()) return;
+      setFsSummary(null);
+      await sleep(ms(200));
       if (!alive()) return;
       finish(res, Number(res.total_win ?? 0));
     },
@@ -959,6 +965,22 @@ export function DragonSlot() {
           </button>
         </div>
       </div>
+
+      {fsSummary !== null && (
+        <div className="pointer-events-none fixed inset-0 z-40 flex items-center justify-center bg-black/70 backdrop-blur-[2px]">
+          <div className="text-center">
+            <div className="text-[11px] font-bold uppercase tracking-[0.3em] text-white/45">
+              {th ? "จบฟีเจอร์" : "feature complete"}
+            </div>
+            <div className="mt-2 font-display text-4xl font-black text-gold drop-shadow-[0_0_30px_rgba(245,194,75,0.55)] sm:text-6xl">
+              {fmt(fsSummary)}
+            </div>
+            <div className="mt-1 text-xs font-semibold uppercase tracking-[0.25em] text-white/50">
+              {th ? "จากฟรีสปิน" : "from free spins"}
+            </div>
+          </div>
+        </div>
+      )}
 
       {tier && (
         <div className="pointer-events-none fixed inset-0 z-40 flex items-center justify-center">

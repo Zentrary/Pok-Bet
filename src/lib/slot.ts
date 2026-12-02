@@ -64,9 +64,9 @@ export const SLOT_META = {
   maxStake: 5000,
   stakes: [10, 50, 100, 500, 1000],
   tiers: [
-    { at: 100, th: "ชนะมหึมา", en: "EPIC WIN", accent: "#f472b6" },
-    { at: 50, th: "ชนะใหญ่สุด", en: "MEGA WIN", accent: "#a78bfa" },
-    { at: 20, th: "ชนะใหญ่", en: "BIG WIN", accent: "#f5c24b" },
+    { at: 75, th: "ชนะมหึมา", en: "EPIC WIN", accent: "#f472b6" },
+    { at: 30, th: "ชนะใหญ่สุด", en: "MEGA WIN", accent: "#a78bfa" },
+    { at: 10, th: "ชนะใหญ่", en: "BIG WIN", accent: "#f5c24b" },
   ],
 } as const;
 
