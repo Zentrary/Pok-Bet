@@ -35,7 +35,15 @@ export const metadata: Metadata = {
   // "เปิดซองการ์ด"), and let Search Console verification be dropped in without a code edit.
   keywords: ["TCGBet", "tcgbet", "TCG Bet", "เปิดซองการ์ดออนไลน์", "การ์ดโปเกมอน", "กล่องสุ่มการ์ด", "ลุ้นการ์ด", "card pack opening"],
   category: "games",
-  verification: { google: process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION },
+  // CHANGED (Round 75): Bing/IndexNow sits behind the same idea — the verification token is an
+  // env var, so the owner pastes one value in Vercel and the meta tag appears without a deploy
+  // of code. Neither tag renders while the variable is unset.
+  verification: {
+    google: process.env.NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION,
+    other: process.env.NEXT_PUBLIC_BING_SITE_VERIFICATION
+      ? { "msvalidate.01": process.env.NEXT_PUBLIC_BING_SITE_VERIFICATION }
+      : {},
+  },
 };
 
 /**
