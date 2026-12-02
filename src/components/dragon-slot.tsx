@@ -171,6 +171,9 @@ export function DragonSlot() {
   const [fsIntro, setFsIntro] = useState(false);
   const [shake, setShake] = useState(false);
   const [coins, setCoins] = useState<{ id: number; x: number; d: number; s: number }[]>([]);
+  /** the value a frame just dropped into the meter, so it can fly up the screen */
+  const [burst, setBurst] = useState<{ n: number; id: number } | null>(null);
+  const prevCollected = useRef(0);
 
   const run = useRef(0);
   const autoRef = useRef(0);
@@ -240,8 +243,14 @@ export function DragonSlot() {
           if (!alive()) return acc;
           const step = steps[i];
           const stepWin = (step.lines ?? []).reduce((a, l) => a + Number(l.win || 0), 0);
+          const collectedNow = Math.max(1, Number(step.collected ?? 1));
+          if (collectedNow > prevCollected.current) {
+            setBurst({ n: collectedNow - prevCollected.current, id: Date.now() });
+            window.setTimeout(() => setBurst(null), 950);
+          }
+          prevCollected.current = collectedNow;
           setCascadeIdx(i + 1);
-          setChainMult(Math.max(1, Number(step.collected ?? 1)));
+          setChainMult(collectedNow);
           setGrid(step.grid);
           setLanded(new Set([0, 1, 2, 3, 4]));
           setPopping(false);
@@ -266,6 +275,7 @@ export function DragonSlot() {
       };
 
       setWinLines([]);
+      prevCollected.current = 0;
       setFsTotal(0);
       setFsRunning(0);
       setFsIndex(0);
@@ -306,6 +316,10 @@ export function DragonSlot() {
         return;
       }
 
+      if (autoRef.current > 0) {
+        autoRef.current = 0;
+        setAuto(0);
+      }
       setPhase("free");
       setFsIntro(true);
       setFsTotal(spins.length);
@@ -424,6 +438,18 @@ export function DragonSlot() {
       autoRef.current = 0;
     };
   }, []);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code !== "Space") return;
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "BUTTON") return;
+      e.preventDefault();
+      if (phase === "idle" && profile) void spin(false);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [phase, profile, spin]);
 
   const startAuto = (n: number) => {
     if (busy) return;
@@ -552,6 +578,16 @@ export function DragonSlot() {
               ×{chainMult}
             </span>
           </div>
+
+          {burst && (
+            <span
+              key={burst.id}
+              className="pointer-events-none absolute left-1/2 top-14 z-30 -translate-x-1/2 rounded-full border border-gold/60 bg-gold px-2 py-0.5 font-mono text-[11px] font-extrabold text-ink shadow-[0_0_18px_rgba(245,194,75,0.8)]"
+              style={{ animation: "coinpop 900ms ease-out forwards" }}
+            >
+              +×{burst.n}
+            </span>
+          )}
 
           {/* cascade counter */}
           {(phase === "reveal" || phase === "free" || phase === "settle") && cascadeIdx > 0 && (
