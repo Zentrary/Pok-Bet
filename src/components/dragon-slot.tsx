@@ -159,6 +159,10 @@ export function DragonSlot() {
   const [auto, setAuto] = useState(0);
   const [tier, setTier] = useState<{ th: string; en: string; accent: string; mult: number } | null>(null);
   const [result, setResult] = useState<SlotSpinResult | null>(null);
+  const [anticipating, setAnticipating] = useState(false);
+  const [fsIntro, setFsIntro] = useState(false);
+  const [shake, setShake] = useState(false);
+  const [coins, setCoins] = useState<{ id: number; x: number; d: number; s: number }[]>([]);
 
   const run = useRef(0);
   const autoRef = useRef(0);
@@ -247,12 +251,20 @@ export function DragonSlot() {
       setGrid(res.base_grid);
       setLanded(new Set());
       setDisplayWin(0);
+      const gongs = res.base_grid.filter((c) => symOf(c) === "gong").length;
       for (let reel = 0; reel < 5; reel++) {
         if (!alive()) return;
+        if (reel >= 3 && gongs >= 2) {
+          setAnticipating(true);
+          sfx.tick();
+          await sleep(ms(560));
+          if (!alive()) return;
+        }
         setLanded((prev) => new Set(prev).add(reel));
         if (reel < 4) sfx.tick();
         await sleep(ms(105));
       }
+      setAnticipating(false);
       if (!alive()) return;
 
       const baseSteps = res.base?.steps ?? [];
@@ -272,7 +284,20 @@ export function DragonSlot() {
       }
 
       setPhase("free");
+      setFsIntro(true);
       setFsTotal(spins.length);
+      setCoins(
+        Array.from({ length: 16 }, (_, i) => ({
+          id: i,
+          x: Math.round(Math.random() * 100),
+          d: Math.round(Math.random() * 500),
+          s: 0.6 + Math.random() * 0.9,
+        })),
+      );
+      sfx.win(true);
+      await sleep(ms(1100));
+      if (!alive()) return;
+      setFsIntro(false);
       setFsRunning(baseWin);
       let total = baseWin;
       for (let i = 0; i < spins.length; i++) {
@@ -311,6 +336,8 @@ export function DragonSlot() {
     const hit = SLOT_META.tiers.find((t) => mult >= t.at);
     if (hit) {
       setTier({ ...hit, mult });
+      setShake(true);
+      window.setTimeout(() => setShake(false), 520);
       sfx.win(true);
       window.setTimeout(() => setTier(null), 2800);
     }
@@ -436,7 +463,12 @@ export function DragonSlot() {
 
       <div className="mt-5 grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
         {/* ── machine ── */}
-        <Card className="relative overflow-hidden p-0">
+        <Card
+          className={cn(
+            "relative overflow-hidden p-0",
+            shake && "animate-[slotshake_520ms_ease-in-out]",
+          )}
+        >
           <div
             className="pointer-events-none absolute inset-0"
             style={{
@@ -479,6 +511,25 @@ export function DragonSlot() {
             </div>
           </div>
 
+          {/* ladder meter: how far up the chain we are, and the cap for this mode */}
+          <div className="relative flex items-center gap-1.5 border-b border-white/[0.05] bg-black/20 px-3 py-1.5">
+            <span className="mr-0.5 text-[9px] font-bold uppercase tracking-wider text-white/25">
+              {phase === "free" ? "FS" : "BASE"}
+            </span>
+            {Array.from({ length: ladderMax }).map((_, i) => (
+              <span
+                key={i}
+                className={cn(
+                  "h-1.5 flex-1 rounded-full transition-all duration-300",
+                  i < chainMult ? "bg-gold shadow-[0_0_8px_rgba(245,194,75,0.6)]" : "bg-white/10",
+                )}
+              />
+            ))}
+            <span className="ml-1 font-mono text-[10px] font-bold tabular-nums text-gold/80">
+              ×{chainMult}
+            </span>
+          </div>
+
           {/* cascade counter */}
           {(phase === "reveal" || phase === "free" || phase === "settle") && cascadeIdx > 0 && (
             <div className="relative flex items-center justify-center gap-2 border-b border-white/[0.05] bg-black/25 px-3 py-1 text-[10px] text-white/35">
@@ -494,6 +545,38 @@ export function DragonSlot() {
 
           <div className="relative px-3 py-4 sm:px-5 sm:py-5">
             <div className="relative overflow-hidden rounded-2xl border border-white/10 bg-[#0a0b10] p-1.5 sm:p-2">
+              {anticipating && (
+                <div className="pointer-events-none absolute inset-0 z-20 animate-pulse rounded-2xl ring-2 ring-inset ring-gold/60" />
+              )}
+
+              {fsIntro && (
+                <div className="absolute inset-0 z-30 flex flex-col items-center justify-center overflow-hidden rounded-2xl bg-black/80 backdrop-blur-[2px]">
+                  {coins.map((c) => (
+                    <span
+                      key={c.id}
+                      className="pointer-events-none absolute bottom-0 h-6 w-6 rounded-full bg-gold/80 blur-[0.5px]"
+                      style={{
+                        left: `${c.x}%`,
+                        animation: `coinpop 1100ms ease-out ${c.d}ms forwards`,
+                        transform: `scale(${c.s})`,
+                      }}
+                    />
+                  ))}
+                  <div className="relative animate-[pulse_900ms_ease-in-out_infinite] text-center">
+                    <div className="font-display text-3xl font-black tracking-tight text-gold drop-shadow-[0_0_30px_rgba(245,194,75,0.6)] sm:text-5xl">
+                      {th ? "ฟรีสปิน!" : "FREE SPINS!"}
+                    </div>
+                    <div className="mt-1 font-mono text-lg font-extrabold text-white sm:text-2xl">
+                      {fsTotal} {th ? "หมุน" : "spins"} · ×{SLOT_META.ladder.fsStart}
+                      {th ? " เริ่มต้น" : " start"}
+                    </div>
+                    <div className="mt-1 text-[10px] font-semibold uppercase tracking-[0.2em] text-white/50">
+                      {th ? "ตัวคูณไต่ต่อเนื่องถึง" : "ladder carries to"} ×{SLOT_META.ladder.fsCap}
+                    </div>
+                  </div>
+                </div>
+              )}
+
               {activeHit && !popping && (
                 <svg
                   viewBox="0 0 500 300"

@@ -534,3 +534,19 @@ h1, h2, h3, h4, .font-display {
   from { transform: translateY(-28%); opacity: 0.35; }
   to { transform: translateY(0); opacity: 1; }
 }
+
+/* Round 78: a heavy win rocks the cabinet, and the feature intro throws coins up the screen. */
+@keyframes slotshake {
+  0%, 100% { transform: translate(0, 0) rotate(0deg); }
+  15% { transform: translate(-6px, 3px) rotate(-0.35deg); }
+  30% { transform: translate(5px, -4px) rotate(0.3deg); }
+  50% { transform: translate(-4px, 2px) rotate(-0.2deg); }
+  70% { transform: translate(3px, -2px) rotate(0.15deg); }
+  85% { transform: translate(-2px, 1px) rotate(-0.1deg); }
+}
+
+@keyframes coinpop {
+  0% { transform: translateY(0) scale(0.7); opacity: 0.9; }
+  70% { opacity: 0.85; }
+  100% { transform: translateY(-360px) scale(1.15); opacity: 0; }
+}
