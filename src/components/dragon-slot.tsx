@@ -186,13 +186,24 @@ export function DragonSlot() {
 
   const [activeLine, setActiveLine] = useState(0);
   useEffect(() => {
-    if (winLines.length <= 1) {
-      setActiveLine(0);
-      return;
-    }
-    const id = window.setInterval(() => setActiveLine((i) => (i + 1) % winLines.length), 620);
+    setActiveLine(0);
+    if (winLines.length === 0) return;
+    sfx.line(0);
+    if (winLines.length === 1) return;
+    const id = window.setInterval(() => {
+      setActiveLine((i) => {
+        const next = (i + 1) % winLines.length;
+        sfx.line(next);
+        return next;
+      });
+    }, 620);
     return () => window.clearInterval(id);
   }, [winLines]);
+
+  /** the cascade itself is audible: each step lands a little brighter than the last */
+  useEffect(() => {
+    if (cascadeIdx > 1) sfx.cascade(cascadeIdx);
+  }, [cascadeIdx]);
 
   const litCells = useMemo(() => {
     if (winLines.length === 0) return new Set<string>();
@@ -440,7 +451,7 @@ export function DragonSlot() {
   const meterPct = Math.min(100, Math.round((Math.max(1, chainMult) / ladderMax) * 100));
 
   return (
-    <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
+    <div className="mx-auto w-full max-w-6xl px-4 pb-24 pt-6 sm:px-6 sm:pt-8 lg:pb-8">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-start gap-3">
           <Link
@@ -662,6 +673,11 @@ export function DragonSlot() {
               {(phase === "reveal" || phase === "settle") && (
                 <span>{th ? "น้ำตกกำลังไหล…" : "Cascading…"}</span>
               )}
+              {winLines.length > 1 && (phase === "reveal" || phase === "free") && (
+                <span className="font-mono text-[11px] text-gold/70">
+                  {th ? "เพย์ไลน์" : "line"} {activeLine + 1}/{winLines.length}
+                </span>
+              )}
               {phase === "free" && (
                 <span className="inline-flex items-center gap-2 text-gold">
                   <Wand2 className="h-3.5 w-3.5" />
@@ -799,6 +815,58 @@ export function DragonSlot() {
               return `${fmt(Number(row.stake_value))} → ${fmt(Number(d?.total_win ?? row.payout_value ?? 0))}`;
             }}
           />
+        </div>
+      </div>
+
+      {/* phones: stake, buy feature and spin live within thumb reach */}
+      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-white/10 bg-[#0a0b12]/95 px-3 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2 backdrop-blur-md lg:hidden">
+        <div className="mx-auto flex max-w-md items-center gap-2">
+          <button
+            type="button"
+            onClick={() => spin(true)}
+            disabled={!canBuy}
+            aria-label={th ? "ซื้อฟรีสปิน" : "Buy free spins"}
+            className="flex h-12 shrink-0 flex-col items-center justify-center rounded-xl border border-gold/30 bg-gold/[0.08] px-3 leading-none text-gold transition disabled:opacity-40"
+          >
+            <Wand2 className="h-4 w-4" />
+            <span className="mt-0.5 font-mono text-[9px] font-bold">×{SLOT_META.buyCostX}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => spin(false)}
+            disabled={!canSpin}
+            className="h-12 flex-1 rounded-xl bg-violet font-display text-sm font-extrabold text-white shadow-[0_6px_20px_-6px_rgba(124,92,255,0.8)] transition active:scale-[0.98] disabled:opacity-40"
+          >
+            {busy ? (th ? "กำลังเล่น…" : "In play…") : `${th ? "หมุน" : "Spin"} · ${fmt(stake)}`}
+          </button>
+          <button
+            type="button"
+            onClick={() => setTurbo((v) => !v)}
+            aria-label={th ? "โหมดเร็ว" : "Turbo"}
+            aria-pressed={turbo}
+            className={cn(
+              "flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border transition",
+              turbo
+                ? "border-gold/40 bg-gold/15 text-gold"
+                : "border-white/10 bg-black/40 text-white/45",
+            )}
+          >
+            <Zap className="h-4 w-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => (auto > 0 ? stop() : startAuto(25))}
+            disabled={!canSpin && auto === 0}
+            aria-label={th ? "อัตโนมัติ" : "Autoplay"}
+            className={cn(
+              "flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border font-mono text-[10px] font-bold transition disabled:opacity-40",
+              auto > 0
+                ? "border-red-400/40 bg-red-500/15 text-red-300"
+                : "border-white/10 bg-black/40 text-white/45",
+            )}
+          >
+            {auto > 0 ? auto : "A"}
+          </button>
         </div>
       </div>
 
