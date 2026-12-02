@@ -808,7 +808,7 @@ export function MinesGame() {
             {(demo ? demoRounds : history).length === 0 ? (
               <p className="mt-3 text-center text-[11px] text-white/55">{th ? "ยังไม่มีประวัติ" : "No rounds yet"}</p>
             ) : (
-              <div className="mt-2 space-y-1">
+              <div className="scroll-slim mt-2 max-h-40 space-y-1 overflow-y-auto overscroll-contain pr-0.5">
                 {(demo ? demoRounds : history).map((row, index) => {
                   const mines = Number(row.detail?.mines_count ?? 0);
                   const picked = Number(row.detail?.picks_count ?? 0);
