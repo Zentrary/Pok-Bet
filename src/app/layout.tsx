@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { Providers } from "@/components/providers";
 import { AppShell } from "@/components/app-shell";
+import { PageTitleProvider } from "@/components/page-title";
 
 const SITE_URL = "https://tcg-bet.vercel.app";
 
@@ -9,7 +10,8 @@ export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: {
     default: "TCGBet | แพลตฟอร์มเปิดซองการ์ดออนไลน์",
-    template: "%s | TCGBet",
+    // CHANGED: the brand always leads — "TCGBet | Crash", never "Crash | TCGBet".
+    template: "TCGBet | %s",
   },
   description:
     "เปิดซองการ์ดสะสมออนไลน์ทุกยุค ตั้งแต่ Base Set 1999 ถึงชุดล่าสุด พร้อมแอนิเมชัน 3D ระบบคลังการ์ด ขายคืนเป็นพอยต์ และจัดส่งการ์ดจริงถึงบ้าน",
@@ -55,7 +57,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       </head>
       <body className="min-h-dvh antialiased">
         <Providers>
-          <AppShell>{children}</AppShell>
+          <PageTitleProvider>
+            <AppShell>{children}</AppShell>
+          </PageTitleProvider>
         </Providers>
       </body>
     </html>

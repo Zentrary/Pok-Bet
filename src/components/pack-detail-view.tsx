@@ -6,6 +6,7 @@ import { supabase } from "@/lib/supabase";
 import { useAuth, useToast } from "@/components/providers";
 import { useConfirm } from "@/components/confirm";
 import { useI18n } from "@/lib/i18n";
+import { usePageTitle } from "@/components/page-title";
 import { Button, Card, Input, Modal, Skeleton, Badge } from "@/components/ui";
 import { PackCover } from "@/components/pack-cover";
 import { CardImage } from "@/components/card-image";
@@ -44,6 +45,8 @@ export default function PackDetailView({ slug }: { slug: string }) {
   const { push } = useToast();
   const confirm = useConfirm();
   const [pack, setPack] = useState<PackDetail | null>(null);
+  // CHANGED: the tab reads "TCGBet | <pack name>" in the selected language.
+  usePageTitle(pack?.name);
   const [tiers, setTiers] = useState<Tier[]>([]);
   const [chase, setChase] = useState<PoolCard[]>([]);
   const [opening, setOpening] = useState<number | null>(null);

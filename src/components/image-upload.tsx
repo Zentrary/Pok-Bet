@@ -68,6 +68,7 @@ export function ImageUpload({
   hint,
   previewClass = "h-20 w-20",
   rounded = "rounded-2xl",
+  hidePreview = false,
 }: {
   value: string;
   onChange: (url: string) => void;
@@ -76,6 +77,8 @@ export function ImageUpload({
   hint?: string;
   previewClass?: string;
   rounded?: string;
+  /** The caller already shows a bigger preview (loot box items do), so skip this one. */
+  hidePreview?: boolean;
 }) {
   const { lang } = useI18n();
   const { push } = useToast();
@@ -116,20 +119,22 @@ export function ImageUpload({
     <div className="rounded-2xl border border-white/10 bg-black/25 p-3">
       {label && <div className="mb-2 text-xs font-medium text-white/70">{label}</div>}
       <div className="flex items-center gap-3">
-        <div
-          className={cn(
-            "relative flex shrink-0 items-center justify-center overflow-hidden border border-white/10 bg-white/5",
-            rounded,
-            previewClass,
-          )}
-        >
-          {value && !broken ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={value} alt="" className="h-full w-full object-contain" onError={() => setBroken(true)} />
-          ) : (
-            <ImagePlus className="h-6 w-6 text-white/25" />
-          )}
-        </div>
+        {!hidePreview && (
+          <div
+            className={cn(
+              "relative flex shrink-0 items-center justify-center overflow-hidden border border-white/10 bg-white/5",
+              rounded,
+              previewClass,
+            )}
+          >
+            {value && !broken ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img src={value} alt="" className="h-full w-full object-contain" onError={() => setBroken(true)} />
+            ) : (
+              <ImagePlus className="h-6 w-6 text-white/25" />
+            )}
+          </div>
+        )}
 
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
           <input
@@ -176,7 +181,8 @@ export function ImageUpload({
               className="inline-flex h-9 items-center gap-1.5 rounded-[10px] border border-white/10 bg-white/5 px-3 text-xs text-white/50 hover:text-red-200"
             >
               <Trash2 className="h-3.5 w-3.5" />
-              {lang === "th" ? "ลบ" : "Remove"}
+              {/* CHANGED: "ลบ" next to an item's own delete button read like the same action. */}
+              {lang === "th" ? "ลบรูป" : "Remove"}
             </button>
           )}
         </div>
