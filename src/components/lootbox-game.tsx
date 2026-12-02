@@ -41,15 +41,10 @@ const STRIP_LEN = 50;
 const WIN_INDEX = 44;
 const SPIN_MS = 5800;
 
-// CHANGED (Round 71): multi-open used to show ONE reel spinning (the last draw) plus a list of
-// chips underneath, which read as "one box opened". A batch now gets one short reel per box —
-// every box the player paid for is on screen and lands on its own item, like csgo500.
-const LANE_TILE = 78;
-const LANE_GAP = 6;
-const LANE_STEP = LANE_TILE + LANE_GAP;
-const LANE_LEN = 34;
-const LANE_WIN = 27;
-const LANE_MS = 4200;
+// CHANGED (Round 73): a batch no longer shrinks itself into small side-by-side tiles. Every box is
+// a full-width reel stacked top to bottom (labelled "กล่องที่ N") using the same ItemTile as a single
+// open — one box per row, exactly like opening one, and a little quicker to glide than 5.8s.
+const LANE_MS = 4600;
 
 function weightedPick(items: LootItem[]): LootItem {
   const total = items.reduce((sum, i) => sum + i.weight, 0);
@@ -85,33 +80,6 @@ function ItemTile({ item, landed, dim }: { item: LootItem; landed?: boolean; dim
         <div className="font-mono text-[10px] font-bold tabular-nums text-gold">{fmt(item.value_points)}</div>
       </div>
       <div className="h-1 w-full" style={{ background: info.color }} />
-    </div>
-  );
-}
-
-/** Compact tile for the batch reels — same language as ItemTile, half the height. */
-function LaneTile({ item, landed, dim }: { item: LootItem; landed?: boolean; dim?: boolean }) {
-  const info = rarityInfo(item.rarity);
-  return (
-    <div
-      className={cn(
-        "relative flex h-[4.6rem] w-[4.875rem] shrink-0 flex-col overflow-hidden rounded-lg border bg-[#0d1017] transition-all duration-300",
-        landed ? "z-10 scale-[1.06] border-white/60" : "border-white/[0.08]",
-        dim && !landed && "opacity-50 saturate-50",
-      )}
-      style={landed ? { boxShadow: `0 0 30px -6px ${info.color}aa` } : undefined}
-    >
-      <div className="flex h-[2.6rem] items-center justify-center bg-black p-1">
-        {item.image_url ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={item.image_url} alt={item.name} className="h-full w-full object-contain" draggable={false} />
-        ) : (
-          <Gift className="h-5 w-5 text-white/25" />
-        )}
-      </div>
-      <div className="truncate px-1 text-center text-[9px] font-semibold leading-3 text-white/80">{item.name}</div>
-      <div className="text-center font-mono text-[9px] font-bold tabular-nums text-gold">{fmt(item.value_points)}</div>
-      <div className="mt-auto h-0.5 w-full" style={{ background: info.color }} />
     </div>
   );
 }
@@ -326,8 +294,8 @@ export function LootboxGame({ slug }: { slug: string }) {
       }
       const strips = results.map((winner) => {
         const next: LootItem[] = [];
-        for (let i = 0; i < LANE_LEN; i++) next.push(weightedPick(items));
-        next[LANE_WIN] = winner;
+        for (let i = 0; i < STRIP_LEN; i++) next.push(weightedPick(items));
+        next[WIN_INDEX] = winner;
         return next;
       });
       setRunId((n) => n + 1);
@@ -344,8 +312,8 @@ export function LootboxGame({ slug }: { slug: string }) {
           setLaneOffsets(
             strips.map((_, i) => {
               const w = laneRefs.current[i]?.clientWidth ?? 300;
-              const jitter = (Math.random() * 0.5 - 0.25) * LANE_TILE;
-              return Math.max(0, LANE_WIN * LANE_STEP + LANE_TILE / 2 - w / 2 + jitter);
+              const jitter = (Math.random() * 0.5 - 0.25) * TILE_W;
+              return Math.max(0, WIN_INDEX * TILE_STEP + TILE_W / 2 - w / 2 + jitter);
             }),
           );
         });
@@ -462,8 +430,9 @@ export function LootboxGame({ slug }: { slug: string }) {
 
       {box && (
         <div className="mt-6 grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
-          {/* opening board */}
-          <Card className="relative overflow-hidden p-0">
+          {/* opening board — hugs its own content so a short single-open board never shows a dead
+              band under the reel; the sticky bet column sits beside it */}
+          <Card className="relative self-start overflow-hidden p-0 lg:col-start-1 lg:row-start-1">
             <div
               className="pointer-events-none absolute inset-0"
               style={{ background: "radial-gradient(circle at 50% 0%, rgba(124,92,255,0.16), transparent 55%), radial-gradient(circle at 50% 120%, rgba(245,194,75,0.08), transparent 55%)" }}
@@ -472,12 +441,12 @@ export function LootboxGame({ slug }: { slug: string }) {
                 would just sit on top of the first reel */}
             <ResultBanner won={lanes.length > 1 ? null : banner ? banner.won : null} text={banner?.text ?? ""} sub={banner?.sub} />
 
-            {/* CHANGED (Round 71): a batch shows one reel per box side by side (or stacked on
-                phones) — all of them spin at once and each lands on the item it drew, instead of
-                a single reel for the last box with a chip list underneath. */}
+            {/* CHANGED (Round 73): one full-width reel per box, stacked top to bottom and labelled
+                "กล่องที่ N" — no more half-size side-by-side lanes, so a 5-box batch reads exactly
+                like five single opens in a row. */}
             {lanes.length > 1 ? (
-              <div className="relative px-3 pb-1 pt-3">
-                <div className="grid gap-2.5 sm:grid-cols-2">
+              <div className="relative px-3 pb-1 pt-4">
+                <div className="flex flex-col gap-3">
                   {lanes.map((strip, li) => (
                     <div
                       key={`${runId}-${li}`}
@@ -485,28 +454,26 @@ export function LootboxGame({ slug }: { slug: string }) {
                         laneRefs.current[li] = el;
                       }}
                       className={cn(
-                        "relative overflow-hidden rounded-xl border bg-black/35 transition-colors duration-300",
+                        "relative overflow-hidden rounded-xl border bg-black/30 transition-colors duration-300",
                         laneLanded ? "border-white/20" : "border-white/[0.08]",
                       )}
                     >
-                      <div className="pointer-events-none absolute inset-y-0 left-1/2 z-20 w-[2px] -translate-x-1/2 bg-gradient-to-b from-gold via-amber-300 to-gold shadow-[0_0_12px_rgba(245,194,75,0.8)]" />
+                      <span className="pointer-events-none absolute left-2.5 top-2 z-30 rounded-md bg-black/70 px-2 py-0.5 text-[10px] font-bold tracking-wide text-white/70">
+                        {th ? `กล่องที่ ${li + 1}` : `Box ${li + 1}`}
+                      </span>
+                      <div className="pointer-events-none absolute inset-y-0 left-1/2 z-20 w-[3px] -translate-x-1/2 bg-gradient-to-b from-gold via-amber-300 to-gold shadow-[0_0_16px_rgba(245,194,75,0.8)]" />
                       <div
-                        className="flex py-2 will-change-transform"
+                        className="flex py-3 will-change-transform"
                         style={{
-                          gap: LANE_GAP,
+                          gap: TILE_GAP,
                           transform: `translateX(${-(laneOffsets[li] ?? 0)}px)`,
                           transition: laneOffsets[li] ? `transform ${LANE_MS}ms cubic-bezier(0.12,0.86,0.14,1)` : undefined,
                         }}
                       >
                         {strip.map((item, i) => (
-                          <LaneTile key={`${item.id}-${i}`} item={item} landed={laneLanded && i === LANE_WIN} dim={laneLanded} />
+                          <ItemTile key={`${item.id}-${i}`} item={item} landed={laneLanded && i === WIN_INDEX} dim={laneLanded} />
                         ))}
                       </div>
-                      {laneLanded && (
-                        <span className="absolute right-1.5 top-1.5 z-30 rounded bg-black/70 px-1.5 py-0.5 text-[9px] font-bold text-emerald-300">
-                          #{li + 1}
-                        </span>
-                      )}
                     </div>
                   ))}
                 </div>
@@ -606,8 +573,8 @@ export function LootboxGame({ slug }: { slug: string }) {
             )}
           </Card>
 
-          {/* side panel */}
-          <div className="flex flex-col gap-4">
+          {/* side panel — sticky on desktop so a five-reel batch never strands it */}
+          <div className="flex min-h-0 flex-col gap-4 lg:sticky lg:top-20 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:self-start">
             <Card className="flex flex-col gap-3 p-4">
               <div className="flex items-center justify-between rounded-xl border border-white/[0.07] bg-black/25 px-3 py-2">
                 <span className="flex items-center gap-1.5 text-[11px] font-medium text-white/45">
@@ -621,7 +588,9 @@ export function LootboxGame({ slug }: { slug: string }) {
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[11px] font-medium text-white/45">{th ? "จำนวนกล่องต่อครั้ง" : "Boxes per open"}</span>
                     <div className="flex overflow-hidden rounded-lg border border-white/12">
-                      {[1, 2, 5, 10].map((n) => (
+                      {/* CHANGED (Round 73): five boxes is the ceiling now — six reels stacked in
+                          one column is more scrolling than fun. */}
+                      {[1, 2, 5].map((n) => (
                         <button
                           key={n}
                           type="button"
@@ -685,19 +654,19 @@ export function LootboxGame({ slug }: { slug: string }) {
               }}
             />
           </div>
-        </div>
-      )}
 
-      {/* contents */}
-      {box && items.length > 0 && (
-        <div className="mt-8">
+          {/* CHANGED (Round 73): the contents shelf moved into the left column, right under the
+              board — it used to sit below the whole two-column block, which left a tall band of
+              empty page under the board while the bet panel ran on beside it. */}
+          {box && items.length > 0 && (
+        <div className="lg:col-start-1 lg:row-start-2">
           <div className="flex items-center gap-2">
             <h3 className="font-display text-base font-extrabold">{th ? "ไอเทมในกล่องนี้" : "What's inside"}</h3>
             <span className="text-[11px] text-white/30">
               {items.length} {th ? "ชิ้น · โอกาสคิดจากน้ำหนักจริงที่เซิร์ฟเวอร์ใช้สุ่ม" : "items · odds from the exact weights the server draws with"}
             </span>
           </div>
-          <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
+          <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4">
             {[...items]
               .sort((a, b) => b.value_points - a.value_points)
               .map((item) => {
@@ -728,6 +697,8 @@ export function LootboxGame({ slug }: { slug: string }) {
                 );
               })}
           </div>
+        </div>
+      )}
         </div>
       )}
     </div>

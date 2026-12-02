@@ -139,9 +139,11 @@ export default function AdminGames() {
                   <h2 className="font-display text-base font-extrabold leading-none">{section.title}</h2>
                   <p className="mt-1 text-xs text-white/35">{section.sub}</p>
                 </div>
-                {/* CHANGED (Round 72): no wrapper panel — the boxes sit in the same grid language
-                    as the card and points shelves above them. */}
-                <LootboxAdminList embedded />
+                {/* CHANGED (Round 73): the shelf frame is back — without it the box cards floated
+                    on the page and the section looked unbalanced. */}
+                <div className="rounded-2xl border border-white/[0.07] bg-black/20 p-3 sm:p-4">
+                  <LootboxAdminList embedded />
+                </div>
               </section>
             );
           }
