@@ -142,7 +142,7 @@ export const frameMult = (cell: string) => {
 /** must match public.tcg_slot_lines() in Postgres */
 export const SLOT_LINES = [
   "11111", "22222", "33333", "12121", "32323", "21212", "23232", "11211", "33233", "22122",
-  "12221", "21312", "12321", "31313", "13131", "21112", "23332", "12221", "32223", "21232",
+  "12221", "21312", "12321", "31313", "13131", "21112", "23332", "31213", "32223", "21232",
 ];
 
 /** Which cells a win covers, as `reel-row` keys — used for the highlight and the line trace. */
