@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowRight, Gem, PackagePlus } from "lucide-react";
+import { ArrowRight, ExternalLink, Gem, PackagePlus } from "lucide-react";
 import { useToast } from "@/components/providers";
 import { Card, Skeleton } from "@/components/ui";
 import { useI18n } from "@/lib/i18n";
@@ -66,11 +66,9 @@ export function LootboxAdminList({ embedded = false }: { embedded?: boolean } = 
           box shelf inline — creating and editing a box no longer hides behind "จัดการกล่อง". */}
       <div className={cn("flex flex-wrap items-end justify-between gap-3", embedded && "mt-1")}>
         {embedded ? (
-          <span className="text-xs text-white/45">
-            {boxes === null
-              ? th ? "กำลังโหลดกล่อง…" : "Loading boxes…"
-              : `${th ? "กล่องทั้งหมด" : "All boxes"} ${boxes.length} · ${th ? "เปิดขาย" : "on sale"} ${liveCount}`}
-          </span>
+          // CHANGED (Round 72): the "กล่องทั้งหมด 2 · เปิดขาย 2" line and the settings shortcut were
+          // noise on the games page — every box has its own buttons now.
+          <span />
         ) : (
           <div>
             <h1 className="font-display text-2xl font-extrabold">{th ? "กล่องสุ่ม" : "Loot boxes"}</h1>
@@ -82,11 +80,13 @@ export function LootboxAdminList({ embedded = false }: { embedded?: boolean } = 
           </div>
         )}
         <div className="flex items-center gap-2">
-          <span className="hidden rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 text-[11px] text-white/50 sm:inline">
-            {th ? "เปิดขาย" : "On sale"} <span className="font-mono font-bold text-emerald-300">{liveCount}</span>
-            {" / "}
-            <span className="font-mono font-bold text-white/75">{boxes?.length ?? 0}</span>
-          </span>
+          {!embedded && (
+            <span className="hidden rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 text-[11px] text-white/50 sm:inline">
+              {th ? "เปิดขาย" : "On sale"} <span className="font-mono font-bold text-emerald-300">{liveCount}</span>
+              {" / "}
+              <span className="font-mono font-bold text-white/75">{boxes?.length ?? 0}</span>
+            </span>
+          )}
           <Link
             href="/admin/games/lootbox/new"
             className="inline-flex items-center gap-1.5 rounded-[10px] bg-violet px-4 py-2.5 text-xs font-bold text-white shadow-[0_10px_28px_-12px_rgba(124,92,255,0.95)] transition hover:brightness-110"
@@ -122,11 +122,11 @@ export function LootboxAdminList({ embedded = false }: { embedded?: boolean } = 
             const stats = lootStats(byBox.get(box.id) ?? [], Number(box.price_points));
             const ready = stats.count > 0;
             return (
-              <Link
+              <div
                 key={box.id}
-                href={`/admin/games/lootbox/${box.id}`}
                 className="group flex flex-col overflow-hidden rounded-2xl border border-white/[0.08] bg-[#0b0d13]/80 transition hover:border-violet/45 hover:bg-[#0d1018]"
               >
+                <Link href={`/admin/games/lootbox/${box.id}`} className="block">
                 <div className="relative aspect-[16/9] overflow-hidden bg-gradient-to-br from-violet/25 via-[#12121c] to-cyan/10">
                   {box.image_url ? (
                     // eslint-disable-next-line @next/next/no-img-element
@@ -150,14 +150,15 @@ export function LootboxAdminList({ embedded = false }: { embedded?: boolean } = 
                   </span>
                 </div>
 
+                </Link>
                 <div className="flex flex-1 flex-col p-3.5">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <h2 className="truncate font-display text-base font-extrabold text-white">{box.name}</h2>
                     </div>
-                    <ArrowRight className="mt-0.5 h-4 w-4 shrink-0 text-white/25 transition group-hover:translate-x-0.5 group-hover:text-violet-300" />
                   </div>
 
+                  {!embedded && (
                   <div className="mt-3 grid grid-cols-3 gap-1.5 text-center">
                     {[
                       { k: th ? "ไอเทม" : "Items", v: String(stats.count), warn: !ready },
@@ -177,6 +178,7 @@ export function LootboxAdminList({ embedded = false }: { embedded?: boolean } = 
                       </div>
                     ))}
                   </div>
+                  )}
 
                   {/* CHANGED (Round 70): the slug path and the "ready to sell" filler line were
                       noise on every card — only a real blocker (no items) still shows. */}
@@ -186,8 +188,26 @@ export function LootboxAdminList({ embedded = false }: { embedded?: boolean } = 
                       {th ? "ยังไม่มีไอเทม — เปิดขายไม่ได้" : "No items yet — cannot go on sale"}
                     </p>
                   )}
+
+                  {/* CHANGED (Round 72): a box now ends with the same two actions every game on the
+                      admin index has — its own settings, and a jump to the player page. */}
+                  <div className="mt-3 flex items-center gap-2">
+                    <Link
+                      href={`/admin/games/lootbox/${box.id}`}
+                      className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-[10px] border border-white/12 px-3 py-2 text-xs font-semibold text-white/75 transition hover:bg-white/[0.06] hover:text-white"
+                    >
+                      {th ? "ตั้งค่า" : "Settings"} <ArrowRight className="h-3.5 w-3.5" />
+                    </Link>
+                    <Link
+                      href={`/games/lootbox/${box.slug}`}
+                      aria-label={th ? "เปิดหน้าเกม" : "Open game page"}
+                      className="inline-flex items-center justify-center rounded-[10px] border border-white/12 px-2.5 py-2 text-white/55 transition hover:bg-white/[0.06] hover:text-white"
+                    >
+                      <ExternalLink className="h-3.5 w-3.5" />
+                    </Link>
+                  </div>
                 </div>
-              </Link>
+              </div>
             );
           })}
         </div>

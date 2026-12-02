@@ -133,24 +133,15 @@ export default function AdminGames() {
           if (section.category === "boxes") {
             return (
               <section key={section.category}>
-                <div className="mb-3 flex flex-wrap items-end justify-between gap-4">
-                  <div>
-                    <h2 className="font-display text-base font-extrabold leading-none">{section.title}</h2>
-                    <p className="mt-1 text-xs text-white/35">{section.sub}</p>
-                  </div>
-                  {list.map((game) => (
-                    <Link
-                      key={game.id}
-                      href={`/admin/games/${game.id}`}
-                      className="inline-flex items-center gap-1.5 rounded-[10px] border border-white/12 px-3 py-2 text-[11px] font-semibold text-white/70 transition hover:bg-white/[0.06] hover:text-white"
-                    >
-                      {th ? "ตั้งค่าระบบกล่องสุ่ม" : "Loot box settings"} <ArrowRight className="h-3.5 w-3.5" />
-                    </Link>
-                  ))}
+                {/* CHANGED (Round 72): the "ตั้งค่าระบบกล่องสุ่ม" shortcut is gone — each box card
+                    carries its own settings button, so there is one way in, as with every game. */}
+                <div className="mb-3">
+                  <h2 className="font-display text-base font-extrabold leading-none">{section.title}</h2>
+                  <p className="mt-1 text-xs text-white/35">{section.sub}</p>
                 </div>
-                <div className="rounded-2xl border border-white/[0.07] bg-black/20 p-3 sm:p-4">
-                  <LootboxAdminList embedded />
-                </div>
+                {/* CHANGED (Round 72): no wrapper panel — the boxes sit in the same grid language
+                    as the card and points shelves above them. */}
+                <LootboxAdminList embedded />
               </section>
             );
           }
