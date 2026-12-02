@@ -104,11 +104,20 @@ export function ArcadeLayout({
       {/* CHANGED (Round 54): the two columns share one height on desktop — scoreboard-
           tall stages no longer leave the bet column floating short with dead space
           under the recent-rounds card. Mobile still stacks. */}
+      {/* CHANGED (Round 73): the stage stretches to the full height of the bet column and its
+          contents float in the middle, so the two columns always end on the same line — no card
+          shorter than its neighbour, and no dead band hanging under the stage. The history card
+          keeps a fixed 13rem so piling up rounds can never stretch the row. */}
       <div className="mt-5 grid items-stretch gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
-        <Card className="relative h-full overflow-hidden p-0">{stage}</Card>
-        {/* CHANGED (Round 71): the column keeps its natural height — the history card is fixed —
-            so a long round list can never make the whole page taller. */}
-        <div className="flex h-full min-h-0 flex-col gap-4">{panel}</div>
+        <Card className="relative h-full overflow-hidden p-0">
+          <div className="flex h-full w-full flex-col">
+            <div className="m-auto w-full">{stage}</div>
+          </div>
+        </Card>
+        {/* CHANGED (Round 73): the bet column is sticky on desktop — with a tall stage (a 9-floor
+            tower, five loot-box reels) it follows the player down instead of ending in a bare
+            patch of background, and it keeps its own constant height so rounds never stretch it. */}
+        <div className="flex min-h-0 flex-col gap-4 lg:sticky lg:top-20 lg:self-start">{panel}</div>
       </div>
     </div>
   );
@@ -179,12 +188,11 @@ export function ArcadeHistory({
   // right-hand column collapse and the whole board reflow mid-play. An empty state keeps the
   // space (and tells a new player what the list is) instead of leaving a hole.
   //
-  // CHANGED (Round 71): the card itself now has a FIXED height instead of flex-1. With flex-1 it
-  // grew with its rows, so every round played pushed the page taller on every game (worst on
-  // baccarat, whose right column is the tallest). The list scrolls inside a constant box now, so
-  // the page height never changes while you play.
+  // CHANGED (Round 73): one fixed 13rem card in every state — the list scrolls inside it, so the
+  // page height is identical before the first round and after fifty. The empty state is centred so
+  // the box reads as "waiting" instead of as a hole in the layout.
   return (
-    <Card className="flex h-[14.5rem] shrink-0 flex-col p-4">
+    <Card className="flex h-[13rem] w-full shrink-0 flex-col p-4">
       <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-white/40">
         <History className="h-3.5 w-3.5" />
         {th ? "รอบล่าสุด" : "Recent rounds"}
@@ -193,11 +201,9 @@ export function ArcadeHistory({
           stretching the page taller with every round played. The card around it
           is fixed-height, so this can simply fill whatever is left. */}
       <div className="scroll-slim mt-3 flex min-h-0 flex-1 flex-col divide-y divide-white/[0.05] overflow-y-auto overscroll-contain pr-1">
-        {/* CHANGED (Round 70): the card used to disappear the moment its list went empty, which
-            collapsed the column and reflowed the board mid-play. The empty state keeps the space. */}
         {rows.length === 0 && (
-          <p className="py-6 text-center text-xs leading-5 text-white/30">
-            {th ? "ยังไม่มีรอบที่เล่น — เปิดกล่องแรกแล้วประวัติจะขึ้นที่นี่" : "No rounds yet — open a box and it shows up here."}
+          <p className="m-auto py-4 text-center text-xs leading-5 text-white/30">
+            {th ? "ยังไม่มีรอบที่เล่น — ประวัติจะขึ้นที่นี่หลังเล่นรอบแรก" : "No rounds yet — your history lands here after the first round."}
           </p>
         )}
         {rows.slice(0, 8).map((row, i) => {

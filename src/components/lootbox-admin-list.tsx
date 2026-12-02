@@ -97,7 +97,7 @@ export function LootboxAdminList({ embedded = false }: { embedded?: boolean } = 
       </div>
 
       {boxes === null ? (
-        <div className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        <div className="mt-5 grid gap-3 sm:grid-cols-2 md:grid-cols-3 2xl:grid-cols-4">
           {[0, 1, 2].map((i) => (
             <Skeleton key={i} className="h-56" />
           ))}
@@ -117,7 +117,7 @@ export function LootboxAdminList({ embedded = false }: { embedded?: boolean } = 
           </Link>
         </Card>
       ) : (
-        <div className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        <div className="mt-5 grid gap-3 sm:grid-cols-2 md:grid-cols-3 2xl:grid-cols-4">
           {boxes.map((box) => {
             const stats = lootStats(byBox.get(box.id) ?? [], Number(box.price_points));
             const ready = stats.count > 0;
