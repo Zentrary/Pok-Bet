@@ -175,12 +175,15 @@ export function ArcadeHistory({
 }) {
   if (rows.length === 0) return null;
   return (
-    <Card className="flex-1 p-4">
+    <Card className="flex min-h-0 flex-1 flex-col p-4">
       <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.16em] text-white/40">
         <History className="h-3.5 w-3.5" />
         {th ? "รอบล่าสุด" : "Recent rounds"}
       </div>
-      <div className="mt-3 flex flex-col divide-y divide-white/[0.05]">
+      {/* Bounded viewport: the list scrolls in place (~5 rows) instead of
+          stretching the page taller with every round played. flex-1 lets it
+          fill a stretched side panel (ArcadeLayout) without exceeding it. */}
+      <div className="scroll-slim mt-3 flex max-h-44 min-h-0 flex-1 flex-col divide-y divide-white/[0.05] overflow-y-auto overscroll-contain pr-1">
         {rows.slice(0, 8).map((row, i) => {
           const net = Number(row.payout_value) - Number(row.stake_value);
           return (

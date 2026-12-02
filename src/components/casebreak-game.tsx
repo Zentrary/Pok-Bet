@@ -511,7 +511,7 @@ export function CaseBreakGame() {
             {profile ? (th ? "ยังไม่มีประวัติ" : "No rounds yet") : th ? "เข้าสู่ระบบเพื่อเก็บประวัติ" : "Sign in to keep a history"}
           </p>
         ) : (
-          <div className="mt-2 grid gap-1 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="scroll-slim mt-2 grid max-h-36 gap-1 overflow-y-auto overscroll-contain pr-0.5 sm:grid-cols-2 lg:grid-cols-4">
             {(demo ? demoRounds : history).map((row, index) => {
               const delta = Number(row.payout_value) - Number(row.stake_value);
               return (
