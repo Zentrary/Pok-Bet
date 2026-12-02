@@ -41,6 +41,16 @@ const STRIP_LEN = 50;
 const WIN_INDEX = 44;
 const SPIN_MS = 5800;
 
+// CHANGED (Round 71): multi-open used to show ONE reel spinning (the last draw) plus a list of
+// chips underneath, which read as "one box opened". A batch now gets one short reel per box —
+// every box the player paid for is on screen and lands on its own item, like csgo500.
+const LANE_TILE = 78;
+const LANE_GAP = 6;
+const LANE_STEP = LANE_TILE + LANE_GAP;
+const LANE_LEN = 34;
+const LANE_WIN = 27;
+const LANE_MS = 4200;
+
 function weightedPick(items: LootItem[]): LootItem {
   const total = items.reduce((sum, i) => sum + i.weight, 0);
   let roll = Math.random() * total;
@@ -79,6 +89,33 @@ function ItemTile({ item, landed, dim }: { item: LootItem; landed?: boolean; dim
   );
 }
 
+/** Compact tile for the batch reels — same language as ItemTile, half the height. */
+function LaneTile({ item, landed, dim }: { item: LootItem; landed?: boolean; dim?: boolean }) {
+  const info = rarityInfo(item.rarity);
+  return (
+    <div
+      className={cn(
+        "relative flex h-[4.6rem] w-[4.875rem] shrink-0 flex-col overflow-hidden rounded-lg border bg-[#0d1017] transition-all duration-300",
+        landed ? "z-10 scale-[1.06] border-white/60" : "border-white/[0.08]",
+        dim && !landed && "opacity-50 saturate-50",
+      )}
+      style={landed ? { boxShadow: `0 0 30px -6px ${info.color}aa` } : undefined}
+    >
+      <div className="flex h-[2.6rem] items-center justify-center bg-black p-1">
+        {item.image_url ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={item.image_url} alt={item.name} className="h-full w-full object-contain" draggable={false} />
+        ) : (
+          <Gift className="h-5 w-5 text-white/25" />
+        )}
+      </div>
+      <div className="truncate px-1 text-center text-[9px] font-semibold leading-3 text-white/80">{item.name}</div>
+      <div className="text-center font-mono text-[9px] font-bold tabular-nums text-gold">{fmt(item.value_points)}</div>
+      <div className="mt-auto h-0.5 w-full" style={{ background: info.color }} />
+    </div>
+  );
+}
+
 export function LootboxGame({ slug }: { slug: string }) {
   const { lang } = useI18n();
   const th = lang === "th";
@@ -106,10 +143,17 @@ export function LootboxGame({ slug }: { slug: string }) {
   // CHANGED (Round 70): a box can be opened several times in one go, so the board keeps the
   // whole batch and shows a summary plate for it.
   const [batch, setBatch] = useState<LootItem[]>([]);
+  // CHANGED (Round 71): one reel per box in a batch.
+  const [lanes, setLanes] = useState<LootItem[][]>([]);
+  const [laneOffsets, setLaneOffsets] = useState<number[]>([]);
+  const [laneLanded, setLaneLanded] = useState(false);
+  const [runId, setRunId] = useState(0);
   const [qty, setQty] = useState(1);
   const [banner, setBanner] = useState<{ won: boolean; text: string; sub?: string } | null>(null);
 
   const reelRef = useRef<HTMLDivElement | null>(null);
+  const laneRefs = useRef<Array<HTMLDivElement | null>>([]);
+  const laneTimer = useRef<number | null>(null);
   const rafRef = useRef<number | null>(null);
   const tickIdx = useRef(0);
   const operationKey = useRef<string | null>(null);
@@ -233,6 +277,9 @@ export function LootboxGame({ slug }: { slug: string }) {
       const next: LootItem[] = [];
       for (let i = 0; i < STRIP_LEN; i++) next.push(weightedPick(items));
       next[WIN_INDEX] = winner;
+      // a single open goes back to the big reel — a leftover batch must not stay on screen
+      setLanes([]);
+      setLaneLanded(false);
       setStrip(next);
       setLandedIdx(-1);
       setResult(null);
@@ -270,9 +317,52 @@ export function LootboxGame({ slug }: { slug: string }) {
     [items, settle],
   );
 
+  // CHANGED (Round 71): every box in the batch gets its own reel and lands on its own drop.
+  const spinBatch = useCallback(
+    (results: LootItem[], stakeValue: number) => {
+      if (items.length === 0) {
+        settle(results[results.length - 1], stakeValue, results);
+        return;
+      }
+      const strips = results.map((winner) => {
+        const next: LootItem[] = [];
+        for (let i = 0; i < LANE_LEN; i++) next.push(weightedPick(items));
+        next[LANE_WIN] = winner;
+        return next;
+      });
+      setRunId((n) => n + 1);
+      setLanes(strips);
+      setLaneOffsets(strips.map(() => 0));
+      setLaneLanded(false);
+      setResult(null);
+      setBanner(null);
+      setSpinning(true);
+      sfx.open();
+      // two frames so every lane paints at offset 0 before the glide starts
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+          setLaneOffsets(
+            strips.map((_, i) => {
+              const w = laneRefs.current[i]?.clientWidth ?? 300;
+              const jitter = (Math.random() * 0.5 - 0.25) * LANE_TILE;
+              return Math.max(0, LANE_WIN * LANE_STEP + LANE_TILE / 2 - w / 2 + jitter);
+            }),
+          );
+        });
+      });
+      if (laneTimer.current) window.clearTimeout(laneTimer.current);
+      laneTimer.current = window.setTimeout(() => {
+        setLaneLanded(true);
+        settle(results[results.length - 1], stakeValue, results);
+      }, LANE_MS + 160);
+    },
+    [items, settle],
+  );
+
   useEffect(
     () => () => {
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
+      if (laneTimer.current) window.clearTimeout(laneTimer.current);
     },
     [],
   );
@@ -286,7 +376,8 @@ export function LootboxGame({ slug }: { slug: string }) {
       // Demo: draw locally, then spend once for the whole batch.
       const results: LootItem[] = Array.from({ length: runs }, () => weightedPick(items));
       demoWallet.spend(price * runs);
-      spinTo(results[results.length - 1], price * results.length, results);
+      if (runs > 1) spinBatch(results, price * results.length);
+      else spinTo(results[0], price, results);
       return;
     }
     // Real: one RPC per box, each with its own idempotency key, so a batch is just N normal
@@ -327,7 +418,8 @@ export function LootboxGame({ slug }: { slug: string }) {
     operationKey.current = null;
     if (results.length === 0) return;
     pendingBalance.current = lastBalance;
-    spinTo(results[results.length - 1], price * results.length, results);
+    if (results.length > 1) spinBatch(results, price * results.length);
+    else spinTo(results[0], price, results);
   };
 
   // ── render ──────────────────────────────────────────────────────────────
@@ -376,10 +468,50 @@ export function LootboxGame({ slug }: { slug: string }) {
               className="pointer-events-none absolute inset-0"
               style={{ background: "radial-gradient(circle at 50% 0%, rgba(124,92,255,0.16), transparent 55%), radial-gradient(circle at 50% 120%, rgba(245,194,75,0.08), transparent 55%)" }}
             />
-            <ResultBanner won={banner ? banner.won : null} text={banner?.text ?? ""} sub={banner?.sub} />
+            {/* a batch already shows every box and its own summary line — the floating banner
+                would just sit on top of the first reel */}
+            <ResultBanner won={lanes.length > 1 ? null : banner ? banner.won : null} text={banner?.text ?? ""} sub={banner?.sub} />
 
-            {/* the reel — no name/description/price header above it: the box
-                shelf carries the name and the open button carries the price */}
+            {/* CHANGED (Round 71): a batch shows one reel per box side by side (or stacked on
+                phones) — all of them spin at once and each lands on the item it drew, instead of
+                a single reel for the last box with a chip list underneath. */}
+            {lanes.length > 1 ? (
+              <div className="relative px-3 pb-1 pt-3">
+                <div className="grid gap-2.5 sm:grid-cols-2">
+                  {lanes.map((strip, li) => (
+                    <div
+                      key={`${runId}-${li}`}
+                      ref={(el) => {
+                        laneRefs.current[li] = el;
+                      }}
+                      className={cn(
+                        "relative overflow-hidden rounded-xl border bg-black/35 transition-colors duration-300",
+                        laneLanded ? "border-white/20" : "border-white/[0.08]",
+                      )}
+                    >
+                      <div className="pointer-events-none absolute inset-y-0 left-1/2 z-20 w-[2px] -translate-x-1/2 bg-gradient-to-b from-gold via-amber-300 to-gold shadow-[0_0_12px_rgba(245,194,75,0.8)]" />
+                      <div
+                        className="flex py-2 will-change-transform"
+                        style={{
+                          gap: LANE_GAP,
+                          transform: `translateX(${-(laneOffsets[li] ?? 0)}px)`,
+                          transition: laneOffsets[li] ? `transform ${LANE_MS}ms cubic-bezier(0.12,0.86,0.14,1)` : undefined,
+                        }}
+                      >
+                        {strip.map((item, i) => (
+                          <LaneTile key={`${item.id}-${i}`} item={item} landed={laneLanded && i === LANE_WIN} dim={laneLanded} />
+                        ))}
+                      </div>
+                      {laneLanded && (
+                        <span className="absolute right-1.5 top-1.5 z-30 rounded bg-black/70 px-1.5 py-0.5 text-[9px] font-bold text-emerald-300">
+                          #{li + 1}
+                        </span>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ) : (
             <div className="relative mt-3">
               <div className="pointer-events-none absolute inset-y-0 left-1/2 z-20 w-[3px] -translate-x-1/2 bg-gradient-to-b from-gold via-amber-300 to-gold shadow-[0_0_16px_rgba(245,194,75,0.8)]" />
               <div className="pointer-events-none absolute inset-y-0 left-1/2 top-[-6px] z-20 -translate-x-1/2">
@@ -404,10 +536,16 @@ export function LootboxGame({ slug }: { slug: string }) {
                 </div>
               </div>
             </div>
+            )}
 
-            {/* result plate */}
-            <div className="relative flex min-h-[4.5rem] items-center justify-center px-4 pb-5">
-              {result ? (
+            {/* result plate — the batch summary below already carries the numbers */}
+            <div
+              className={cn(
+                "relative flex items-center justify-center px-4 pb-5",
+                lanes.length > 1 ? "pt-1" : "min-h-[4.5rem]",
+              )}
+            >
+              {lanes.length > 1 ? null : result ? (
                 <div className="flex items-center gap-3 rounded-2xl border border-white/[0.09] bg-black/30 px-4 py-2.5">
                   <Sparkles className="h-4 w-4 shrink-0" style={{ color: rarityInfo(result.rarity).color }} />
                   <div className="text-sm">
