@@ -56,6 +56,8 @@ export const SLOT_META = {
   /** gold-frame chance per symbol on reels 2, 3, 4 */
   frameChance: 0.12,
   buyCostX: 20,
+  /** ante bet: +26% per spin, scatter weight ×1.32 → the feature turns up about twice as often */
+  anteCostX: 1.26,
   minStake: 10,
   maxStake: 5000,
   stakes: [10, 50, 100, 500, 1000],
@@ -115,7 +117,7 @@ export type SlotSpinResult = {
   base_grid: string[];
   base: SlotBaseResult;
   free_spins: SlotFreeSpin[];
-  fs_multiplier?: number;
+  ante?: boolean;
   total_win: number;
   won: boolean;
   balance?: number;

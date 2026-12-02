@@ -163,6 +163,7 @@ export function DragonSlot() {
   const [scatterCount, setScatterCount] = useState(0);
   const [showInfo, setShowInfo] = useState(false);
   const [turbo, setTurbo] = useState(false);
+  const [ante, setAnte] = useState(false);
   const [auto, setAuto] = useState(0);
   const [tier, setTier] = useState<{ th: string; en: string; accent: string; mult: number } | null>(null);
   const [result, setResult] = useState<SlotSpinResult | null>(null);
@@ -180,7 +181,10 @@ export function DragonSlot() {
   const busy = phase !== "idle";
   const ms = useCallback((n: number) => Math.round(n * (turboRef.current ? TURBO : 1)), []);
   const balance = wallet ?? (profile ? null : 0);
-  const canSpin = !!profile && !busy && (balance === null || balance >= stake);
+  /** ante pays +26% per spin for a fatter scatter reel — buy ignores it, the feature is guaranteed */
+  const anteX = 1.26;
+  const spinCost = ante ? Math.ceil(stake * anteX) : stake;
+  const canSpin = !!profile && !busy && (balance === null || balance >= spinCost);
   const canBuy = !!profile && !busy && (balance === null || balance >= stake * SLOT_META.buyCostX);
   const shownWin = useCountUp(displayWin);
 
@@ -373,7 +377,7 @@ export function DragonSlot() {
   const spin = useCallback(
     async (buy: boolean) => {
       if (!profile || busy) return;
-      const price = buy ? stake * SLOT_META.buyCostX : stake;
+      const price = buy ? stake * SLOT_META.buyCostX : ante ? Math.ceil(stake * anteX) : stake;
       if (typeof balance === "number" && balance < price) {
         push(th ? "พอยต์ไม่พอสำหรับเดิมพันนี้" : "Not enough points for this stake", "error");
         autoRef.current = 0;
@@ -393,6 +397,7 @@ export function DragonSlot() {
         p_stake: stake,
         p_idem: idem,
         p_buy: buy,
+        p_ante: ante && !buy,
       });
       if (error) {
         setPhase("idle");
@@ -408,7 +413,7 @@ export function DragonSlot() {
       await sleep(wait);
       void playResult(res);
     },
-    [balance, busy, ms, playResult, profile, push, stake, th],
+    [ante, balance, busy, ms, playResult, profile, push, stake, th],
   );
 
   spinRef.current = (buy: boolean) => void spin(buy);
@@ -747,12 +752,31 @@ export function DragonSlot() {
               ))}
             </div>
 
+            <button
+              type="button"
+              onClick={() => setAnte((v) => !v)}
+              aria-pressed={ante}
+              className={cn(
+                "mt-3 hidden w-full items-center justify-between rounded-xl border px-3 py-2 text-[11px] font-bold transition lg:flex",
+                ante
+                  ? "border-gold/40 bg-gold/[0.12] text-gold"
+                  : "border-white/10 bg-black/30 text-white/45 hover:text-white",
+              )}
+            >
+              <span className="inline-flex items-center gap-1.5">
+                <Sparkles className="h-3.5 w-3.5" />
+                {th ? "เดิมพันแบบ Ante (+26%)" : "Ante bet (+26%)"}
+              </span>
+              <span className="font-mono text-[10px]">
+                {ante ? `${fmt(spinCost)}` : `${th ? "ฆ้อง +32%" : "gongs +32%"}`}
+              </span>
+            </button>
             <Button onClick={() => spin(false)} disabled={!canSpin} className="mt-3 hidden w-full lg:flex">
               {busy
                 ? th
                   ? "กำลังเล่น…"
                   : "In play…"
-                : `${th ? "หมุน" : "Spin"} · ${fmt(stake)} ${th ? "พอยต์" : "pts"}`}
+                : `${th ? "หมุน" : "Spin"} · ${fmt(spinCost)} ${th ? "พอยต์" : "pts"}`}
             </Button>
 
             <button
@@ -854,7 +878,20 @@ export function DragonSlot() {
             disabled={!canSpin}
             className="h-12 flex-1 rounded-xl bg-violet font-display text-sm font-extrabold text-white shadow-[0_6px_20px_-6px_rgba(124,92,255,0.8)] transition active:scale-[0.98] disabled:opacity-40"
           >
-            {busy ? (th ? "กำลังเล่น…" : "In play…") : `${th ? "หมุน" : "Spin"} · ${fmt(stake)}`}
+            {busy ? (th ? "กำลังเล่น…" : "In play…") : `${th ? "หมุน" : "Spin"} · ${fmt(spinCost)}`}
+          </button>
+          <button
+            type="button"
+            onClick={() => setAnte((v) => !v)}
+            aria-pressed={ante}
+            aria-label={th ? "เดิมพัน Ante" : "Ante bet"}
+            className={cn(
+              "flex h-12 w-11 shrink-0 flex-col items-center justify-center rounded-xl border font-mono text-[9px] font-bold leading-none transition",
+              ante ? "border-gold/40 bg-gold/15 text-gold" : "border-white/10 bg-black/40 text-white/45",
+            )}
+          >
+            <Sparkles className="h-3.5 w-3.5" />
+            <span className="mt-0.5">1.26</span>
           </button>
           <button
             type="button"
