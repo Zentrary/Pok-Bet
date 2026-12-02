@@ -10,6 +10,7 @@ import { useI18n } from "@/lib/i18n";
 import { usePageTitle } from "@/components/page-title";
 import {
   SLOT_BY_CODE,
+  frameMult,
   SLOT_LINES,
   SLOT_META,
   SLOT_SYMBOLS,
@@ -68,11 +69,17 @@ function CellImage({
   glowing?: boolean;
 }) {
   const sym = SLOT_BY_CODE[symOf(code)];
+  const mult = frameMult(code);
   if (!sym) return null;
   return (
     <div className="relative h-full w-full">
       {framed && (
         <span className="pointer-events-none absolute inset-0 z-10 rounded-md ring-2 ring-gold/80 shadow-[inset_0_0_14px_rgba(245,194,75,0.55)]" />
+      )}
+      {mult > 0 && (
+        <span className="pointer-events-none absolute bottom-0.5 right-0.5 z-20 rounded bg-gold px-1 font-mono text-[9px] font-extrabold leading-4 text-ink shadow-[0_0_10px_rgba(245,194,75,0.9)] sm:text-[10px]">
+          ×{mult}
+        </span>
       )}
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
@@ -217,18 +224,19 @@ export function DragonSlot() {
         for (let i = 0; i < steps.length; i++) {
           if (!alive()) return acc;
           const step = steps[i];
+          const stepWin = (step.lines ?? []).reduce((a, l) => a + Number(l.win || 0), 0);
           setCascadeIdx(i + 1);
-          setChainMult(step.mult);
+          setChainMult(Math.max(1, Number(step.collected ?? 1)));
           setGrid(step.grid);
           setLanded(new Set([0, 1, 2, 3, 4]));
           setPopping(false);
           setWinLines(step.lines ?? []);
           setScatterCount(scatter);
-          setDisplayWin(acc + step.win);
-          if (step.win > 0) sfx.win();
+          setDisplayWin(acc + stepWin);
+          if (stepWin > 0) sfx.win();
           await sleep(ms(opts.free ? 560 : 620));
           if (!alive()) return acc;
-          acc += step.win;
+          acc += stepWin;
           if (i < steps.length - 1) {
             // bust the winning cells, then let the survivors drop
             setPopping(true);
@@ -270,7 +278,7 @@ export function DragonSlot() {
       const baseSteps = res.base?.steps ?? [];
       const baseWin = await playChain(baseSteps, Number(res.base?.scatter ?? 0), {
         free: false,
-        startMult: res.ladder?.base_start ?? 1,
+        startMult: Math.max(1, Number(res.base?.collected ?? 0)),
       });
       if (!alive()) return;
       setDisplayWin(baseWin);
@@ -307,7 +315,7 @@ export function DragonSlot() {
         setFsIndex(i + 1);
         const spinWin = await playChain(spin.steps ?? [], Number(spin.scatter ?? 0), {
           free: true,
-          startMult: Number(spin.mult ?? 2),
+          startMult: Math.max(1, Number(spin.run_mult ?? 1)),
         });
         if (!alive()) return;
         total += spinWin;
@@ -427,7 +435,9 @@ export function DragonSlot() {
     }
   };
 
-  const ladderMax = phase === "free" ? SLOT_META.ladder.fsCap : SLOT_META.ladder.baseCap;
+  /** how far the collected multiplier has climbed, against the biggest frame value ×100 */
+  const ladderMax = 100;
+  const meterPct = Math.min(100, Math.round((Math.max(1, chainMult) / ladderMax) * 100));
 
   return (
     <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
@@ -512,20 +522,17 @@ export function DragonSlot() {
           </div>
 
           {/* ladder meter: how far up the chain we are, and the cap for this mode */}
-          <div className="relative flex items-center gap-1.5 border-b border-white/[0.05] bg-black/20 px-3 py-1.5">
-            <span className="mr-0.5 text-[9px] font-bold uppercase tracking-wider text-white/25">
-              {phase === "free" ? "FS" : "BASE"}
+          <div className="relative flex items-center gap-2 border-b border-white/[0.05] bg-black/20 px-3 py-1.5">
+            <span className="text-[9px] font-bold uppercase tracking-wider text-white/25">
+              {th ? "ตัวคูณที่เก็บได้" : "collected"}
             </span>
-            {Array.from({ length: ladderMax }).map((_, i) => (
+            <div className="relative h-1.5 flex-1 overflow-hidden rounded-full bg-white/10">
               <span
-                key={i}
-                className={cn(
-                  "h-1.5 flex-1 rounded-full transition-all duration-300",
-                  i < chainMult ? "bg-gold shadow-[0_0_8px_rgba(245,194,75,0.6)]" : "bg-white/10",
-                )}
+                className="absolute inset-y-0 left-0 rounded-full bg-gold shadow-[0_0_8px_rgba(245,194,75,0.6)] transition-all duration-500"
+                style={{ width: `${meterPct}%` }}
               />
-            ))}
-            <span className="ml-1 font-mono text-[10px] font-bold tabular-nums text-gold/80">
+            </div>
+            <span className="font-mono text-[10px] font-bold tabular-nums text-gold/80">
               ×{chainMult}
             </span>
           </div>
@@ -567,11 +574,10 @@ export function DragonSlot() {
                       {th ? "ฟรีสปิน!" : "FREE SPINS!"}
                     </div>
                     <div className="mt-1 font-mono text-lg font-extrabold text-white sm:text-2xl">
-                      {fsTotal} {th ? "หมุน" : "spins"} · ×{SLOT_META.ladder.fsStart}
-                      {th ? " เริ่มต้น" : " start"}
+                      {fsTotal} {th ? "หมุน" : "spins"}
                     </div>
                     <div className="mt-1 text-[10px] font-semibold uppercase tracking-[0.2em] text-white/50">
-                      {th ? "ตัวคูณไต่ต่อเนื่องถึง" : "ladder carries to"} ×{SLOT_META.ladder.fsCap}
+                      {th ? "ตัวคูณที่เก็บได้สะสมจนจบฟีเจอร์" : "collected multipliers stack until the end"}
                     </div>
                   </div>
                 </div>
@@ -854,25 +860,25 @@ export function DragonSlot() {
                   : "Winning symbols are removed, the rest drop and refill, and the grid is checked again.",
               },
               {
-                th: "ตัวคูณไต่ขั้น",
-                en: "Multiplier ladder",
+                th: "ตัวคูณบนกรอบทอง",
+                en: "Frame multipliers",
                 body: th
-                  ? `ฐาน ×${SLOT_META.ladder.baseStart}→×${SLOT_META.ladder.baseCap} · ฟรีสปิน ×${SLOT_META.ladder.fsStart}→×${SLOT_META.ladder.fsCap} และต่อเนื่องข้ามสปิน`
-                  : `Base ×${SLOT_META.ladder.baseStart}→×${SLOT_META.ladder.baseCap} · free spins ×${SLOT_META.ladder.fsStart}→×${SLOT_META.ladder.fsCap}, carried between spins.`,
+                  ? `กรอบทองอาจพกตัวคูณ ×2 ถึง ×100 · เก็บเมื่อกรอบทองนั้นติดรางวัล แล้วรวมกันคูณกับยอดทั้งสปินตอนจบ`
+                  : `A frame can carry ×2–×100 · its value is collected only when that framed symbol wins, then the summed multiplier is applied to the whole spin at the end.`,
               },
               {
                 th: "กรอบทอง",
                 en: "Gold frames",
                 body: th
                   ? "รีล 2–4 มีกรอบทอง ถ้ากรอบทองติดรางวัลจะกลายเป็นไวลด์แล้วอยู่ต่อ ไม่ถูกลบ"
-                  : "Reels 2–4 can land gold-framed; a framed symbol that wins turns wild and stays.",
+                  : "Reels 2–4 can land gold-framed; a framed symbol that wins turns wild and stays on the grid.",
               },
               {
                 th: "ซื้อฟรีสปิน",
                 en: "Buy the feature",
                 body: th
-                  ? `จ่าย ${SLOT_META.buyCostX} เท่าของเดิมพัน เข้าฟรีสปินทันที (RTP โหมดซื้อ ≈ 96%)`
-                  : `Pay ${SLOT_META.buyCostX}× the stake to enter free spins immediately (buy RTP ≈ 96%).`,
+                  ? `จ่าย ${SLOT_META.buyCostX} เท่าของเดิมพัน เข้าฟรีสปินทันที`
+                  : `Pay ${SLOT_META.buyCostX}× the stake to enter free spins immediately.`,
               },
             ].map((f) => (
               <div key={f.en} className="rounded-xl border border-white/[0.07] bg-black/25 p-3">
@@ -904,8 +910,8 @@ export function DragonSlot() {
 
           <p className="mt-3 text-[11px] leading-relaxed text-white/35">
             {th
-              ? `ฆ้อง 3/4/5 ตัว → ฟรีสปิน 10/12/14 หมุน และได้เพิ่ม 2 หมุนต่อฆ้องที่เกินมา · ระหว่างเล่นได้ฆ้องอีกครั้งรับเพิ่มสูงสุด 40 หมุน · กำไรสูงสุด ${fmt(SLOT_META.maxWinX)} เท่าของเดิมพัน`
-              : `3/4/5 gongs → 10/12/14 free spins, +2 per extra gong · retriggers up to 40 spins · wins are capped at ${fmt(SLOT_META.maxWinX)}× stake`}
+              ? `ฆ้อง 3/4/5 ตัว → ฟรีสปิน 15/17/19 หมุน และได้เพิ่ม 2 หมุนต่อฆ้องที่เกินมา · ระหว่างฟีเจอร์ได้ฆ้องอีกครั้งรับเพิ่มสูงสุด 40 หมุน · ตัวคูณที่เก็บได้ไม่รีเซ็ตจนจบฟีเจอร์ · กำไรสูงสุด ${fmt(SLOT_META.maxWinX)} เท่าของเดิมพัน`
+              : `3/4/5 gongs → 15/17/19 free spins, +2 per extra gong · retriggers up to 40 spins · collected multipliers never reset inside the feature · wins are capped at ${fmt(SLOT_META.maxWinX)}× stake`}
           </p>
         </Card>
       )}
