@@ -1,5 +1,6 @@
 import type { MetadataRoute } from "next";
 import { getCatalogPacks, getLiveBoxes } from "@/lib/server-data";
+import { SITE_URL } from "@/lib/site";
 
 export const revalidate = 3600;
 
@@ -31,7 +32,7 @@ const GAME_SLUGS = [
  * still ship, and the hourly revalidation picks the rest up later.
  */
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const base = "https://tcg-bet.vercel.app";
+  const base = SITE_URL;
   const now = new Date();
 
   const staticRoutes: MetadataRoute.Sitemap = [

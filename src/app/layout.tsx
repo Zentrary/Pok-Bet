@@ -3,8 +3,7 @@ import "./globals.css";
 import { Providers } from "@/components/providers";
 import { AppShell } from "@/components/app-shell";
 import { PageTitleProvider } from "@/components/page-title";
-
-const SITE_URL = "https://tcg-bet.vercel.app";
+import { SITE_URL } from "@/lib/site";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
