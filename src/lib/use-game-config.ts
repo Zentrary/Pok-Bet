@@ -151,8 +151,8 @@ export type HistoryGame =
   | "tradeup" | "casebreak" | "crash" | "mines"
   | "plinko" | "limbo" | "dice" | "wheel" | "keno" | "coinflip"
   | "hilo" | "tower" | "blackjack" | "chicken" | "baccarat" | "lootbox"
-  // CHANGED: casino pack, first cabinet. Remaining games join as their boards ship.
-  | "roulette";
+  // CHANGED: casino pack — roulette and Sic Bo are live; the rest join as they ship.
+  | "roulette" | "sicbo";
 
 export function useRoundHistory(game: HistoryGame, profileId: string | null) {
   const [rows, setRows] = useState<RoundRow[]>([]);

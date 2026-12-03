@@ -21,8 +21,9 @@ const GAME_SLUGS = [
   "chicken",
   "blackjack",
   "baccarat",
-  // CHANGED: casino pack, first cabinet.
+  // CHANGED: casino pack — roulette and Sic Bo.
   "roulette",
+  "sicbo",
   // CHANGED: both slot cabinets were removed at the owner's request.
 ];
 

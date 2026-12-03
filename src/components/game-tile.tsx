@@ -95,6 +95,14 @@ export function GameTile({ game, className }: { game: GameEntry; className?: str
         ? "ศูนย์เดียว 0–36 · วางชิปได้หลายช่อง · เลขเดี่ยวจ่าย 35:1"
         : "Single zero, 0–36 · multi-bet board · straight up pays 35:1.",
     },
+    // CHANGED: casino pack, second cabinet.
+    sicbo: {
+      tag: th ? "คาสิโน · ลูกเต๋า 3 ลูก" : "CASINO · THREE DICE",
+      title: th ? "สิกโบ" : "Sic Bo",
+      blurb: th
+        ? "เล็ก/ใหญ่ ผลรวม ตอง คู่ คอมโบ · ตองเฉพาะหน้าจ่าย 180:1"
+        : "Big/small, totals, triples, doubles and combos · specific triple 180:1.",
+    },
     // CHANGED: Dragon Slot and Fruit Reels labels were removed with their games.
     lootbox: {
       tag: th ? "พอยต์ · เปิดกล่องสุ่ม" : "POINTS · CASE OPENING",
