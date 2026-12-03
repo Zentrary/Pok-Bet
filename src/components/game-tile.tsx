@@ -119,6 +119,14 @@ export function GameTile({ game, className }: { game: GameEntry; className?: str
         ? "ป็อก 8/9 เด้ง คู่ ตอง สเตรท · ตัวคูณสูงสุด 15 เท่า"
         : "Pok 8/9, deng, pairs, straights and trips · up to 15×.",
     },
+    // CHANGED: casino pack, fifth cabinet.
+    videopoker: {
+      tag: th ? "คาสิโน · ไพ่ 5 ใบ" : "CASINO · FIVE CARDS",
+      title: th ? "วิดีโอโป๊กเกอร์" : "Video Poker",
+      blurb: th
+        ? "เก็บไพ่แล้วจั่วใหม่ 1 ครั้ง · รอยัลฟลัชจ่าย 250×"
+        : "Hold and draw once · royal flush pays 250×.",
+    },
     // CHANGED: Dragon Slot and Fruit Reels labels were removed with their games.
     lootbox: {
       tag: th ? "พอยต์ · เปิดกล่องสุ่ม" : "POINTS · CASE OPENING",

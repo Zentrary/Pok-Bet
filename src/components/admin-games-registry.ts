@@ -704,6 +704,42 @@ export const GAMES: GameEntry[] = [
     },
   },
   {
+    id: "videopoker",
+    category: "points",
+    keys: ["videopoker_enabled", "videopoker_max_stake"],
+    label: ["วิดีโอโป๊กเกอร์", "Video Poker"],
+    route: "/games/videopoker",
+    icon: Club,
+    fields: [
+      {
+        key: "videopoker_enabled",
+        label: ["เกมวิดีโอโป๊กเกอร์", "Video Poker game"],
+        type: "toggle",
+        options: [
+          { value: "1", label: ["เปิดเกม", "Enabled"] },
+          { value: "0", label: ["ปิดเกม", "Disabled"] },
+        ],
+      },
+      {
+        key: "videopoker_max_stake",
+        label: ["เดิมพันสูงสุดต่อรอบ (พอยต์)", "Max stake per hand (points)"],
+        type: "number",
+        min: 1,
+        max: 100000,
+        step: 1,
+        hint: ["Jacks or Better 7/5 · รอยัลฟลัช 250×", "Jacks or Better 7/5 · royal 250×"],
+      },
+    ],
+    defaults: { videopoker_enabled: "1", videopoker_max_stake: "100000" },
+    validate: (values) => {
+      const stake = Number(values.videopoker_max_stake);
+      if (!Number.isInteger(stake) || stake < 1 || stake > 100000) {
+        return { ok: false, message: ["เดิมพันสูงสุดต้องอยู่ระหว่าง 1–100,000", "Max stake must be between 1 and 100,000."] };
+      }
+      return { ok: true };
+    },
+  },
+  {
     id: "keno",
     category: "points",
     keys: ["keno_enabled", "keno_max_stake"],
