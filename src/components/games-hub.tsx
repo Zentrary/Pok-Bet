@@ -162,31 +162,16 @@ export function GamesHub() {
       </div>
 
       {/* ── slots ────────────────────────────────────────────────────────── */}
-      {/* One cabinet for now, so it gets a wide banner instead of a lone tile on a three-column
-          shelf. When a second machine lands this falls back to the normal grid. */}
-      {slotShelf.length === 1 && (
-        <>
-          <div className="mt-10 flex items-end justify-between gap-4">
-            <div>
-              <h2 className="font-display text-lg font-extrabold leading-none">{th ? "สล็อต" : "Slots"}</h2>
-              <p className="mt-1.5 text-xs text-white/35">
-                {th
-                  ? "รีล 5×3 เพย์ไลน์คงที่ เดิมพันด้วยพอยต์ ผลตัดสินบนเซิร์ฟเวอร์ทุกหมุน"
-                  : "5×3 reels, fixed paylines, points stake — every spin settles server-side"}
-              </p>
-            </div>
-          </div>
-          <div className="mt-4">
-            <GameTile game={slotShelf[0]} className="aspect-[21/9]" />
-          </div>
-        </>
+      {/* CHANGED: every cabinet uses the same 16:10 tile as the rest of the lobby. The old
+          single-slot branch forced dragon-slot.webp (which is itself 1600×1000) into a
+          21:9 banner, cropping the artwork and making one cover visibly the wrong size. */}
+      {shelf(
+        th ? "สล็อต" : "Slots",
+        th
+          ? "สล็อตพอยต์หลายสไตล์ ผลทุกหมุนตัดสินบนเซิร์ฟเวอร์"
+          : "Point slots in different styles — every spin settles server-side",
+        slotShelf,
       )}
-      {slotShelf.length > 1 &&
-        shelf(
-          th ? "สล็อต" : "Slots",
-          th ? "รีล 5×3 เพย์ไลน์คงที่ เดิมพันด้วยพอยต์ ผลตัดสินบนเซิร์ฟเวอร์ทุกหมุน" : "5×3 reels, fixed paylines, points stake — every spin settles server-side",
-          slotShelf,
-        )}
 
       {/* ── points games ─────────────────────────────────────────────────── */}
       {shelf(

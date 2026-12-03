@@ -23,6 +23,8 @@ const GAME_SLUGS = [
   "baccarat",
   // Round 76: the slot shelf
   "dragon-slot",
+  // CHANGED: the second cabinet shares the same 16:10 shelf.
+  "fruit-reels",
 ];
 
 /**

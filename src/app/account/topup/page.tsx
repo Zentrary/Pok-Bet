@@ -2,7 +2,7 @@
 import { useDeferredEffect } from "@/lib/use-deferred-effect";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Banknote, Check, Clock, Copy, ImagePlus, QrCode, RefreshCw, Upload, X } from "lucide-react";
+import { Banknote, Check, Clock, Copy, Gift, ImagePlus, QrCode, RefreshCw, ShieldCheck, Upload, X } from "lucide-react";
 import QRCode from "qrcode";
 import { supabase } from "@/lib/supabase";
 import { useAuth, useToast } from "@/components/providers";
@@ -24,19 +24,43 @@ type Topup = {
   created_at: string;
 };
 
+// CHANGED: TrueMoney Angpao claims live separately from PromptPay slips.
+type AngpaoClaim = {
+  id: string;
+  status: "processing" | "succeeded" | "failed" | "unknown";
+  amount_thb: number | null;
+  points: number | null;
+  provider_code: string | null;
+  provider_message: string | null;
+  resolution_note: string | null;
+  created_at: string;
+  completed_at: string | null;
+};
+
+type ClaimResult = {
+  kind: "success" | "pending" | "error";
+  message: string;
+};
+
 const presets = [100, 300, 500, 1000, 2000, 5000];
 
 export default function TopupPage() {
   const { t, lang } = useI18n();
-  const { profile, refresh } = useAuth();
+  const { profile, session, refresh } = useAuth();
   const { push } = useToast();
   const confirm = useConfirm();
+  const [method, setMethod] = useState<"promptpay" | "truemoney">("promptpay");
   const [amount, setAmount] = useState<number>(300);
   const [custom, setCustom] = useState("");
   const [active, setActive] = useState<Topup | null>(null);
   const [qr, setQr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [list, setList] = useState<Topup[] | null>(null);
+  // CHANGED: TrueMoney voucher state is deliberately separate from slip state.
+  const [voucher, setVoucher] = useState("");
+  const [claimBusy, setClaimBusy] = useState(false);
+  const [claimResult, setClaimResult] = useState<ClaimResult | null>(null);
+  const [claims, setClaims] = useState<AngpaoClaim[] | null>(null);
   /** clock for the payment countdown — without a ticking value it froze at "19:58" */
   const [clock, setClock] = useState<number>(() => Date.now());
   const [payName, setPayName] = useState("TCGBet");
@@ -56,7 +80,27 @@ export default function TopupPage() {
     setList((data as Topup[]) ?? []);
   }, [profile]);
 
-  useDeferredEffect(() => loadList(), [loadList]);
+  const loadClaims = useCallback(async () => {
+    if (!profile) return;
+    const { data, error } = await supabase
+      .from("tcg_angpao_claims")
+      .select("id,status,amount_thb,points,provider_code,provider_message,resolution_note,created_at,completed_at")
+      .eq("user_id", profile.id)
+      .order("created_at", { ascending: false })
+      .limit(10);
+    // Do not leave the panel on a permanent skeleton if the table/policy is
+    // unavailable; the next realtime event or manual refresh can recover it.
+    if (error) {
+      setClaims([]);
+      return;
+    }
+    setClaims((data as AngpaoClaim[]) ?? []);
+  }, [profile]);
+
+  useDeferredEffect(() => {
+    void loadList();
+    void loadClaims();
+  }, [loadList, loadClaims]);
 
   useEffect(() => {
     void supabase
@@ -82,13 +126,19 @@ export default function TopupPage() {
         void loadList();
         void refresh();
       })
+      // CHANGED: voucher claims have their own status lifecycle (including
+      // unknown outcomes that must not be retried blindly).
+      .on("postgres_changes", { event: "*", schema: "public", table: "tcg_angpao_claims", filter: `user_id=eq.${profile.id}` }, () => {
+        void loadClaims();
+        void refresh();
+      })
       .subscribe();
     const timer = setInterval(() => setClock(Date.now()), 1000);
     return () => {
       void supabase.removeChannel(ch);
       clearInterval(timer);
     };
-  }, [profile, loadList, refresh]);
+  }, [profile, loadList, loadClaims, refresh]);
 
   const cancelTopup = async (row: Topup) => {
     const ok = await confirm({
@@ -167,6 +217,98 @@ export default function TopupPage() {
     void loadList();
   };
 
+  // CHANGED: TrueMoney Angpao uses the server route. The browser sends the
+  // voucher once and never sees the receiving wallet or service credentials.
+  const submitAngpao = async () => {
+    const code = voucher.trim();
+    if (!code) {
+      setClaimResult({
+        kind: "error",
+        message: lang === "th" ? "กรุณาวางลิงก์หรือโค้ดซอง" : "Paste a voucher link or code",
+      });
+      return;
+    }
+    if (!session?.access_token) {
+      setClaimResult({
+        kind: "error",
+        message: lang === "th" ? "กรุณาเข้าสู่ระบบใหม่" : "Please sign in again",
+      });
+      return;
+    }
+
+    setClaimBusy(true);
+    setClaimResult(null);
+    try {
+      const response = await fetch("/api/topup/truemoney", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${session.access_token}`,
+        },
+        body: JSON.stringify({ voucher: code }),
+      });
+      const data = (await response.json().catch(() => null)) as {
+        ok?: boolean;
+        already_completed?: boolean;
+        code?: string;
+        message?: string;
+        points?: number;
+        amount_thb?: number;
+      } | null;
+
+      if (response.ok && data?.ok) {
+        setVoucher("");
+        setClaimResult({
+          kind: "success",
+          message:
+            lang === "th"
+              ? data.already_completed
+                ? `ซองนี้เคยเติมสำเร็จแล้ว (${fmt(data.points ?? 0)} พอยต์)`
+                : `เติมสำเร็จ ได้รับ ${fmt(data.points ?? 0)} พอยต์`
+              : data.already_completed
+                ? `This voucher was already credited (${fmt(data.points ?? 0)} points)`
+                : `Top-up successful: +${fmt(data.points ?? 0)} points`,
+        });
+        await refresh();
+        void loadList();
+        void loadClaims();
+      } else if (response.status === 202 || data?.code === "CREDIT_PENDING") {
+        // The redeem may have reached TrueMoney. Do not invite a blind retry.
+        setVoucher("");
+        setClaimResult({
+          kind: "pending",
+          message:
+            data?.message ??
+            (lang === "th"
+              ? "ยังยืนยันผลไม่ได้ กรุณาตรวจสอบสถานะก่อนทำรายการใหม่"
+              : "The result is not confirmed yet. Check the status before trying again."),
+        });
+        void loadClaims();
+      } else {
+        setClaimResult({
+          kind: "error",
+          message:
+            data?.message ??
+            (lang === "th" ? "ไม่สามารถใช้ซองนี้ได้" : "This voucher could not be used"),
+        });
+        void loadClaims();
+      }
+    } catch {
+      // A browser/network failure is also ambiguous once the request was sent.
+      setVoucher("");
+      setClaimResult({
+        kind: "pending",
+        message:
+          lang === "th"
+            ? "การเชื่อมต่อขาดหายก่อนทราบผล กรุณาตรวจสอบสถานะซองก่อนลองใหม่"
+            : "The connection dropped before the result arrived. Check the claim status before retrying.",
+      });
+      void loadClaims();
+    } finally {
+      setClaimBusy(false);
+    }
+  };
+
   const uploadSlip = async (file: File) => {
     if (!profile || !active) return;
     if (file.size > 5 * 1024 * 1024) {
@@ -242,7 +384,28 @@ export default function TopupPage() {
         </Link>
       </div>
 
-      <div className="mt-6 grid gap-4 lg:grid-cols-[1.1fr_0.9fr]">
+      {/* CHANGED: keep the existing PromptPay flow intact and add a separate
+          TrueMoney voucher flow. Hidden (not unmounted) preserves form state. */}
+      <div className="mt-6 inline-flex rounded-xl border border-white/10 bg-black/25 p-1">
+        <button
+          onClick={() => setMethod("promptpay")}
+          className={`flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold transition ${
+            method === "promptpay" ? "bg-white/10 text-white" : "text-white/45 hover:text-white/75"
+          }`}
+        >
+          <QrCode className="h-4 w-4" /> PromptPay
+        </button>
+        <button
+          onClick={() => setMethod("truemoney")}
+          className={`flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold transition ${
+            method === "truemoney" ? "bg-gold/15 text-gold" : "text-white/45 hover:text-white/75"
+          }`}
+        >
+          <Gift className="h-4 w-4" /> TrueMoney Angpao
+        </button>
+      </div>
+
+      <div className={method === "promptpay" ? "mt-4 grid gap-4 lg:grid-cols-[1.1fr_0.9fr]" : "hidden"}>
         <Card className="p-5">
           <div className="text-[11px] uppercase tracking-widest text-white/40">{t("topup.amount")}</div>
           <div className="mt-3 grid grid-cols-3 gap-2">
@@ -429,6 +592,181 @@ export default function TopupPage() {
           )}
         </Card>
       </div>
+
+      {method === "truemoney" && (
+        <div className="mt-4 grid gap-4 lg:grid-cols-[1.1fr_0.9fr]">
+          <Card className="p-5">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <div className="text-[11px] uppercase tracking-widest text-white/40">
+                  {lang === "th" ? "ลิงก์ซอง TrueMoney" : "TrueMoney gift voucher"}
+                </div>
+                <div className="mt-1 text-xs text-white/45">
+                  {lang === "th" ? "อัตราแลกเปลี่ยน" : "Rate"}{" "}
+                  <span className="font-semibold text-gold">฿1 = 1 {t("common.points")}</span>
+                </div>
+              </div>
+              <Badge className="border-emerald-400/30 bg-emerald-500/10 text-emerald-300">
+                <ShieldCheck className="mr-1 inline h-3 w-3" />
+                {lang === "th" ? "เติมอัตโนมัติ" : "Auto credit"}
+              </Badge>
+            </div>
+
+            <label htmlFor="angpao-voucher" className="mt-5 block text-xs font-medium text-white/65">
+              {lang === "th" ? "วางลิงก์หรือโค้ดซอง" : "Paste voucher link or code"}
+            </label>
+            <Input
+              id="angpao-voucher"
+              value={voucher}
+              onChange={(e) => setVoucher(e.target.value)}
+              placeholder="https://gift.truemoney.com/campaign/?v=..."
+              autoComplete="off"
+              spellCheck={false}
+              maxLength={2048}
+              className="mt-2 font-mono text-xs"
+            />
+            <p className="mt-2 text-[11px] leading-relaxed text-white/35">
+              {lang === "th"
+                ? "รองรับลิงก์จาก gift.truemoney.com เท่านั้น โค้ดซองมีค่าเป็นเงินสด อย่าส่งให้บุคคลอื่น"
+                : "Only gift.truemoney.com links are accepted. A voucher is cash-equivalent; never share it."}
+            </p>
+
+            {claimResult && (
+              <div
+                className={`mt-3 rounded-xl border px-3 py-2.5 text-xs leading-relaxed ${
+                  claimResult.kind === "success"
+                    ? "border-emerald-400/30 bg-emerald-500/10 text-emerald-200"
+                    : claimResult.kind === "pending"
+                      ? "border-amber-400/30 bg-amber-500/10 text-amber-200"
+                      : "border-red-400/30 bg-red-500/10 text-red-200"
+                }`}
+              >
+                {claimResult.message}
+              </div>
+            )}
+
+            <Button
+              className="mt-4 w-full"
+              variant="gold"
+              onClick={() => void submitAngpao()}
+              loading={claimBusy}
+              disabled={!voucher.trim()}
+            >
+              <Gift className="h-4 w-4" />
+              {lang === "th" ? "ยืนยันซองและรับพอยต์" : "Redeem voucher for points"}
+            </Button>
+
+            <div className="mt-6 border-t border-white/8 pt-4">
+              <div className="flex items-center justify-between">
+                <div className="text-[11px] uppercase tracking-widest text-white/40">
+                  {lang === "th" ? "สถานะซองล่าสุด" : "Recent voucher claims"}
+                </div>
+                <button
+                  onClick={() => void loadClaims()}
+                  className="flex items-center gap-1 text-[11px] text-white/40 hover:text-white"
+                >
+                  <RefreshCw className="h-3 w-3" /> {lang === "th" ? "รีเฟรช" : "Refresh"}
+                </button>
+              </div>
+              <div className="mt-2 space-y-2">
+                {claims === null ? (
+                  <Skeleton className="h-14 w-full" />
+                ) : claims.length === 0 ? (
+                  <div className="py-4 text-center text-xs text-white/35">
+                    {lang === "th" ? "ยังไม่มีรายการ" : "No voucher claims yet"}
+                  </div>
+                ) : (
+                  claims.map((claim) => (
+                    <div key={claim.id} className="rounded-xl border border-white/8 bg-black/20 px-3 py-2.5 text-xs">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <div className="font-semibold text-white/80">
+                            {claim.amount_thb != null ? `฿${fmt(claim.amount_thb)}` : "TrueMoney Angpao"}
+                          </div>
+                          <div className="text-[10px] text-white/35">
+                            {fmtDateTime(claim.created_at, lang === "th" ? "th-TH" : "en-GB")}
+                            {claim.provider_code ? ` · ${claim.provider_code}` : ""}
+                          </div>
+                        </div>
+                        <Badge
+                          className={
+                            claim.status === "succeeded"
+                              ? "border-emerald-400/30 bg-emerald-500/10 text-emerald-300"
+                              : claim.status === "failed"
+                                ? "border-red-400/30 bg-red-500/10 text-red-300"
+                                : "border-amber-400/30 bg-amber-500/10 text-amber-300"
+                          }
+                        >
+                          {claim.status === "succeeded"
+                            ? lang === "th"
+                              ? "เติมสำเร็จ"
+                              : "Credited"
+                            : claim.status === "failed"
+                              ? lang === "th"
+                                ? "ไม่สำเร็จ"
+                                : "Failed"
+                              : claim.status === "unknown"
+                                ? lang === "th"
+                                  ? "รอตรวจสอบ"
+                                  : "Needs review"
+                                : lang === "th"
+                                  ? "กำลังตรวจสอบ"
+                                  : "Processing"}
+                        </Badge>
+                      </div>
+                      {claim.status === "succeeded" && claim.points != null && (
+                        <div className="mt-1 text-[11px] text-emerald-300">
+                          +{fmt(claim.points)} {t("common.points")}
+                        </div>
+                      )}
+                      {(claim.status === "failed" || claim.status === "unknown") &&
+                        (claim.resolution_note || claim.provider_message) && (
+                          <div className="mt-1.5 text-[11px] leading-relaxed text-white/45">
+                            {claim.resolution_note || claim.provider_message}
+                          </div>
+                        )}
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          </Card>
+
+          <Card className="p-5">
+            <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-gold/10">
+              <Gift className="h-7 w-7 text-gold" />
+            </div>
+            <h2 className="mt-4 font-display text-lg font-bold">
+              {lang === "th" ? "เติมด้วยซองอังเปา" : "Top up with Angpao"}
+            </h2>
+            <ol className="mt-3 space-y-3 text-xs leading-relaxed text-white/55">
+              <li>
+                <span className="mr-2 font-bold text-gold">1.</span>
+                {lang === "th"
+                  ? "สร้างซองของขวัญในแอป TrueMoney แล้วคัดลอกลิงก์ซอง"
+                  : "Create a gift voucher in TrueMoney and copy its link."}
+              </li>
+              <li>
+                <span className="mr-2 font-bold text-gold">2.</span>
+                {lang === "th"
+                  ? "วางลิงก์ด้านซ้ายแล้วกดยืนยัน ระบบจะตรวจสอบยอดจริงกับ TrueMoney"
+                  : "Paste the link and confirm. The actual amount is verified with TrueMoney."}
+              </li>
+              <li>
+                <span className="mr-2 font-bold text-gold">3.</span>
+                {lang === "th"
+                  ? "เมื่อสำเร็จ พอยต์เข้ากระเป๋าทันทีตามเรท 1 บาท = 1 พอยต์"
+                  : "On success, points are credited immediately at 1 THB = 1 point."}
+              </li>
+            </ol>
+            <div className="mt-5 rounded-xl border border-amber-400/25 bg-amber-500/10 p-3 text-[11px] leading-relaxed text-amber-200">
+              {lang === "th"
+                ? "การรับซองเป็นธุรกรรมจริงและยกเลิกไม่ได้ หากสถานะเป็น “รอตรวจสอบ” อย่ารีบส่งซองซ้ำ ให้แอดมินตรวจสอบยอดก่อน"
+                : "Redeeming is irreversible. If a claim says “Needs review”, do not resubmit it; staff must verify the outcome first."}
+            </div>
+          </Card>
+        </div>
+      )}
     </div>
   );
 }
