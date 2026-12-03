@@ -26,7 +26,7 @@ import { useCasinoConfig } from "@/lib/use-casino-config";
 import { useRoundHistory, type RoundRow } from "@/lib/use-game-config";
 import { fmt, uid } from "@/lib/utils";
 
-type Phase = "betting" | "player" | "done";
+type Phase = "betting" | "player" | "revealing" | "done";
 
 type HandView = {
   player: number[];
@@ -187,22 +187,46 @@ export function PokDengGame() {
     );
   };
 
-  const applySettled = (payload: PokDengPayload, stakeValue: number) => {
+  const revealHands = async (player: number[], dealer: number[]) => {
+    const playerHand = pokDengHand(player, mult);
+    const dealerHand = pokDengHand(dealer, mult);
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const cardPause = reducedMotion ? 90 : 520;
+    const wait = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms));
+
+    setResult(null);
+    setBanner(null);
+    setPhase("revealing");
+    setHand({
+      player,
+      dealer: dealer.slice(0, 1),
+      dealerUp: dealer[0] ?? null,
+      playerValue: playerHand.value,
+      dealerValue: null,
+      playerMultiplier: playerHand.multiplier,
+      dealerMultiplier: 1,
+    });
+    sfx.card();
+
+    // Reveal the dealer one card at a time, even when settlement already came back from the server.
+    for (let index = 1; index < dealer.length; index++) {
+      await wait(cardPause);
+      setHand((current) => ({
+        ...current,
+        dealer: dealer.slice(0, index + 1),
+        dealerValue: index === dealer.length - 1 ? dealerHand.value : null,
+        dealerMultiplier: index === dealer.length - 1 ? dealerHand.multiplier : 1,
+      }));
+      sfx.card();
+    }
+    await wait(reducedMotion ? 0 : 220);
+  };
+
+  const applySettled = async (payload: PokDengPayload, stakeValue: number) => {
     const progress = payload.progress ?? {};
     const player = (progress.player ?? []).map(Number);
     const dealer = (progress.dealer ?? []).map(Number);
-    const playerHand = pokDengHand(player, mult);
-    const dealerHand = pokDengHand(dealer, mult);
-    setHand({
-      player,
-      dealer,
-      dealerUp: dealer[0] ?? null,
-      playerValue: Number(progress.player_value ?? playerHand.value),
-      dealerValue: Number(progress.dealer_value ?? dealerHand.value),
-      playerMultiplier: Number(progress.player_multiplier ?? playerHand.multiplier),
-      dealerMultiplier: Number(progress.dealer_multiplier ?? dealerHand.multiplier),
-    });
-    sfx.card();
+    await revealHands(player, dealer);
     setPhase("done");
     const settledResult = (payload.result ?? progress.result ?? "lose") as PokDengResult;
     setResult(settledResult);
@@ -237,12 +261,10 @@ export function PokDengGame() {
       demoDeck.current = { deck, pos: 4 };
       const pv = pokDengValue(player);
       const dv = pokDengValue(dealer);
-      setHand({ player, dealer: [dealer[0]], dealerUp: dealer[0], playerValue: pv, dealerValue: null, playerMultiplier: pokDengHand(player, mult).multiplier, dealerMultiplier: 1 });
-      sfx.card();
       if (pv >= 8 || dv >= 8) {
         const settled = settlePokDeng(player, dealer, stakeValue, economy);
+        await revealHands(player, dealer);
         if (settled.payout > 0) demoWallet.gain(settled.payout);
-        setHand({ player, dealer, dealerUp: dealer[0], playerValue: settled.player.value, dealerValue: settled.dealer.value, playerMultiplier: settled.player.multiplier, dealerMultiplier: settled.dealer.multiplier });
         setPhase("done");
         setResult(settled.result);
         settleBanner(settled.result, settled.payout, stakeValue);
@@ -255,6 +277,8 @@ export function PokDengGame() {
           result: settled.result,
         });
       } else {
+        setHand({ player, dealer: [dealer[0]], dealerUp: dealer[0], playerValue: pv, dealerValue: null, playerMultiplier: pokDengHand(player, mult).multiplier, dealerMultiplier: 1 });
+        sfx.card();
         setPhase("player");
       }
       setBusy(false);
@@ -267,8 +291,8 @@ export function PokDengGame() {
       p_idem: idem,
       p_legal_confirmed: true,
     });
-    setBusy(false);
     if (error) {
+      setBusy(false);
       operationKey.current = null;
       setStake(0);
       push(arcadeError(error, th), "error");
@@ -278,7 +302,7 @@ export function PokDengGame() {
     const payload = data as PokDengPayload;
     roundId.current = payload.round_id ?? null;
     if (payload.result) {
-      applySettled(payload, stakeValue);
+      await applySettled(payload, stakeValue);
       void reloadHistory();
     } else {
       const player = (payload.progress?.player ?? []).map(Number);
@@ -296,6 +320,7 @@ export function PokDengGame() {
       setPhase("player");
       if (typeof payload.balance === "number") setWallet(payload.balance);
     }
+    setBusy(false);
     operationKey.current = null;
   };
 
@@ -329,17 +354,8 @@ export function PokDengGame() {
       if (pokDengDealerDraws(dealer, economy.dealerDrawMax)) dealer.push(deck[pos++]);
       demoDeck.current.pos = pos;
       const settled = settlePokDeng(player, dealer, stake, economy);
+      await revealHands(player, dealer);
       if (settled.payout > 0) demoWallet.gain(settled.payout);
-      setHand({
-        player,
-        dealer,
-        dealerUp: dealer[0],
-        playerValue: settled.player.value,
-        dealerValue: settled.dealer.value,
-        playerMultiplier: settled.player.multiplier,
-        dealerMultiplier: settled.dealer.multiplier,
-      });
-      sfx.card();
       setPhase("done");
       setResult(settled.result);
       settleBanner(settled.result, settled.payout, stake);
@@ -363,13 +379,14 @@ export function PokDengGame() {
       p_round_id: roundId.current,
       p_action: action,
     });
-    setBusy(false);
     if (error) {
+      setBusy(false);
       push(arcadeError(error, th), "error");
       sfx.error();
       return;
     }
-    applySettled(data as PokDengPayload, stake);
+    await applySettled(data as PokDengPayload, stake);
+    setBusy(false);
     void reloadHistory();
   };
 
@@ -566,10 +583,12 @@ export function PokDengGame() {
               ? th ? "แจกไพ่" : "Deal"
               : phase === "player"
                 ? th ? "จั่วไพ่" : "Draw"
-                : th ? "เล่นอีกครั้ง" : "Play again"
+                : phase === "revealing"
+                  ? th ? "กำลังเปิดไพ่…" : "Revealing…"
+                  : th ? "เล่นอีกครั้ง" : "Play again"
           }
-          onAction={phase === "betting" ? deal : phase === "player" ? () => void act("draw") : rematch}
-          disabled={phase === "betting" ? !canDeal : busy}
+          onAction={phase === "betting" ? deal : phase === "player" ? () => void act("draw") : phase === "done" ? rematch : () => {}}
+          disabled={phase === "betting" ? !canDeal : busy || phase === "revealing"}
           loading={busy}
           secondary={
             phase === "player" ? (

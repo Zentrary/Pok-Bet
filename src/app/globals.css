@@ -590,3 +590,20 @@ h1, h2, h3, h4, .font-display {
     animation: none !important;
   }
 }
+
+/* Mobile casino controls: only touch-first, phone-sized viewports see the thumb bar.
+   A desktop browser with a narrow window still uses the normal game panel. */
+.mobile-play-bar,
+.mobile-play-bar-spacer {
+  display: none;
+}
+
+@media (hover: none) and (pointer: coarse) and (max-width: 1023px) {
+  .mobile-play-bar {
+    display: block;
+  }
+
+  .mobile-play-bar-spacer {
+    display: block;
+  }
+}

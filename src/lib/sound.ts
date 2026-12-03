@@ -1,8 +1,10 @@
 "use client";
 
 /**
- * Procedural sound effects — every sound is synthesized with WebAudio, no
- * audio files to download, so effects play identically on every device.
+ * Hybrid sound effects — most effects are synthesized with WebAudio; a small,
+ * locally hosted CC0 sample set adds variation to UI, card, and reward sounds.
+ * Samples are preloaded after the first permitted audio gesture; synth fallbacks
+ * keep effects available while files load or if a sample cannot be decoded.
  *
  * Why pack sounds used to play on desktop but stay silent on phones/tablets:
  * mobile browsers only let an AudioContext START inside a user gesture, and
@@ -26,6 +28,20 @@ let analyser: AnalyserNode | null = null;
 let enabledCache: boolean | null = null;
 let unlockInstalled = false;
 let cluckFlip = false;
+
+type SampleName = "ui-blip-1" | "ui-blip-2" | "ui-blip-3" | "ui-blip-4" | "ui-blip-5" | "slide-pop" | "gem-reward";
+const SAMPLE_FILES: Record<SampleName, string> = {
+  "ui-blip-1": "ui-blip-1.wav",
+  "ui-blip-2": "ui-blip-2.wav",
+  "ui-blip-3": "ui-blip-3.wav",
+  "ui-blip-4": "ui-blip-4.wav",
+  "ui-blip-5": "ui-blip-5.wav",
+  "slide-pop": "slide-pop.mp3",
+  "gem-reward": "gem-reward.wav",
+};
+const sampleBuffers = new Map<SampleName, AudioBuffer>();
+const sampleLoads = new Map<SampleName, Promise<AudioBuffer | null>>();
+let blipIndex = 0;
 
 export function setSoundEnabled(v: boolean) {
   enabledCache = v;
@@ -104,6 +120,8 @@ export function unlockAudio() {
   const c = ac();
   if (!c || !master) return;
   if (c.state !== "running") void c.resume();
+  // Warm our small CC0 sample set after the audio context is unlocked.
+  void preloadSfxSamples();
   // One silent buffer started inside the gesture fully unlocks iOS audio.
   try {
     const buf = c.createBuffer(1, 1, c.sampleRate);
@@ -129,6 +147,58 @@ function installUnlock() {
   });
 }
 installUnlock();
+
+function loadSfxSample(name: SampleName): Promise<AudioBuffer | null> {
+  const existing = sampleBuffers.get(name);
+  if (existing) return Promise.resolve(existing);
+  const pending = sampleLoads.get(name);
+  if (pending) return pending;
+  const c = ac();
+  if (!c) return Promise.resolve(null);
+
+  const request = fetch(`/audio/sfx/${SAMPLE_FILES[name]}`)
+    .then((response) => {
+      if (!response.ok) throw new Error(`SFX request failed: ${response.status}`);
+      return response.arrayBuffer();
+    })
+    .then((data) => c.decodeAudioData(data.slice(0)))
+    .then((buffer) => {
+      sampleBuffers.set(name, buffer);
+      return buffer;
+    })
+    .catch(() => null);
+  sampleLoads.set(name, request);
+  return request;
+}
+
+function preloadSfxSamples() {
+  return Promise.all((Object.keys(SAMPLE_FILES) as SampleName[]).map(loadSfxSample));
+}
+
+/** Play a decoded local sample when ready; callers retain their synth fallback during first load. */
+function playSample(name: SampleName, volume = 0.22, playbackRate = 1) {
+  const c = ac();
+  if (!c || !master || !on()) return false;
+  const buffer = sampleBuffers.get(name);
+  if (!buffer) {
+    void loadSfxSample(name);
+    return false;
+  }
+  const source = c.createBufferSource();
+  const gain = c.createGain();
+  source.buffer = buffer;
+  source.playbackRate.value = playbackRate;
+  gain.gain.value = volume;
+  source.connect(gain);
+  gain.connect(master);
+  source.start();
+  return true;
+}
+
+function nextBlip(): SampleName {
+  const variant = (blipIndex++ % 5) + 1;
+  return `ui-blip-${variant}` as SampleName;
+}
 
 function tone(freq: number, dur: number, type: OscillatorType, gain = 0.08, delay = 0, slideTo?: number) {
   const c = ac();
@@ -189,12 +259,14 @@ export const sfx = {
 
   /** Tiny press tick for in-game controls (selectors, chips, toggles). */
   click() {
+    if (playSample(nextBlip(), 0.18, 0.94 + Math.random() * 0.12)) return;
     tone(1350, 0.03, "square", 0.035);
     noise(0.025, 0.03, 0, { type: "highpass", f0: 3000 });
   },
 
   /** Selecting a card/option: a soft rising pop. */
   select() {
+    if (playSample("slide-pop", 0.22, 0.95 + Math.random() * 0.1)) return;
     tone(620, 0.08, "sine", 0.06, 0, 940);
     tone(1240, 0.06, "sine", 0.025, 0.02);
   },
@@ -213,6 +285,7 @@ export const sfx = {
 
   /** Cashing out: a little cascade of coins into the tray. */
   cashout() {
+    playSample("gem-reward", 0.25, 0.92 + Math.random() * 0.16);
     [0, 1, 2, 3].forEach((i) => {
       tone(i % 2 ? 1319 : 988, 0.09, "square", 0.045, i * 0.05);
     });
@@ -223,6 +296,7 @@ export const sfx = {
 
   /** Win jingle; big=true adds the sparkly top octave for jackpots. */
   win(big = false) {
+    playSample("gem-reward", big ? 0.32 : 0.21, big ? 0.88 : 1.02);
     arp([523.25, 659.25, 783.99, 1046.5], 0.085, 0.5, "sine", 0.075);
     tone(261.63, 0.6, "triangle", 0.04, 0);
     if (big) {
@@ -316,6 +390,7 @@ export const sfx = {
 
   /** Card being dealt/flipped: a paper swish. */
   card() {
+    if (playSample(nextBlip(), 0.16, 0.78 + Math.random() * 0.18)) return;
     noise(0.12, 0.1, 0, { type: "bandpass", f0: 750, f1: 2600, q: 1.1 });
     tone(520, 0.05, "triangle", 0.02, 0.01);
   },

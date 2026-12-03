@@ -126,7 +126,7 @@ export function ArcadeLayout({
         <div className="flex min-h-0 flex-col gap-4 lg:sticky lg:top-20 lg:self-start">{panel}</div>
       </div>
       {mobileBar}
-      {mobileBar && <div aria-hidden className="h-24 lg:hidden" />}
+      {mobileBar && <div aria-hidden className="mobile-play-bar-spacer h-24" />}
     </div>
   );
 }
@@ -137,7 +137,8 @@ export function ArcadeLayout({
  * Board games put the betting surface in the stage and the action button in a
  * side panel. On a phone that meant scrolling down to bet, back up to aim, then
  * down again to play. This bar keeps the current stake and primary action under
- * the player's thumb, while the desktop layout stays unchanged.
+ * the player's thumb. Visibility is limited to touch-first viewports up to 1023 CSS px;
+ * desktop mouse/trackpad browsers keep the desktop layout, even in narrow windows.
  */
 export function MobilePlayBar({
   label,
@@ -157,7 +158,7 @@ export function MobilePlayBar({
   secondary?: React.ReactNode;
 }) {
   return (
-    <div className="fixed inset-x-0 bottom-0 z-40 border-t border-white/10 bg-[#090b12]/95 shadow-[0_-12px_35px_-18px_rgba(0,0,0,0.9)] backdrop-blur-md lg:hidden">
+    <div className="mobile-play-bar fixed inset-x-0 bottom-0 z-40 border-t border-white/10 bg-[#090b12]/95 shadow-[0_-12px_35px_-18px_rgba(0,0,0,0.9)] backdrop-blur-md">
       <div className="mx-auto flex max-w-7xl items-center gap-2 px-3 pb-[max(0.6rem,env(safe-area-inset-bottom))] pt-2">
         <div className="min-w-0 flex-1">
           <div className="truncate text-[10px] font-medium uppercase tracking-wider text-white/40">{label}</div>
