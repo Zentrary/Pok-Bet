@@ -550,3 +550,17 @@ h1, h2, h3, h4, .font-display {
   70% { opacity: 0.85; }
   100% { transform: translateY(-360px) scale(1.15); opacity: 0; }
 }
+
+/* Round 88: the win tier lands like a stamp, then settles. */
+@keyframes tierpop {
+  0% { transform: scale(0.55) rotate(-6deg); opacity: 0; filter: blur(6px); }
+  55% { transform: scale(1.12) rotate(2deg); opacity: 1; filter: blur(0); }
+  75% { transform: scale(0.97) rotate(-1deg); }
+  100% { transform: scale(1) rotate(0deg); opacity: 1; }
+}
+
+/* Round 88: the tier glow breathes while the amount rolls up. */
+@keyframes tierglow {
+  0%, 100% { opacity: 0.55; transform: scale(1); }
+  50% { opacity: 1; transform: scale(1.08); }
+}
