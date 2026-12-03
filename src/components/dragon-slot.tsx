@@ -203,9 +203,19 @@ export function DragonSlot() {
 
   const run = useRef(0);
   const autoRef = useRef(0);
+  /** the big-win card holds the board until the player has actually seen it */
+  const tierTimer = useRef<number | null>(null);
   const spinRef = useRef<(buy: boolean) => void>(() => {});
   const turboRef = useRef(false);
   turboRef.current = turbo;
+
+  // the fast toggle is a preference, not a per-visit choice — a player who plays fast keeps it
+  useEffect(() => {
+    if (window.localStorage.getItem("tcg_slot_turbo") === "1") setTurbo(true);
+  }, []);
+  useEffect(() => {
+    window.localStorage.setItem("tcg_slot_turbo", turbo ? "1" : "0");
+  }, [turbo]);
 
   const busy = phase !== "idle";
   const ms = useCallback(
@@ -220,6 +230,32 @@ export function DragonSlot() {
   const canBuy = !!profile && !busy && (balance === null || balance >= stake * SLOT_META.buyCostX);
   const shownWin = useCountUp(displayWin);
 
+  /**
+   * The spin's own receipt: how much, out of how many cascades and how many lines.
+   * A player who can name the reason stops guessing whether the number was fair.
+   */
+  const receipt = useMemo(() => {
+    if (!result) return null;
+    const baseSteps = result.base?.steps ?? [];
+    const fsSpins = result.free_spins ?? [];
+    const cascades =
+      baseSteps.length + fsSpins.reduce((a, sp) => a + (sp.steps?.length ?? 0), 0);
+    const lines =
+      baseSteps.reduce((a, st) => a + (st.lines?.length ?? 0), 0) +
+      fsSpins.reduce(
+        (a, sp) => a + (sp.steps ?? []).reduce((b, st) => b + (st.lines?.length ?? 0), 0),
+        0,
+      );
+    const win = Number(result.total_win ?? 0);
+    return {
+      cascades,
+      lines,
+      fsSpins: fsSpins.length,
+      win,
+      mult: win / Math.max(1, Number(result.stake) || 1),
+    };
+  }, [result]);
+
   const [activeLine, setActiveLine] = useState(0);
 
   /** the cascade itself is audible: each step lands a little brighter than the last */
@@ -233,6 +269,27 @@ export function DragonSlot() {
   }, [winLines, activeLine]);
 
   const activeHit = winLines[activeLine];
+
+  /** start the next autoplay spin, if the player still has spins queued */
+  const autoNext = useCallback(() => {
+    if (autoRef.current > 0) {
+      autoRef.current -= 1;
+      setAuto(autoRef.current);
+      window.setTimeout(() => {
+        if (autoRef.current >= 0) spinRef.current(false);
+      }, 380);
+    }
+  }, []);
+
+  /** the celebration card is the player's to close — tap, key, or just wait it out */
+  const dismissCelebration = useCallback(() => {
+    if (tierTimer.current) {
+      window.clearTimeout(tierTimer.current);
+      tierTimer.current = null;
+    }
+    setTier(null);
+    autoNext();
+  }, [autoNext]);
 
   /** Play one paid spin: base chain, then (if it triggered) the free-spin chains. */
   const playResult = useCallback(
@@ -439,21 +496,24 @@ export function DragonSlot() {
     if (typeof res.balance === "number") setWallet(res.balance);
     const mult = total / Math.max(1, res.stake);
     const hit = SLOT_META.tiers.find((t) => mult >= t.at);
+    reload();
     if (hit) {
+      // a win worth naming gets the board to itself: the card stays up until the player
+      // dismisses it (or ~3.4s passes), and only then does autoplay move on
+      if (tierTimer.current) window.clearTimeout(tierTimer.current);
       setTier({ ...hit, mult });
       setShake(true);
       window.setTimeout(() => setShake(false), 520);
       sfx.win(true);
-      window.setTimeout(() => setTier(null), 2800);
+      // BIG is common enough that it gets a shorter hold than MEGA/EPIC
+      tierTimer.current = window.setTimeout(() => {
+        tierTimer.current = null;
+        setTier(null);
+        autoNext();
+      }, ms(hit.at >= 30 ? 3400 : 2200));
+      return;
     }
-    reload();
-    if (autoRef.current > 0) {
-      autoRef.current -= 1;
-      setAuto(autoRef.current);
-      window.setTimeout(() => {
-        if (autoRef.current >= 0) spinRef.current(false);
-      }, 380);
-    }
+    autoNext();
   };
 
   const spin = useCallback(
@@ -776,14 +836,38 @@ export function DragonSlot() {
 
             <div className="mt-3 flex min-h-[1.5rem] items-center justify-center text-center text-[12px] text-white/45">
               {phase === "idle" && !result && (th ? "กดหมุนเพื่อเริ่ม" : "Press spin to start")}
-              {phase === "idle" && result &&
-                (Number(result.total_win) > 0 ? (
-                  <span className="text-gold">
-                    {th ? `ได้ ${fmt(Number(result.total_win))} พอยต์` : `Won ${fmt(Number(result.total_win))} points`}
+              {phase === "idle" && result && receipt && receipt.win > 0 && (
+                <>
+                  <span className="flex items-center gap-1.5 text-gold">
+                    <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-gold/50">
+                      {th ? "รอบนี้" : "this spin"}
+                    </span>
+                    <span className="font-mono text-base font-extrabold tabular-nums">
+                      {fmt(receipt.win)}
+                    </span>
+                    <span className="text-[11px] text-gold/70">{th ? "พอยต์" : "pts"}</span>
+                    <span className="rounded bg-gold/10 px-1.5 py-[1px] font-mono text-[10px] font-bold leading-relaxed text-gold/80">
+                      ×{receipt.mult < 10 ? receipt.mult.toFixed(1) : Math.round(receipt.mult)}
+                    </span>
                   </span>
-                ) : (
-                  <span>{th ? "ไม่ได้รางวัลรอบนี้" : "No win this time"}</span>
-                ))}
+                  <span className="flex flex-wrap items-center justify-center gap-x-1.5 text-[11px] text-white/40">
+                    <span>{th ? `น้ำตก ${receipt.cascades} ขั้น` : `${receipt.cascades} cascade${receipt.cascades === 1 ? "" : "s"}`}</span>
+                    <span className="text-white/15">·</span>
+                    <span>{th ? `${receipt.lines} ไลน์` : `${receipt.lines} line${receipt.lines === 1 ? "" : "s"}`}</span>
+                    {receipt.fsSpins > 0 && (
+                      <>
+                        <span className="text-white/15">·</span>
+                        <span className="text-gold/60">
+                          {th ? `ฟรีสปิน ${receipt.fsSpins}` : `${receipt.fsSpins} free spins`}
+                        </span>
+                      </>
+                    )}
+                  </span>
+                </>
+              )}
+              {phase === "idle" && result && receipt && receipt.win === 0 && (
+                <span>{th ? "ไม่ได้รางวัลรอบนี้" : "No win this time"}</span>
+              )}
               {phase === "spinning" && (th ? "กำลังหมุน…" : "Spinning…")}
               {(phase === "reveal" || phase === "settle") && (
                 <span>{th ? "น้ำตกกำลังไหล…" : "Cascading…"}</span>
@@ -1051,20 +1135,40 @@ export function DragonSlot() {
       )}
 
       {tier && (
-        <div className="pointer-events-none fixed inset-0 z-40 flex items-center justify-center">
-          <div className="absolute inset-0 bg-black/60 backdrop-blur-[2px]" />
-          <div className="relative animate-[pulse_1.6s_ease-in-out_infinite] text-center">
+        <div
+          role="button"
+          tabIndex={0}
+          aria-label={th ? "ปิดการฉลองรางวัล" : "Dismiss the win"}
+          onClick={dismissCelebration}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " " || e.key === "Escape") dismissCelebration();
+          }}
+          className="fixed inset-0 z-40 flex cursor-pointer items-center justify-center"
+        >
+          <div className="absolute inset-0 bg-black/82 backdrop-blur-[3px]" />
+          <div
+            className="absolute h-[22rem] w-[22rem] rounded-full blur-[80px] sm:h-[30rem] sm:w-[30rem]"
+            style={{ background: tier.accent, animation: "tierglow 1.8s ease-in-out infinite" }}
+          />
+          <div className="relative rounded-3xl border border-white/10 bg-black/45 px-8 py-7 text-center shadow-[0_24px_80px_-20px_rgba(0,0,0,0.9)] backdrop-blur-sm sm:px-14 sm:py-10">
             <div
-              className="font-display text-5xl font-black tracking-tight drop-shadow-[0_0_40px_rgba(245,194,75,0.55)] sm:text-7xl"
-              style={{ color: tier.accent }}
+              className="font-display text-6xl font-black tracking-tight sm:text-8xl"
+              style={{
+                color: tier.accent,
+                animation: "tierpop 620ms cubic-bezier(.2,1.4,.4,1) both",
+                textShadow: `0 0 48px ${tier.accent}80`,
+              }}
             >
               {th ? tier.th : tier.en}
             </div>
-            <div className="mt-2 font-mono text-2xl font-extrabold tabular-nums text-white sm:text-4xl">
-              {fmt(displayWin)} {th ? "พอยต์" : "pts"}
+            <div className="mt-4 font-mono text-4xl font-extrabold tabular-nums text-white sm:text-6xl">
+              {fmt(shownWin)}
             </div>
-            <div className="mt-1 text-xs font-semibold uppercase tracking-[0.25em] text-gold/70">
-              ×{Math.round(tier.mult * 10) / 10} {th ? "ของเดิมพัน" : "stake"}
+            <div className="mt-1 text-[11px] font-bold uppercase tracking-[0.3em] text-gold">
+              {th ? "พอยต์" : "pts"} · ×{Math.round(tier.mult * 10) / 10} {th ? "ของเดิมพัน" : "stake"}
+            </div>
+            <div className="mt-7 text-[11px] font-semibold text-white/60">
+              {th ? "แตะเพื่อไปต่อ" : "tap to continue"}
             </div>
           </div>
         </div>
