@@ -90,7 +90,6 @@ export function GamesHub() {
 
   const [featured, ...rest] = games;
   const cardShelf = rest.filter((g) => g.category === "cards");
-  const slotShelf = rest.filter((g) => g.category === "slots");
   const pointShelf = rest.filter((g) => g.category === "points");
 
   // Every live loot box is its own game tile (admin-created boxes land here
@@ -161,17 +160,7 @@ export function GamesHub() {
         ))}
       </div>
 
-      {/* ── slots ────────────────────────────────────────────────────────── */}
-      {/* CHANGED: every cabinet uses the same 16:10 tile as the rest of the lobby. The old
-          single-slot branch forced dragon-slot.webp (which is itself 1600×1000) into a
-          21:9 banner, cropping the artwork and making one cover visibly the wrong size. */}
-      {shelf(
-        th ? "สล็อต" : "Slots",
-        th
-          ? "สล็อตพอยต์หลายสไตล์ ผลทุกหมุนตัดสินบนเซิร์ฟเวอร์"
-          : "Point slots in different styles — every spin settles server-side",
-        slotShelf,
-      )}
+      {/* CHANGED: the slots shelf was removed with both slot cabinets. */}
 
       {/* ── points games ─────────────────────────────────────────────────── */}
       {shelf(

@@ -87,21 +87,7 @@ export function GameTile({ game, className }: { game: GameEntry; className?: str
       title: th ? "บาคาร่า" : "Baccarat",
       blurb: th ? "ผู้เล่น vs เจ้ามือ — ฝั่งใกล้เก้าแต้มชนะ เสมอจ่าย ×9" : "Player vs banker — closest to nine wins, ties pay ×9.",
     },
-    "dragon-slot": {
-      tag: th ? "สล็อต · ฟรีสปิน" : "SLOT · FREE SPINS",
-      title: th ? "มังกรทองคำ" : "Golden Dragon",
-      blurb: th
-        ? "5×3 · 20 เพย์ไลน์ · น้ำตก + กรอบทองกลายไวลด์ + ตัวคูณไต่ขั้นถึง ×20 · สูงสุด 5,000 เท่า"
-        : "5×3 · 20 lines · cascades, gold frames that turn wild, multiplier ladder to ×20, up to 5,000×.",
-    },
-    // CHANGED: second slot cabinet — a compact 3×3 classic rather than another 5×3 feature slot.
-    "fruit-reels": {
-      tag: th ? "สล็อต · คลาสสิก" : "SLOT · CLASSIC",
-      title: th ? "ฟรุต รีลส์" : "Fruit Reels",
-      blurb: th
-        ? "3×3 · 5 เพย์ไลน์ · BAR ไวลด์แทนสัญลักษณ์ · เชอร์รีจ่ายตั้งแต่ 1 ตัว"
-        : "3×3 · 5 paylines · BAR wilds · cherries pay from one on a line.",
-    },
+    // CHANGED: Dragon Slot and Fruit Reels labels were removed with their games.
     lootbox: {
       tag: th ? "พอยต์ · เปิดกล่องสุ่ม" : "POINTS · CASE OPENING",
       title: th ? "กล่องสุ่มสมบัติ" : "Loot boxes",

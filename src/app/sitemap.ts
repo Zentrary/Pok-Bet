@@ -21,10 +21,7 @@ const GAME_SLUGS = [
   "chicken",
   "blackjack",
   "baccarat",
-  // Round 76: the slot shelf
-  "dragon-slot",
-  // CHANGED: the second cabinet shares the same 16:10 shelf.
-  "fruit-reels",
+  // CHANGED: both slot cabinets were removed at the owner's request.
 ];
 
 /**

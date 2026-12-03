@@ -106,8 +106,7 @@ export type StakeConfig = {
   baccarat_enabled: boolean;
   baccarat_max_stake: number;
   lootbox_enabled: boolean;
-  // CHANGED (Round 76): the dragon slot ships its own switch, read the same way as the arcade pack
-  slot_enabled: boolean;
+  // CHANGED: the dragon-slot switch was removed with the slot cabinets.
   adult_confirmed?: boolean;
   // CHANGED: max buyback of the target tier, keyed by the tier you trade up FROM (item 3)
   tradeup_tier_caps?: Record<string, number>;
@@ -166,7 +165,6 @@ export const DEFAULT_STAKE_CONFIG: StakeConfig = {
   baccarat_enabled: false,
   baccarat_max_stake: 100000,
   lootbox_enabled: false,
-  slot_enabled: true,
   adult_confirmed: false,
 };
 
