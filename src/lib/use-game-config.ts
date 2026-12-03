@@ -150,8 +150,9 @@ export type RoundRow = {
 export type HistoryGame =
   | "tradeup" | "casebreak" | "crash" | "mines"
   | "plinko" | "limbo" | "dice" | "wheel" | "keno" | "coinflip"
-  | "hilo" | "tower" | "blackjack" | "chicken" | "baccarat" | "lootbox";
-  // CHANGED: slot history was removed from the player-facing game catalogue.
+  | "hilo" | "tower" | "blackjack" | "chicken" | "baccarat" | "lootbox"
+  // CHANGED: casino pack, first cabinet. Remaining games join as their boards ship.
+  | "roulette";
 
 export function useRoundHistory(game: HistoryGame, profileId: string | null) {
   const [rows, setRows] = useState<RoundRow[]>([]);

@@ -21,6 +21,8 @@ const GAME_SLUGS = [
   "chicken",
   "blackjack",
   "baccarat",
+  // CHANGED: casino pack, first cabinet.
+  "roulette",
   // CHANGED: both slot cabinets were removed at the owner's request.
 ];
 

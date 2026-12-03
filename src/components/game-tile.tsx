@@ -87,6 +87,14 @@ export function GameTile({ game, className }: { game: GameEntry; className?: str
       title: th ? "บาคาร่า" : "Baccarat",
       blurb: th ? "ผู้เล่น vs เจ้ามือ — ฝั่งใกล้เก้าแต้มชนะ เสมอจ่าย ×9" : "Player vs banker — closest to nine wins, ties pay ×9.",
     },
+    // CHANGED: casino pack, first cabinet.
+    roulette: {
+      tag: th ? "คาสิโน · รูเล็ตยุโรป" : "CASINO · EUROPEAN ROULETTE",
+      title: th ? "รูเล็ต" : "Roulette",
+      blurb: th
+        ? "ศูนย์เดียว 0–36 · วางชิปได้หลายช่อง · เลขเดี่ยวจ่าย 35:1"
+        : "Single zero, 0–36 · multi-bet board · straight up pays 35:1.",
+    },
     // CHANGED: Dragon Slot and Fruit Reels labels were removed with their games.
     lootbox: {
       tag: th ? "พอยต์ · เปิดกล่องสุ่ม" : "POINTS · CASE OPENING",

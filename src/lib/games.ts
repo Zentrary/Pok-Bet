@@ -67,6 +67,8 @@ export const games: GameEntry[] = [
   { id: "limbo", href: "/games/limbo", image: "/games/limbo.jpg", focus: "center 50%", accent: "violet", category: "points" },
   { id: "dice", href: "/games/dice", image: "/games/dice.jpg", focus: "center 50%", accent: "gold", category: "points" },
   { id: "wheel", href: "/games/wheel", image: "/games/wheel.jpg", focus: "center 50%", accent: "pink", category: "points" },
+  // CHANGED: casino pack, first cabinet — European single-zero roulette.
+  { id: "roulette", href: "/games/roulette", image: "/games/roulette.jpg", focus: "center 50%", accent: "gold", category: "points" },
   { id: "keno", href: "/games/keno", image: "/games/keno.jpg", focus: "center 50%", accent: "gold", category: "points" },
   { id: "hilo", href: "/games/hilo", image: "/games/hilo.jpg", focus: "center 50%", accent: "violet", category: "points" },
   { id: "tower", href: "/games/tower", image: "/games/tower.jpg", focus: "center 50%", accent: "cyan", category: "points" },
