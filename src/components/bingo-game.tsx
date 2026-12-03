@@ -194,12 +194,12 @@ export function BingoGame() {
         window.clearInterval(id);
         completeRef.current(payload);
       }
-    }, 90);
+    }, 110);
     return () => window.clearInterval(id);
   }, [phase, payload, draws.length]);
 
   const play = async (repeat = false) => {
-    if ((!canPlay && !(repeat && phase === "done" && validStake && (demo || Boolean(profile)))) || operationKey.current) return;
+    if ((!canPlay && !(repeat && phase === "done" && config.bingo_enabled && !configLoading && validStake && (demo || Boolean(profile)))) || operationKey.current) return;
     const idem = uid();
     operationKey.current = idem;
     setBusy(true);
@@ -500,7 +500,7 @@ export function BingoGame() {
           value={phase === "betting" ? `${fmt(totalStake)} · ${cardCount} ${th ? "ใบ" : "cards"}` : `${Math.min(revealCount, ballLimit)}/${ballLimit}`}
           actionLabel={phase === "betting" ? th ? "ซื้อและเริ่มจั่ว" : "Buy & draw" : phase === "drawing" ? th ? "ข้ามไปดูผล" : "Show result" : th ? "เล่นอีกรอบ" : "Play again"}
           onAction={phase === "betting" ? () => void play() : phase === "drawing" ? skip : () => void play(true)}
-          disabled={phase === "betting" ? !canPlay : phase === "drawing" ? false : !validStake || (!demo && !profile)}
+          disabled={phase === "betting" ? !canPlay : phase === "drawing" ? false : !config.bingo_enabled || configLoading || !validStake || (!demo && !profile)}
           loading={busy}
           secondary={phase === "done" ? (
             <MobileBarButton label={th ? "เปลี่ยนเดิมพัน" : "Change cards or stake"} onClick={reset}>

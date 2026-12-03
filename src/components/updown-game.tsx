@@ -83,6 +83,7 @@ export function UpDownGame() {
   const [betLog, setBetLog] = useState<BetLogEntry[]>([]);
   const [rolling, setRolling] = useState(false);
   const [removeMode, setRemoveMode] = useState(false);
+  const [keepBets, setKeepBets] = useState(false);
   const [dice, setDice] = useState([3, 4]);
   const [result, setResult] = useState<UpDownOutcome | null>(null);
   const [banner, setBanner] = useState<{ won: boolean; text: string; sub?: string } | null>(null);
@@ -198,6 +199,11 @@ export function UpDownGame() {
     });
     if (won) sfx.land(true);
     else sfx.land(false);
+    if (!keepBets) {
+      setBets(EMPTY_BETS);
+      setBetLog([]);
+      setRemoveMode(false);
+    }
 
     if (demoRound) {
       if (payout > 0) demoWallet.gain(payout);
@@ -228,14 +234,14 @@ export function UpDownGame() {
     demoRound: boolean,
   ) => {
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const duration = reduced ? 200 : 1200;
+    const duration = reduced ? 200 : 1550;
     sfx.dice();
     if (rollInterval.current) window.clearInterval(rollInterval.current);
     if (!reduced) {
       rollInterval.current = window.setInterval(() => {
         setDice([1 + Math.floor(Math.random() * 6), 1 + Math.floor(Math.random() * 6)]);
         sfx.spinTick();
-      }, 150);
+      }, 180);
     }
     if (rollTimer.current) window.clearTimeout(rollTimer.current);
     rollTimer.current = window.setTimeout(() => {
@@ -439,6 +445,16 @@ export function UpDownGame() {
                 {th ? "โหมดถอนชิป: แตะช่องเดิมเพื่อเอาชิปออก" : "Remove mode: tap a spot to take chips off"}
               </p>
             )}
+            <label className="flex min-h-10 cursor-pointer items-center gap-2 rounded-lg border border-white/[0.07] bg-black/20 px-3 text-[11px] text-white/60">
+              <input
+                type="checkbox"
+                checked={keepBets}
+                onChange={(event) => setKeepBets(event.target.checked)}
+                disabled={rolling}
+                className="h-4 w-4 accent-amber-400"
+              />
+              <span>{th ? "ค้างเดิมพันไว้หลังจบรอบ" : "Keep bets for the next round"}</span>
+            </label>
 
             <div className="rounded-xl border border-white/[0.07] bg-black/25 p-3">
               <div className="mb-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-white/40">
@@ -477,14 +493,24 @@ export function UpDownGame() {
           disabled={!canPlay}
           loading={rolling}
           secondary={
-            <MobileBarButton
-              label={th ? "สลับโหมดถอนชิป" : "Toggle remove mode"}
-              active={removeMode}
-              onClick={() => setRemoveMode((value) => !value)}
-              disabled={rolling}
-            >
-              {removeMode ? "＋" : "−"}
-            </MobileBarButton>
+            <>
+              <MobileBarButton
+                label={th ? "ค้างเดิมพันไว้หลังจบรอบ" : "Keep bets for the next round"}
+                active={keepBets}
+                onClick={() => setKeepBets((value) => !value)}
+                disabled={rolling}
+              >
+                {keepBets ? (th ? "✓ ค้าง" : "✓ Hold") : (th ? "□ ค้าง" : "□ Hold")}
+              </MobileBarButton>
+              <MobileBarButton
+                label={th ? "สลับโหมดถอนชิป" : "Toggle remove mode"}
+                active={removeMode}
+                onClick={() => setRemoveMode((value) => !value)}
+                disabled={rolling}
+              >
+                {removeMode ? "＋" : "−"}
+              </MobileBarButton>
+            </>
           }
         />
       }

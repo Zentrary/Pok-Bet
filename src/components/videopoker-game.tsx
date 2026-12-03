@@ -311,7 +311,7 @@ export function VideoPokerGame() {
                       >
                         <PlayingCard
                           code={code}
-                          delay={index * 70}
+                          delay={index * 125}
                           highlight={phase === "done" && resultKey !== null && resultKey !== "none"}
                           className="h-[4.6rem] w-[2.7rem] sm:h-28 sm:w-[4.4rem]"
                         />

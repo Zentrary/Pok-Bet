@@ -151,6 +151,7 @@ export function RouletteGame() {
   const [betLog, setBetLog] = useState<BetLogEntry[]>([]);
   const [spinning, setSpinning] = useState(false);
   const [removeMode, setRemoveMode] = useState(false);
+  const [keepBets, setKeepBets] = useState(false);
   const [rotation, setRotation] = useState(0);
   const [spinMs, setSpinMs] = useState(0);
   const [result, setResult] = useState<number | null>(null);
@@ -273,6 +274,11 @@ export function RouletteGame() {
       if (won) sfx.land(true);
       else sfx.land(false);
     }, 130);
+    if (!keepBets) {
+      setBets({});
+      setBetLog([]);
+      setRemoveMode(false);
+    }
 
     if (demoRound) {
       if (payout > 0) demoWallet.gain(payout);
@@ -303,7 +309,7 @@ export function RouletteGame() {
     demoRound: boolean,
   ) => {
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const duration = reduced ? 350 : 4300;
+    const duration = reduced ? 350 : 5000;
     const turns = reduced ? 1 : 5;
     const index = WHEEL_ORDER.indexOf(res as (typeof WHEEL_ORDER)[number]);
     const jitter = reduced ? 0 : (Math.random() - 0.5) * SEGMENT * 0.45;
@@ -534,6 +540,16 @@ export function RouletteGame() {
                 {th ? "โหมดถอนชิป: แตะช่องเดิมเพื่อเอาชิปออก" : "Remove mode: tap a spot to take chips off"}
               </p>
             )}
+            <label className="flex min-h-10 cursor-pointer items-center gap-2 rounded-lg border border-white/[0.07] bg-black/20 px-3 text-[11px] text-white/60">
+              <input
+                type="checkbox"
+                checked={keepBets}
+                onChange={(event) => setKeepBets(event.target.checked)}
+                disabled={spinning}
+                className="h-4 w-4 accent-amber-400"
+              />
+              <span>{th ? "ค้างเดิมพันไว้หลังจบรอบ" : "Keep bets for the next round"}</span>
+            </label>
 
             <div className="rounded-xl border border-white/[0.07] bg-black/25 p-3">
               <div className="mb-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-white/40">
@@ -608,14 +624,24 @@ export function RouletteGame() {
           disabled={!canPlay}
           loading={spinning}
           secondary={
-            <MobileBarButton
-              label={th ? "สลับโหมดถอนชิป" : "Toggle remove mode"}
-              active={removeMode}
-              onClick={() => setRemoveMode((value) => !value)}
-              disabled={spinning}
-            >
-              {removeMode ? "＋" : "−"}
-            </MobileBarButton>
+            <>
+              <MobileBarButton
+                label={th ? "ค้างเดิมพันไว้หลังจบรอบ" : "Keep bets for the next round"}
+                active={keepBets}
+                onClick={() => setKeepBets((value) => !value)}
+                disabled={spinning}
+              >
+                {keepBets ? (th ? "✓ ค้าง" : "✓ Hold") : (th ? "□ ค้าง" : "□ Hold")}
+              </MobileBarButton>
+              <MobileBarButton
+                label={th ? "สลับโหมดถอนชิป" : "Toggle remove mode"}
+                active={removeMode}
+                onClick={() => setRemoveMode((value) => !value)}
+                disabled={spinning}
+              >
+                {removeMode ? "＋" : "−"}
+              </MobileBarButton>
+            </>
           }
         />
       }

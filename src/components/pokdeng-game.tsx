@@ -418,7 +418,7 @@ export function PokDengGame() {
                     key={`d-${code}-${index}`}
                     code={code}
                     faceDown={phase === "player" && index === 1}
-                    delay={index * 120}
+                    delay={index * 155}
                     highlight={result === "lose"}
                   />
                 ))
@@ -446,7 +446,7 @@ export function PokDengGame() {
                   <PlayingCard
                     key={`p-${code}-${index}`}
                     code={code}
-                    delay={index * 120 + 80}
+                    delay={index * 155 + 110}
                     highlight={result === "win"}
                   />
                 ))

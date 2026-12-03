@@ -111,7 +111,7 @@ function advanceFish(fish: AquariumFish[], dt: number, now: number, reduced: boo
   const next: AquariumFish[] = [];
   for (const item of fish) {
     if (item.caught) continue;
-    const x = reduced ? item.x : item.x + item.dir * item.speed * dt;
+    const x = reduced ? item.x : item.x + item.dir * item.speed * dt * 0.82;
     if (x < -240 || x > W + 240) continue;
     const y = reduced ? item.baseY : item.baseY + Math.sin(now / 1100 + item.phase) * item.amp;
     next.push({ ...item, x, y });
@@ -263,7 +263,7 @@ function AquariumFishButton({
         className="pointer-events-none absolute left-1/2 top-[-1.15rem] whitespace-nowrap rounded-full border bg-[#04121ddd] px-1.5 py-0.5 font-mono text-[8px] font-black leading-none opacity-80 shadow-sm transition group-hover:opacity-100"
         style={{ borderColor: `${RARITY_COLOR[species.rarity]}66`, color: RARITY_COLOR[species.rarity], transform: `translateX(-50%) scaleX(${fish.dir})` }}
       >
-        {species.multiplier}×
+        {species.multiplier}× · {catchPct}%
       </span>
     </button>
   );
@@ -417,7 +417,7 @@ export function FishingGame() {
       setShot(null);
       setBusy(false);
       firingRef.current = false;
-    }, hit ? 950 : 650);
+    }, hit ? 1100 : 850);
     cleanupRef.current.push(id);
   };
 
@@ -439,7 +439,7 @@ export function FishingGame() {
     if (demo) {
       const result = resolveFishShot(species, shotStake);
       demoWallet.spend(shotStake);
-      await wait(reduced ? 0 : 230);
+      await wait(reduced ? 0 : 500);
       finishShot(species, shotStake, result.hit, result.payout, target.key);
       return;
     }
@@ -463,7 +463,7 @@ export function FishingGame() {
       });
     }
     const elapsed = Date.now() - started;
-    if (!reduced && elapsed < 230) await wait(230 - elapsed);
+    if (!reduced && elapsed < 500) await wait(500 - elapsed);
 
     if (response.error) {
       const message = response.error.message ?? "";
@@ -529,8 +529,8 @@ export function FishingGame() {
       title={th ? "ยิงปลา" : "Fish Hunter"}
       sub={
         th
-          ? "แตะปลาเพื่อยิง 1 นัด · จ่ายตามตัวคูณของปลา · โอกาสจับชัดเจน"
-          : "Tap a fish to fire one shot · fixed multipliers · transparent catch odds"
+          ? "แตะปลาเพื่อเลือกเป้า · ผลจับสุ่มตามเปอร์เซ็นต์ของปลา ไม่ใช่ข้อผิดพลาดจากการแตะ"
+          : "Tap a fish to choose a target · catches are random at the fish’s shown odds, not pointer errors"
       }
       stage={
         <div
@@ -633,7 +633,7 @@ export function FishingGame() {
                   shot.hit ? "text-amber-200" : "text-slate-200",
                 )}
               >
-                {shot.hit ? `+${fmt(shot.payout ?? 0)}` : th ? "MISS" : "MISS"}
+                {shot.hit ? `+${fmt(shot.payout ?? 0)}` : `${th ? "พลาด" : "MISS"} · ${shotSpecies ? shotSpecies.chanceBp / 100 : ""}%`}
               </div>
               {shot.hit && shotSpecies && (
                 <div className="mt-0.5 text-[10px] font-bold text-white drop-shadow-[0_2px_4px_#000]">
