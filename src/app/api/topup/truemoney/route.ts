@@ -127,7 +127,8 @@ export async function POST(request: Request): Promise<Response> {
 
     const baseUrl = process.env.TRUEMONEY_ANGPAO_API_URL?.trim() ?? "";
     const phone = process.env.TRUEMONEY_RECEIVER_PHONE?.trim() ?? "";
-    if (!angpaoApiEndpoint(baseUrl) || !/^0\d{9}$/.test(phone)) {
+    const apiKey = process.env.TRUEMONEY_ANGPAO_API_KEY?.trim() ?? "";
+    if (!angpaoApiEndpoint(baseUrl) || !/^0\d{9}$/.test(phone) || apiKey.length < 32) {
       return json(
         {
           ok: false,
@@ -194,6 +195,7 @@ export async function POST(request: Request): Promise<Response> {
       phone,
       voucher,
       requestId: claimId,
+      apiKey,
     });
 
     if (result.kind === "success") {

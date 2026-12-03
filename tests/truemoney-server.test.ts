@@ -23,6 +23,10 @@ test("successful provider response is parsed once and returns the verified amoun
   const fetchImpl = (async (_input: RequestInfo | URL, init?: RequestInit) => {
     calls += 1;
     assert.equal(init?.method, "POST");
+    assert.equal(
+      (init?.headers as Record<string, string>)["X-API-Key"],
+      "test-api-key",
+    );
     assert.deepEqual(JSON.parse(String(init?.body)), {
       phone: "0812345678",
       voucher_id: "abc123",
@@ -35,6 +39,7 @@ test("successful provider response is parsed once and returns the verified amoun
     phone: "0812345678",
     voucher: "abc123",
     requestId: "claim-1",
+    apiKey: "test-api-key",
     fetchImpl,
   });
 

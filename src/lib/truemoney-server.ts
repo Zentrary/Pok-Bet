@@ -31,6 +31,7 @@ type RedeemOptions = {
   phone: string;
   voucher: string;
   requestId: string;
+  apiKey?: string;
   timeoutMs?: number;
   fetchImpl?: typeof fetch;
 };
@@ -63,6 +64,7 @@ export async function redeemAngpao(options: RedeemOptions): Promise<AngpaoRedeem
         Accept: "application/json",
         "Content-Type": "application/json",
         "X-Request-ID": options.requestId,
+        ...(options.apiKey ? { "X-API-Key": options.apiKey } : {}),
       },
       body: JSON.stringify({ phone: options.phone, voucher_id: options.voucher }),
       cache: "no-store",
