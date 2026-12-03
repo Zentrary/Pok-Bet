@@ -546,3 +546,46 @@ h1, h2, h3, h4, .font-display {
 }
 
 /* CHANGED: slot-only cabinet/reel animations were removed with both slot games. */
+
+/* --- Fish Hunter: bubbles, shot line, capture net and result pop ----------- */
+@keyframes fish-bubble-rise {
+  0% { transform: translateY(20px) scale(0.7); opacity: 0; }
+  18% { opacity: 0.75; }
+  100% { transform: translateY(-150px) scale(1.15); opacity: 0; }
+}
+.fish-bubble { animation: fish-bubble-rise 8s ease-in infinite; }
+
+@keyframes fish-shot-draw {
+  0% { stroke-dasharray: 0 900; opacity: 1; }
+  70% { stroke-dasharray: 900 0; opacity: 1; }
+  100% { stroke-dasharray: 900 0; opacity: 0; }
+}
+.fish-shot-line { animation: fish-shot-draw 360ms ease-out forwards; }
+
+@keyframes fish-net-cast {
+  0% { transform: scale(0.25); opacity: 0; }
+  45% { opacity: 1; }
+  100% { transform: scale(1); opacity: 0.85; }
+}
+.fish-net { transform-box: fill-box; transform-origin: center; animation: fish-net-cast 300ms ease-out forwards; }
+
+@keyframes fish-net-land {
+  0% { transform: scale(1.5); opacity: 0.9; }
+  55% { transform: scale(0.85); opacity: 1; }
+  100% { transform: scale(1); opacity: 0; }
+}
+.fish-net-open { transform-box: fill-box; transform-origin: center; animation: fish-net-land 700ms ease-out forwards; }
+
+@keyframes fish-result {
+  0% { transform: translateY(10px) scale(0.6); opacity: 0; }
+  30% { transform: translateY(0) scale(1.12); opacity: 1; }
+  75% { transform: translateY(-8px) scale(1); opacity: 1; }
+  100% { transform: translateY(-18px) scale(0.96); opacity: 0; }
+}
+.fish-result-pop { animation: fish-result 950ms cubic-bezier(0.16, 0.9, 0.3, 1) forwards; }
+
+@media (prefers-reduced-motion: reduce) {
+  .fish-bubble, .fish-shot-line, .fish-net, .fish-net-open, .fish-result-pop {
+    animation: none !important;
+  }
+}

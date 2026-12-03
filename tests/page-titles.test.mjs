@@ -73,7 +73,7 @@ test("each language gets its own page name, and the pairs are real translations"
   assert.equal(english, "My vault");
   assert.notEqual(thai, english);
 
-  const games = ["upgrade", "tradeup", "casebreak", "crash", "mines", "plinko", "limbo", "dice", "wheel", "keno", "coinflip", "hilo", "tower", "chicken", "blackjack", "baccarat", "roulette", "sicbo", "updown", "pokdeng", "videopoker", "lootbox"];
+  const games = ["upgrade", "tradeup", "casebreak", "crash", "mines", "plinko", "limbo", "dice", "wheel", "keno", "coinflip", "hilo", "tower", "chicken", "blackjack", "baccarat", "roulette", "sicbo", "updown", "pokdeng", "videopoker", "bingo", "fishing", "lootbox"];
   for (const id of games) {
     const th = pageTitleFor(`/games/${id}`, "th");
     const en = pageTitleFor(`/games/${id}`, "en");
