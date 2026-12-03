@@ -17,15 +17,15 @@ const faq = [
   {
     q: ["พอยต์ใช้อะไรได้บ้าง", "What are points used for?"],
     a: [
-      "พอยต์ใช้เปิดซองได้ทุกซองบนเว็บ ไม่มีวันหมดอายุ เติมผ่าน PromptPay แล้วใช้เลือกซองที่ชอบได้เลย",
-      "Points open any pack on the site and never expire. Top up via PromptPay and spend them on whatever pack you like.",
+      "พอยต์ใช้เปิดซองได้ทุกซองบนเว็บ ไม่มีวันหมดอายุ เติมผ่าน PromptPay หรือ TrueMoney Angpao แล้วใช้เลือกซองที่ชอบได้เลย",
+      "Points open any pack on the site and never expire. Top up via PromptPay or TrueMoney Angpao and spend them on whatever pack you like.",
     ],
   },
   {
     q: ["เติมเงินยังไง ใช้เวลานานไหม", "How do top-ups work?"],
     a: [
-      "ไปที่ กระเป๋าพอยต์ → เติมพอยต์ เลือกจำนวน ระบบจะสร้าง QR PromptPay พร้อมยอดที่ต้องโอนเป๊ะ ๆ โอนเสร็จให้แนบสลิป แอดมินจะตรวจและอนุมัติพอยต์ให้ (ปกติภายในไม่กี่นาทีในเวลาทำการ) หากยอดในสลิปไม่ตรงหรือสลิปซ้ำ ระบบจะปฏิเสธพร้อมแจ้งเหตุผล",
-      "Open Wallet → Top up, pick an amount and scan the PromptPay QR, then upload the slip. An admin reviews and credits your points (usually minutes during business hours). Mismatched or duplicate slips are rejected with a reason.",
+      "ไปที่ กระเป๋าพอยต์ → เติมพอยต์ เลือก PromptPay เพื่อสแกน QR และแนบสลิป หรือเลือก TrueMoney Angpao เพื่อวางลิงก์ซองและรับพอยต์อัตโนมัติเมื่อระบบยืนยันยอดสำเร็จ หากสถานะซองเป็น “รอตรวจสอบ” อย่าส่งซองซ้ำ ให้แอดมินตรวจสอบก่อน",
+      "Open Wallet → Top up. Choose PromptPay to scan the QR and upload a slip, or TrueMoney Angpao to paste a voucher link and receive points automatically after verification. If a voucher says “Needs review”, do not resubmit it; staff will verify the outcome.",
     ],
   },
   {
@@ -64,7 +64,7 @@ export default function HelpPage() {
 
       <div className="mt-6 grid gap-3 sm:grid-cols-3">
         {[
-          { icon: CreditCard, t: ["เติมเงิน", "Top-up"], d: ["PromptPay + สลิป", "PromptPay + slip"] },
+          { icon: CreditCard, t: ["เติมเงิน", "Top-up"], d: ["PromptPay / TrueMoney", "PromptPay / TrueMoney"] },
           { icon: Package, t: ["เปิดซอง", "Open packs"], d: ["1 / 5 / 10 ซอง", "1 / 5 / 10 packs"] },
           { icon: ShieldCheck, t: ["ความปลอดภัย", "Fairness"], d: ["เซิร์ฟเวอร์เป็นผู้สุ่ม", "Server-authoritative"] },
         ].map((c, i) => (
