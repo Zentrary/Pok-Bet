@@ -39,14 +39,29 @@ export function parseBetKey(key: string): Pick<RouletteBet, "type" | "value"> {
   return { type: key as RouletteBetType };
 }
 
-export function multiplierFor(type: RouletteBetType): number {
-  if (type === "straight") return 36;
-  if (type.startsWith("dozen") || type.startsWith("column")) return 3;
-  return 2;
+export type RoulettePayouts = {
+  /** Total return (stake included) for a straight-up number. */
+  straight: number;
+  /** Total return for dozens and columns. */
+  dozen: number;
+  /** Total return for red/black, odd/even and low/high. */
+  even: number;
+};
+
+export const DEFAULT_ROULETTE_PAYOUTS: RoulettePayouts = { straight: 36, dozen: 3, even: 2 };
+
+export function multiplierFor(type: RouletteBetType, payouts: RoulettePayouts = DEFAULT_ROULETTE_PAYOUTS): number {
+  if (type === "straight") return payouts.straight;
+  if (type.startsWith("dozen") || type.startsWith("column")) return payouts.dozen;
+  return payouts.even;
 }
 
 /** Settle one bet. Used only by the local demo wallet — real rounds settle in PostgreSQL. */
-export function settleRouletteBet(bet: RouletteBet, result: number): SettledRouletteBet {
+export function settleRouletteBet(
+  bet: RouletteBet,
+  result: number,
+  payouts: RoulettePayouts = DEFAULT_ROULETTE_PAYOUTS,
+): SettledRouletteBet {
   const color = numberColor(result);
   const parity = result === 0 ? "zero" : result % 2 === 0 ? "even" : "odd";
   const range = result === 0 ? "zero" : result <= 18 ? "low" : "high";
@@ -65,12 +80,16 @@ export function settleRouletteBet(bet: RouletteBet, result: number): SettledRoul
     case "dozen1": case "dozen2": case "dozen3": won = dozen === bet.type; break;
     case "column1": case "column2": case "column3": won = column === bet.type; break;
   }
-  const multiplier = multiplierFor(bet.type);
+  const multiplier = multiplierFor(bet.type, payouts);
   return { ...bet, multiplier, won, payout: won ? bet.points * multiplier : 0 };
 }
 
-export function settleRoulette(bets: RouletteBet[], result: number) {
-  const settled = bets.map((bet) => settleRouletteBet(bet, result));
+export function settleRoulette(
+  bets: RouletteBet[],
+  result: number,
+  payouts: RoulettePayouts = DEFAULT_ROULETTE_PAYOUTS,
+) {
+  const settled = bets.map((bet) => settleRouletteBet(bet, result, payouts));
   const stake = bets.reduce((sum, bet) => sum + bet.points, 0);
   const payout = settled.reduce((sum, bet) => sum + bet.payout, 0);
   return { settled, stake, payout, net: payout - stake, won: payout > stake };

@@ -11,12 +11,12 @@ import { Button, Card } from "@/components/ui";
 import { useDemoWallet, usePlayMode } from "@/lib/demo";
 import { useI18n } from "@/lib/i18n";
 import {
-  POKDENG_MULTIPLIERS,
   POKDENG_STAKE_UNIT,
   pokDengDealerDraws,
   pokDengHand,
   pokDengValue,
   settlePokDeng,
+  type PokDengEconomy,
   type PokDengHandKey,
   type PokDengResult,
 } from "@/lib/pokdeng";
@@ -114,12 +114,35 @@ export function PokDengGame() {
 
   const points = Math.max(0, Math.floor(Number(pointsText) || 0));
   const balance = demo ? demoWallet.balance : wallet;
-  const minStake = Math.max(POKDENG_STAKE_UNIT, config.min_points);
+  const minStake = config.pokdeng_min_stake;
   const maxStake = config.pokdeng_max_stake;
+  const stakeUnit = minStake >= POKDENG_STAKE_UNIT && minStake % POKDENG_STAKE_UNIT === 0 ? POKDENG_STAKE_UNIT : 1;
+  const economy = useMemo<PokDengEconomy>(() => ({
+    winProfitPercent: config.pokdeng_win_profit_percent,
+    dealerDrawMax: config.pokdeng_dealer_draw_max,
+    multipliers: {
+      normal: 1,
+      pok: config.pokdeng_pok_multiplier,
+      pair: config.pokdeng_pair_multiplier,
+      deng: config.pokdeng_deng_multiplier,
+      straight: config.pokdeng_straight_multiplier,
+      flush: config.pokdeng_flush_multiplier,
+      pictures: config.pokdeng_pictures_multiplier,
+      straightFlush: config.pokdeng_straight_flush_multiplier,
+      trips: config.pokdeng_trips_multiplier,
+    },
+  }), [
+    config.pokdeng_win_profit_percent, config.pokdeng_dealer_draw_max,
+    config.pokdeng_pok_multiplier, config.pokdeng_pair_multiplier,
+    config.pokdeng_deng_multiplier, config.pokdeng_straight_multiplier,
+    config.pokdeng_flush_multiplier, config.pokdeng_pictures_multiplier,
+    config.pokdeng_straight_flush_multiplier, config.pokdeng_trips_multiplier,
+  ]);
+  const mult = economy.multipliers;
   const validStake =
     points >= minStake &&
     points <= maxStake &&
-    points % POKDENG_STAKE_UNIT === 0 &&
+    points % stakeUnit === 0 &&
     (demo ? points <= demoWallet.balance : Boolean(profile) && (wallet === null || points <= wallet));
   const canDeal = config.pokdeng_enabled && !configLoading && !busy && phase === "betting" && validStake;
 
@@ -168,8 +191,8 @@ export function PokDengGame() {
     const progress = payload.progress ?? {};
     const player = (progress.player ?? []).map(Number);
     const dealer = (progress.dealer ?? []).map(Number);
-    const playerHand = pokDengHand(player);
-    const dealerHand = pokDengHand(dealer);
+    const playerHand = pokDengHand(player, mult);
+    const dealerHand = pokDengHand(dealer, mult);
     setHand({
       player,
       dealer,
@@ -179,6 +202,7 @@ export function PokDengGame() {
       playerMultiplier: Number(progress.player_multiplier ?? playerHand.multiplier),
       dealerMultiplier: Number(progress.dealer_multiplier ?? dealerHand.multiplier),
     });
+    sfx.card();
     setPhase("done");
     const settledResult = (payload.result ?? progress.result ?? "lose") as PokDengResult;
     setResult(settledResult);
@@ -197,7 +221,6 @@ export function PokDengGame() {
     setResult(null);
     setHand(EMPTY_HAND);
     setStake(points);
-    sfx.card();
 
     if (demo) {
       demoWallet.spend(points);
@@ -207,9 +230,10 @@ export function PokDengGame() {
       demoDeck.current = { deck, pos: 4 };
       const pv = pokDengValue(player);
       const dv = pokDengValue(dealer);
-      setHand({ player, dealer: [dealer[0]], dealerUp: dealer[0], playerValue: pv, dealerValue: null, playerMultiplier: pokDengHand(player).multiplier, dealerMultiplier: 1 });
+      setHand({ player, dealer: [dealer[0]], dealerUp: dealer[0], playerValue: pv, dealerValue: null, playerMultiplier: pokDengHand(player, mult).multiplier, dealerMultiplier: 1 });
+      sfx.card();
       if (pv >= 8 || dv >= 8) {
-        const settled = settlePokDeng(player, dealer, points);
+        const settled = settlePokDeng(player, dealer, points, economy);
         if (settled.payout > 0) demoWallet.gain(settled.payout);
         setHand({ player, dealer, dealerUp: dealer[0], playerValue: settled.player.value, dealerValue: settled.dealer.value, playerMultiplier: settled.player.multiplier, dealerMultiplier: settled.dealer.multiplier });
         setPhase("done");
@@ -258,9 +282,10 @@ export function PokDengGame() {
         dealerUp,
         playerValue: Number(payload.progress?.player_value ?? pokDengValue(player)),
         dealerValue: null,
-        playerMultiplier: pokDengHand(player).multiplier,
+        playerMultiplier: pokDengHand(player, mult).multiplier,
         dealerMultiplier: 1,
       });
+      sfx.card();
       setPhase("player");
       if (typeof payload.balance === "number") setWallet(payload.balance);
     }
@@ -270,7 +295,6 @@ export function PokDengGame() {
   const act = async (action: "draw" | "stand") => {
     if (busy || phase !== "player") return;
     setBusy(true);
-    sfx.card();
 
     if (demo) {
       const deck = demoDeck.current.deck;
@@ -281,9 +305,9 @@ export function PokDengGame() {
       dealer[0] = deck[1];
       dealer[1] = deck[3];
       if (action === "draw") player.push(deck[pos++]);
-      if (pokDengDealerDraws(dealer)) dealer.push(deck[pos++]);
+      if (pokDengDealerDraws(dealer, economy.dealerDrawMax)) dealer.push(deck[pos++]);
       demoDeck.current.pos = pos;
-      const settled = settlePokDeng(player, dealer, stake);
+      const settled = settlePokDeng(player, dealer, stake, economy);
       if (settled.payout > 0) demoWallet.gain(settled.payout);
       setHand({
         player,
@@ -294,6 +318,7 @@ export function PokDengGame() {
         playerMultiplier: settled.player.multiplier,
         dealerMultiplier: settled.dealer.multiplier,
       });
+      sfx.card();
       setPhase("done");
       setResult(settled.result);
       settleBanner(settled.result, settled.payout, stake);
@@ -338,8 +363,11 @@ export function PokDengGame() {
   };
 
   const history = demo ? demoRounds : realHistory;
-  const playerKey = useMemo(() => (hand.player.length ? pokDengHand(hand.player).key : null), [hand.player]);
-  const dealerKey = useMemo(() => (hand.dealer.length >= 2 && hand.dealerValue !== null ? pokDengHand(hand.dealer).key : null), [hand.dealer, hand.dealerValue]);
+  const playerKey = useMemo(() => (hand.player.length ? pokDengHand(hand.player, mult).key : null), [hand.player, mult]);
+  const dealerKey = useMemo(
+    () => (hand.dealer.length >= 2 && hand.dealerValue !== null ? pokDengHand(hand.dealer, mult).key : null),
+    [hand.dealer, hand.dealerValue, mult],
+  );
 
   return (
     <ArcadeLayout
@@ -459,9 +487,9 @@ export function PokDengGame() {
               </Button>
             )}
 
-            {phase === "betting" && points % POKDENG_STAKE_UNIT !== 0 && points > 0 && (
+            {phase === "betting" && points % stakeUnit !== 0 && points > 0 && (
               <p className="text-center text-[11px] text-amber-300/80">
-                {th ? `เดิมพันต้องเป็นหน่วยละ ${POKDENG_STAKE_UNIT} พอยต์` : `Stake in multiples of ${POKDENG_STAKE_UNIT} points`}
+                {th ? `เดิมพันต้องเป็นหน่วยละ ${stakeUnit} พอยต์` : `Stake in multiples of ${stakeUnit} points`}
               </p>
             )}
             {!demo && !profile && phase === "betting" && (
@@ -478,16 +506,16 @@ export function PokDengGame() {
                 {th ? "กติกาและอัตราจ่าย" : "Rules & paytable"}
               </div>
               <div className="space-y-1 text-[10px] text-white/55">
-                <div className="flex justify-between gap-2"><span>{th ? "ชนะธรรมดา" : "Normal win"}</span><span className="font-mono text-white">0.6 : 1</span></div>
-                <div className="flex justify-between gap-2"><span>{th ? "ป็อก 8/9 · คู่ · เด้ง (ดอกเดียวกัน)" : "Pok 8/9 · pair · deng"}</span><span className="font-mono text-white">×{POKDENG_MULTIPLIERS.pok}</span></div>
-                <div className="flex justify-between gap-2"><span>{th ? "สเตรท · ฟลัช · ไพ่รูป 3 ใบ" : "Straight · flush · 3 pictures"}</span><span className="font-mono text-white">×{POKDENG_MULTIPLIERS.straight}</span></div>
-                <div className="flex justify-between gap-2"><span>{th ? "สเตรทฟลัช" : "Straight flush"}</span><span className="font-mono text-white">×{POKDENG_MULTIPLIERS.straightFlush}</span></div>
-                <div className="flex justify-between gap-2"><span>{th ? "ตอง (เหมือนกัน 3 ใบ)" : "Three of a kind"}</span><span className="font-mono text-white">×{POKDENG_MULTIPLIERS.trips}</span></div>
+                <div className="flex justify-between gap-2"><span>{th ? "ชนะธรรมดา" : "Normal win"}</span><span className="font-mono text-white">{(economy.winProfitPercent / 100).toFixed(2)} : 1</span></div>
+                <div className="flex justify-between gap-2"><span>{th ? "ป็อก 8/9 · คู่ · เด้ง (ดอกเดียวกัน)" : "Pok 8/9 · pair · deng"}</span><span className="font-mono text-white">×{mult.pok}/{mult.pair}/{mult.deng}</span></div>
+                <div className="flex justify-between gap-2"><span>{th ? "สเตรท · ฟลัช · ไพ่รูป 3 ใบ" : "Straight · flush · 3 pictures"}</span><span className="font-mono text-white">×{mult.straight}/{mult.flush}/{mult.pictures}</span></div>
+                <div className="flex justify-between gap-2"><span>{th ? "สเตรทฟลัช" : "Straight flush"}</span><span className="font-mono text-white">×{mult.straightFlush}</span></div>
+                <div className="flex justify-between gap-2"><span>{th ? "ตอง (เหมือนกัน 3 ใบ)" : "Three of a kind"}</span><span className="font-mono text-white">×{mult.trips}</span></div>
               </div>
               <p className="mt-2 text-[9px] leading-relaxed text-white/35">
                 {th
-                  ? "ตัวคูณคูณกับกำไร 0.6 เท่า · ดีลเลอร์จั่ว 0–4 และหยุด 5–9 · ป็อกไม่จั่ว · เสมอคืนเงิน · เดิมพันหน่วยละ 5"
-                  : "Multipliers apply to the 0.6× win profit · dealer draws 0–4, stands 5–9 · naturals stand · ties push · 5-point stake units."}
+                  ? `ตัวคูณคูณกับกำไร ${(economy.winProfitPercent / 100).toFixed(2)} เท่า · ดีลเลอร์จั่ว 0–${economy.dealerDrawMax} · ป็อกไม่จั่ว · เสมอคืนเงิน · เดิมพันหน่วยละ ${stakeUnit}`
+                  : `Multipliers apply to the ${(economy.winProfitPercent / 100).toFixed(2)}× win profit · dealer draws 0–${economy.dealerDrawMax} · naturals stand · ties push · ${stakeUnit}-point stake units.`}
               </p>
             </div>
           </Card>

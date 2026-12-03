@@ -25,6 +25,21 @@ export const VIDEO_POKER_PAYTABLE = [
 
 export type VideoPokerHandKey = (typeof VIDEO_POKER_PAYTABLE)[number]["key"];
 
+export type VideoPokerPaytable = Record<VideoPokerHandKey, number>;
+
+export const DEFAULT_VIDEO_POKER_PAYTABLE: VideoPokerPaytable = {
+  royal: 250,
+  straightFlush: 50,
+  quads: 25,
+  fullHouse: 7,
+  flush: 5,
+  straight: 4,
+  trips: 3,
+  twoPair: 2,
+  jacks: 1,
+  none: 0,
+};
+
 export type VideoPokerHand = {
   key: VideoPokerHandKey;
   multiplier: number;
@@ -54,7 +69,10 @@ function isStraightRanks(ranks: number[]) {
 }
 
 /** Evaluate a five-card hand. Higher table entries win over lower ones. */
-export function videoPokerHand(cards: number[]): VideoPokerHand {
+export function videoPokerHand(
+  cards: number[],
+  paytable: VideoPokerPaytable = DEFAULT_VIDEO_POKER_PAYTABLE,
+): VideoPokerHand {
   if (cards.length !== 5) return { key: "none", multiplier: 0 };
   const ranks = cards.map(vpRank);
   const suits = cards.map(vpSuit);
@@ -76,12 +94,16 @@ export function videoPokerHand(cards: number[]): VideoPokerHand {
   else if (groups[0][1] === 2 && groups[1]?.[1] === 2) key = "twoPair";
   else if (groups[0][1] === 2 && groups[0][0] >= 11) key = "jacks";
 
-  const multiplier = VIDEO_POKER_PAYTABLE.find((row) => row.key === key)?.multiplier ?? 0;
+  const multiplier = paytable[key] ?? 0;
   return { key, multiplier };
 }
 
-export function settleVideoPoker(cards: number[], stake: number): VideoPokerSettled {
-  const hand = videoPokerHand(cards);
+export function settleVideoPoker(
+  cards: number[],
+  stake: number,
+  paytable: VideoPokerPaytable = DEFAULT_VIDEO_POKER_PAYTABLE,
+): VideoPokerSettled {
+  const hand = videoPokerHand(cards, paytable);
   const payout = stake * hand.multiplier;
   return { hand, stake, payout, net: payout - stake };
 }

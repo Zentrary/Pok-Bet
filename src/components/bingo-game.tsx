@@ -8,9 +8,6 @@ import { useAuth, useToast } from "@/components/providers";
 import { StakeAmountInput } from "@/components/stake-amount-input";
 import { Button, Card } from "@/components/ui";
 import {
-  BINGO_BALL_LIMIT,
-  BINGO_MAX_CARDS,
-  BINGO_PAYTABLE,
   BINGO_STAKE_UNIT,
   generateBingoCard,
   markedCells,
@@ -18,6 +15,7 @@ import {
   shuffledBalls,
   winningLineCells,
   type BingoCardResult,
+  type BingoPaytableRow,
 } from "@/lib/bingo";
 import { useDemoWallet, usePlayMode } from "@/lib/demo";
 import { useI18n } from "@/lib/i18n";
@@ -40,7 +38,25 @@ type BingoPayload = {
   balance?: number;
 };
 
-type BingoResultRow = BingoCardResult & { multiplier_num?: number; multiplier_den?: number };
+type BingoResultRow = BingoCardResult & {
+  line_ball?: number;
+  multiplier_num?: number;
+  multiplier_den?: number;
+};
+
+/** The RPC returns snake_case audit fields; the board renders camelCase. */
+function normalizeCard(raw: BingoResultRow): BingoResultRow {
+  const lineBall = Number(raw.lineBall ?? raw.line_ball ?? 0);
+  const fromRatio =
+    raw.multiplier_num !== undefined && raw.multiplier_den
+      ? Number(raw.multiplier_num) / Number(raw.multiplier_den)
+      : 0;
+  return {
+    ...raw,
+    lineBall,
+    multiplier: Number(raw.multiplier ?? fromRatio),
+  };
+}
 
 const COLUMN_LETTERS = ["B", "I", "N", "G", "O"];
 
@@ -56,7 +72,7 @@ export function BingoGame() {
   const { rows: realHistory, reload: reloadHistory } = useRoundHistory("bingo", profile?.id ?? null);
   const [demoRounds, setDemoRounds] = useState<RoundRow[]>([]);
 
-  const [cardCount, setCardCount] = useState(1);
+  const [cardCountChoice, setCardCount] = useState(1);
   const [pointsText, setPointsText] = useState("20");
   const [phase, setPhase] = useState<Phase>("betting");
   const [busy, setBusy] = useState(false);
@@ -66,20 +82,39 @@ export function BingoGame() {
   const operationKey = useRef<string | null>(null);
   const completedRef = useRef(false);
 
+  const maxCards = config.bingo_max_cards;
+  const cardCount = Math.min(cardCountChoice, maxCards);
   const stakePerCard = Math.max(0, Math.floor(Number(pointsText) || 0));
   const totalStake = stakePerCard * cardCount;
   const balance = demo ? demoWallet.balance : wallet;
-  const minStake = Math.max(BINGO_STAKE_UNIT, config.min_points);
+  const minStake = config.bingo_min_stake;
   const maxStake = config.bingo_max_stake;
+  const ballLimit = config.bingo_ball_limit;
+  // PostgreSQL requires the classic even stake only when the configured floor is aligned
+  // to it (2, 4, 6…). A custom floor such as 1 or 3 allows every whole-point stake.
+  const stakeUnit = minStake >= BINGO_STAKE_UNIT && minStake % BINGO_STAKE_UNIT === 0 ? BINGO_STAKE_UNIT : 1;
+  const paytable = useMemo<readonly BingoPaytableRow[]>(() => [
+    { maxBall: config.bingo_tier1_max_ball, multiplier: config.bingo_tier1_payout, key: "tier1" },
+    { maxBall: config.bingo_tier2_max_ball, multiplier: config.bingo_tier2_payout, key: "tier2" },
+    { maxBall: config.bingo_tier3_max_ball, multiplier: config.bingo_tier3_payout, key: "tier3" },
+    { maxBall: config.bingo_tier4_max_ball, multiplier: config.bingo_tier4_payout, key: "tier4" },
+    { maxBall: ballLimit, multiplier: config.bingo_tier5_payout, key: "tier5" },
+  ], [
+    config.bingo_tier1_max_ball, config.bingo_tier2_max_ball,
+    config.bingo_tier3_max_ball, config.bingo_tier4_max_ball,
+    config.bingo_tier1_payout, config.bingo_tier2_payout,
+    config.bingo_tier3_payout, config.bingo_tier4_payout,
+    config.bingo_tier5_payout, ballLimit,
+  ]);
   const validStake =
     stakePerCard >= minStake &&
     stakePerCard <= maxStake &&
-    stakePerCard % BINGO_STAKE_UNIT === 0 &&
+    stakePerCard % stakeUnit === 0 &&
     totalStake <= (demo ? demoWallet.balance : wallet === null ? Number.MAX_SAFE_INTEGER : wallet);
   const canPlay = config.bingo_enabled && !configLoading && !busy && phase === "betting" && validStake && (demo || Boolean(profile));
 
   const draws = useMemo(() => (payload?.draws ?? []).map(Number), [payload]);
-  const cards = useMemo(() => (payload?.cards ?? []) as BingoResultRow[], [payload]);
+  const cards = useMemo(() => ((payload?.cards ?? []) as BingoResultRow[]).map(normalizeCard), [payload]);
   const shownDraws = draws.slice(0, revealCount);
   const currentBall = revealCount > 0 ? draws[revealCount - 1] : null;
 
@@ -87,7 +122,7 @@ export function BingoGame() {
     if (completedRef.current) return;
     completedRef.current = true;
     const finalDraws = (finalPayload.draws ?? []).map(Number);
-    const finalCards = (finalPayload.cards ?? []) as BingoResultRow[];
+    const finalCards = ((finalPayload.cards ?? []) as BingoResultRow[]).map(normalizeCard);
     const payout = Number(finalPayload.payout_points ?? 0);
     const stake = Number(finalPayload.stake_value ?? totalStake);
     const net = payout - stake;
@@ -106,8 +141,8 @@ export function BingoGame() {
               ? "บิงโก!"
               : "Bingo!"
           : th
-            ? "ไม่ครบเส้นใน 40 ลูก"
-            : "No line in 40 balls",
+            ? `ไม่ครบเส้นใน ${ballLimit} ลูก`
+            : `No line in ${ballLimit} balls`,
       sub: `${net >= 0 ? "+" : "−"}${fmt(Math.abs(net))} ${th ? "พอยต์" : "points"}`,
     });
     if (payout > stake) sfx.win(payout >= stake * 5);
@@ -153,13 +188,13 @@ export function BingoGame() {
     let current = 0;
     const id = window.setInterval(() => {
       current += 1;
-      if (current % 3 === 0) sfx.tick();
+      sfx.tick();
       setRevealCount(Math.min(current, total));
       if (current >= total) {
         window.clearInterval(id);
         completeRef.current(payload);
       }
-    }, 70);
+    }, 90);
     return () => window.clearInterval(id);
   }, [phase, payload, draws.length]);
 
@@ -171,13 +206,12 @@ export function BingoGame() {
     setBanner(null);
     setRevealCount(0);
     completedRef.current = false;
-    sfx.card();
 
     if (demo) {
       demoWallet.spend(totalStake);
       const demoCards = Array.from({ length: cardCount }, () => generateBingoCard());
-      const demoDraws = shuffledBalls().slice(0, BINGO_BALL_LIMIT);
-      const settled = settleBingo(demoCards, demoDraws, stakePerCard);
+      const demoDraws = shuffledBalls().slice(0, ballLimit);
+      const settled = settleBingo(demoCards, demoDraws, stakePerCard, paytable);
       const demoPayload: BingoPayload = {
         stake_value: settled.totalStake,
         stake_per_card: stakePerCard,
@@ -188,6 +222,7 @@ export function BingoGame() {
         payout_points: settled.payout,
       };
       setPayload(demoPayload);
+      sfx.card();
       setPhase("drawing");
       setBusy(false);
       operationKey.current = null;
@@ -207,7 +242,12 @@ export function BingoGame() {
       sfx.error();
       return;
     }
-    setPayload(data as BingoPayload);
+    const raw = data as BingoPayload;
+    setPayload({
+      ...raw,
+      cards: ((raw.cards ?? []) as BingoResultRow[]).map(normalizeCard),
+    });
+    sfx.card();
     setPhase("drawing");
     operationKey.current = null;
   };
@@ -233,8 +273,8 @@ export function BingoGame() {
   return (
     <ArcadeLayout
       title={th ? "บิงโก 75" : "Bingo 75"}
-      sub={th ? "ซื้อ 1–4 ใบ · จั่ว 40 ลูก · ครบเส้นเร็วรับพอยต์มาก"
-        : "Buy 1–4 cards · 40-ball draw · faster lines pay more"}
+      sub={th ? `ซื้อ 1–${maxCards} ใบ · จั่ว ${ballLimit} ลูก · ครบเส้นเร็วรับพอยต์มาก`
+        : `Buy 1–${maxCards} cards · ${ballLimit}-ball draw · faster lines pay more`}
       stage={
         <div className="relative flex min-h-[32rem] flex-col items-center justify-center gap-4 overflow-hidden px-3 py-8 sm:px-8">
           <div className="pointer-events-none absolute inset-0" style={{ background: "radial-gradient(circle at 50% 20%, #f59e0b14, transparent 58%)" }} />
@@ -248,7 +288,7 @@ export function BingoGame() {
                 </div>
                 <div className="text-left">
                   <div className="font-mono text-sm font-bold text-white">
-                    {th ? "ลูกที่" : "Ball"} {Math.min(revealCount, BINGO_BALL_LIMIT)} / {BINGO_BALL_LIMIT}
+                    {th ? "ลูกที่" : "Ball"} {Math.min(revealCount, ballLimit)} / {ballLimit}
                   </div>
                   <div className="mt-1 flex max-w-[14rem] flex-wrap gap-1">
                     {shownDraws.slice(-12).map((ball, index) => (
@@ -323,8 +363,8 @@ export function BingoGame() {
               <Ticket className="h-12 w-12 text-amber-300/70" />
               <p className="max-w-md text-sm text-white/50">
                 {th
-                  ? "เลือกจำนวนการ์ดและเดิมพันต่อใบ แล้วเริ่มจั่ว 40 ลูก · ครบแถว คอลัมน์ หรือทแยงรับรางวัล"
-                  : "Choose cards and stake per card, then draw 40 balls · complete a row, column or diagonal to win."}
+                  ? `เลือกจำนวนการ์ดและเดิมพันต่อใบ แล้วเริ่มจั่ว ${ballLimit} ลูก · ครบแถว คอลัมน์ หรือทแยงรับรางวัล`
+                  : `Choose cards and stake per card, then draw ${ballLimit} balls · complete a row, column or diagonal to win.`}
               </p>
             </div>
           )}
@@ -342,7 +382,7 @@ export function BingoGame() {
                     {th ? "จำนวนการ์ด" : "Cards"}
                   </div>
                   <div className="grid grid-cols-4 gap-1.5">
-                    {Array.from({ length: BINGO_MAX_CARDS }, (_, i) => i + 1).map((count) => (
+                    {Array.from({ length: maxCards }, (_, i) => i + 1).map((count) => (
                       <button
                         key={count}
                         type="button"
@@ -381,16 +421,16 @@ export function BingoGame() {
                     <span className="font-mono text-base font-black text-white">{fmt(totalStake)}</span>
                   </div>
                   <div className="mt-1 text-[10px] text-white/35">
-                    {th ? `หน่วยละ ${BINGO_STAKE_UNIT} พอยต์ · ${cardCount} การ์ด` : `${BINGO_STAKE_UNIT}-point units · ${cardCount} card${cardCount > 1 ? "s" : ""}`}
+                    {th ? `หน่วยละ ${stakeUnit} พอยต์ · ${cardCount} การ์ด` : `${stakeUnit}-point units · ${cardCount} card${cardCount > 1 ? "s" : ""}`}
                   </div>
                 </div>
 
                 <Button variant="gold" size="lg" onClick={play} loading={busy} disabled={!canPlay}>
                   {th ? "ซื้อการ์ดและจั่ว" : "Buy cards & draw"}
                 </Button>
-                {stakePerCard % BINGO_STAKE_UNIT !== 0 && stakePerCard > 0 && (
+                {stakePerCard % stakeUnit !== 0 && stakePerCard > 0 && (
                   <p className="text-center text-[11px] text-amber-300/80">
-                    {th ? `เดิมพันต้องเป็นหน่วยละ ${BINGO_STAKE_UNIT} พอยต์` : `Stake in multiples of ${BINGO_STAKE_UNIT} points`}
+                    {th ? `เดิมพันต้องเป็นหน่วยละ ${stakeUnit} พอยต์` : `Stake in multiples of ${stakeUnit} points`}
                   </p>
                 )}
                 {!demo && !profile && (
@@ -421,8 +461,8 @@ export function BingoGame() {
                 {th ? "ตารางจ่ายต่อการ์ด" : "Paytable per card"}
               </div>
               <div className="space-y-0.5 text-[10px] text-white/55">
-                {BINGO_PAYTABLE.map((row, index) => {
-                  const from = index === 0 ? 1 : BINGO_PAYTABLE[index - 1].maxBall + 1;
+                {paytable.map((row, index) => {
+                  const from = index === 0 ? 1 : paytable[index - 1].maxBall + 1;
                   return (
                     <div key={row.key} className="flex items-center justify-between gap-2 rounded-md px-2 py-1">
                       <span>{th ? `เส้นใน ${from}–${row.maxBall} ลูก` : `Line in ${from}–${row.maxBall} balls`}</span>
@@ -431,7 +471,7 @@ export function BingoGame() {
                   );
                 })}
                 <div className="flex items-center justify-between gap-2 rounded-md px-2 py-1">
-                  <span>{th ? "ไม่ครบเส้นใน 40 ลูก" : "No line in 40 balls"}</span>
+                  <span>{th ? `ไม่ครบเส้นใน ${ballLimit} ลูก` : `No line in ${ballLimit} balls`}</span>
                   <span className="font-mono text-white">0×</span>
                 </div>
               </div>

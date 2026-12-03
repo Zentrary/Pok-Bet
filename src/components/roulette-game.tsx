@@ -8,14 +8,17 @@ import { useAuth, useToast } from "@/components/providers";
 import { Button, Card } from "@/components/ui";
 import { useDemoWallet, usePlayMode } from "@/lib/demo";
 import { useI18n } from "@/lib/i18n";
+import { casinoChips } from "@/lib/casino-chips";
 import { numberColor, parseBetKey, settleRoulette, WHEEL_ORDER, type RouletteBet, type SettledRouletteBet } from "@/lib/roulette";
 import { sfx } from "@/lib/sound";
+import { ROULETTE_EASE, spinTicker } from "@/lib/wheel-audio";
 import { supabase } from "@/lib/supabase";
 import { useCasinoConfig } from "@/lib/use-casino-config";
 import { useRoundHistory, type RoundRow } from "@/lib/use-game-config";
 import { cn, fmt, uid } from "@/lib/utils";
 
 const CHIPS = [10, 25, 50, 100, 250, 500];
+const FINE_CHIPS = [1, 5, 10, 25, 50, 100, 250, 500];
 const SEGMENT = 360 / WHEEL_ORDER.length;
 
 type BetMap = Record<string, number>;
@@ -154,15 +157,27 @@ export function RouletteGame() {
   const lockRef = useRef(false);
   const operationKey = useRef<string | null>(null);
   const settleTimer = useRef<number | null>(null);
+  const resultSoundTimer = useRef<number | null>(null);
+  const spinAudioStop = useRef<(() => void) | null>(null);
 
   useEffect(() => () => {
     if (settleTimer.current) window.clearTimeout(settleTimer.current);
+    if (resultSoundTimer.current) window.clearTimeout(resultSoundTimer.current);
+    spinAudioStop.current?.();
   }, []);
 
   const total = useMemo(() => Object.values(bets).reduce((sum, n) => sum + n, 0), [bets]);
   const balance = demo ? demoWallet.balance : wallet;
   const maxStake = config.roulette_max_stake;
-  const minStake = config.min_points;
+  const minStake = config.roulette_min_stake;
+  const payouts = useMemo(
+    () => ({
+      straight: config.roulette_straight_payout,
+      dozen: config.roulette_dozen_payout,
+      even: config.roulette_even_payout,
+    }),
+    [config.roulette_straight_payout, config.roulette_dozen_payout, config.roulette_even_payout],
+  );
   const canPlay =
     config.roulette_enabled &&
     !configLoading &&
@@ -170,13 +185,15 @@ export function RouletteGame() {
     total >= minStake &&
     total <= maxStake &&
     (demo ? total <= demoWallet.balance : Boolean(profile) && (wallet === null || total <= wallet));
+  const chips = useMemo(() => casinoChips(minStake, maxStake, CHIPS, FINE_CHIPS), [minStake, maxStake]);
+  const activeChip = chips.includes(chip) ? chip : chips[0];
 
   const colorName = (color: string) =>
     color === "green" ? (th ? "เขียว" : "Green") : color === "red" ? (th ? "แดง" : "Red") : th ? "ดำ" : "Black";
 
   const addBet = (key: string) => {
     if (spinning) return;
-    const next = total + chip;
+    const next = total + activeChip;
     if (next > maxStake) {
       push(th ? "เดิมพันรวมเกินเพดานของเกมนี้" : "Total stake above this game's maximum", "error");
       return;
@@ -186,8 +203,8 @@ export function RouletteGame() {
       return;
     }
     sfx.click();
-    setBets((prev) => ({ ...prev, [key]: (prev[key] ?? 0) + chip }));
-    setBetLog((prev) => [...prev, { key, amount: chip }]);
+    setBets((prev) => ({ ...prev, [key]: (prev[key] ?? 0) + activeChip }));
+    setBetLog((prev) => [...prev, { key, amount: activeChip }]);
   };
 
   const removeBet = (key: string) => {
@@ -249,8 +266,12 @@ export function RouletteGame() {
       text: `${res} · ${colorName(color)}`,
       sub: `${net >= 0 ? "+" : "−"}${fmt(Math.abs(net))} ${th ? "พอยต์" : "points"}`,
     });
-    if (won) sfx.land(true);
-    else sfx.land(false);
+    // The wheel has already stopped (wheelStop); the result jingle follows the visible landing.
+    if (resultSoundTimer.current) window.clearTimeout(resultSoundTimer.current);
+    resultSoundTimer.current = window.setTimeout(() => {
+      if (won) sfx.land(true);
+      else sfx.land(false);
+    }, 130);
 
     if (demoRound) {
       if (payout > 0) demoWallet.gain(payout);
@@ -282,14 +303,28 @@ export function RouletteGame() {
   ) => {
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const duration = reduced ? 350 : 4300;
+    const turns = reduced ? 1 : 5;
     const index = WHEEL_ORDER.indexOf(res as (typeof WHEEL_ORDER)[number]);
     const jitter = reduced ? 0 : (Math.random() - 0.5) * SEGMENT * 0.45;
     const desired = ((-(index + 0.5) * SEGMENT + jitter) % 360 + 360) % 360;
+    const startRotation = rotation;
+    const currentMod = ((startRotation % 360) + 360) % 360;
+    const delta = ((desired - currentMod) % 360 + 360) % 360;
+    const total = 360 * turns + delta;
     setSpinMs(duration);
-    setRotation((current) => {
-      const delta = ((desired - (current % 360)) % 360 + 360) % 360;
-      return current + 360 * (reduced ? 1 : 5) + delta;
+    setRotation(startRotation + total);
+
+    // Ticks are derived from the same easing curve and segment geometry as the visible wheel.
+    spinAudioStop.current?.();
+    spinAudioStop.current = spinTicker({
+      durationMs: duration,
+      positionAt: (t) => (startRotation + total * ROULETTE_EASE(t)) / SEGMENT,
+      onTick: () => sfx.spinTick(),
+      onStop: () => sfx.wheelStop(),
+      ticks: !reduced,
     });
+    sfx.spinStart();
+
     if (settleTimer.current) window.clearTimeout(settleTimer.current);
     settleTimer.current = window.setTimeout(
       () => finishSpin(res, stakeValue, payout, balanceAfter, settled, demoRound),
@@ -311,7 +346,7 @@ export function RouletteGame() {
     if (demo) {
       demoWallet.spend(stakeValue);
       const demoResult = Math.floor(Math.random() * 37);
-      const settled = settleRoulette(betList, demoResult);
+      const settled = settleRoulette(betList, demoResult, payouts);
       spinTo(demoResult, stakeValue, settled.payout, undefined, settled.settled, true);
       return;
     }
@@ -426,7 +461,7 @@ export function RouletteGame() {
                 {th ? "ชิปที่เลือก" : "Selected chip"}
               </div>
               <div className="grid grid-cols-3 gap-1.5">
-                {CHIPS.map((value) => (
+                {chips.map((value) => (
                   <button
                     key={value}
                     type="button"
@@ -437,7 +472,7 @@ export function RouletteGame() {
                     }}
                     className={cn(
                       "rounded-full border px-2 py-2 font-mono text-xs font-black transition",
-                      chip === value
+                      activeChip === value
                         ? "border-gold bg-gold/15 text-gold shadow-[0_0_18px_-6px_#f5c24b]"
                         : "border-white/12 bg-black/25 text-white/65 hover:border-white/30 hover:text-white",
                     )}
@@ -484,9 +519,9 @@ export function RouletteGame() {
                 {th ? "ตารางการจ่าย" : "Paytable"}
               </div>
               <div className="space-y-1 text-[11px] text-white/55">
-                <div className="flex justify-between"><span>{th ? "เลขเดี่ยว" : "Straight up"}</span><span className="font-mono text-white">35:1</span></div>
-                <div className="flex justify-between"><span>{th ? "โหล / คอลัมน์" : "Dozen / column"}</span><span className="font-mono text-white">2:1</span></div>
-                <div className="flex justify-between"><span>{th ? "แดง-ดำ / คู่-คี่ / 1–18 / 19–36" : "Even-money bets"}</span><span className="font-mono text-white">1:1</span></div>
+                <div className="flex justify-between"><span>{th ? "เลขเดี่ยว" : "Straight up"}</span><span className="font-mono text-white">{payouts.straight - 1}:1</span></div>
+                <div className="flex justify-between"><span>{th ? "โหล / คอลัมน์" : "Dozen / column"}</span><span className="font-mono text-white">{payouts.dozen - 1}:1</span></div>
+                <div className="flex justify-between"><span>{th ? "แดง-ดำ / คู่-คี่ / 1–18 / 19–36" : "Even-money bets"}</span><span className="font-mono text-white">{payouts.even - 1}:1</span></div>
               </div>
             </div>
           </Card>
