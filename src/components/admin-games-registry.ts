@@ -596,6 +596,42 @@ export const GAMES: GameEntry[] = [
     },
   },
   {
+    id: "sicbo",
+    category: "points",
+    keys: ["sicbo_enabled", "sicbo_max_stake"],
+    label: ["สิกโบ", "Sic Bo"],
+    route: "/games/sicbo",
+    icon: Dices,
+    fields: [
+      {
+        key: "sicbo_enabled",
+        label: ["เกมสิกโบ", "Sic Bo game"],
+        type: "toggle",
+        options: [
+          { value: "1", label: ["เปิดเกม", "Enabled"] },
+          { value: "0", label: ["ปิดเกม", "Disabled"] },
+        ],
+      },
+      {
+        key: "sicbo_max_stake",
+        label: ["เดิมพันรวมสูงสุดต่อรอบ (พอยต์)", "Max total stake per roll (points)"],
+        type: "number",
+        min: 1,
+        max: 100000,
+        step: 100,
+        hint: ["เล็ก/ใหญ่ 1:1 · ตองเฉพาะหน้า 180:1", "Big/small 1:1 · specific triple 180:1"],
+      },
+    ],
+    defaults: { sicbo_enabled: "1", sicbo_max_stake: "100000" },
+    validate: (values) => {
+      const stake = Number(values.sicbo_max_stake);
+      if (!Number.isInteger(stake) || stake < 1 || stake > 100000) {
+        return { ok: false, message: ["เดิมพันสูงสุดต้องอยู่ระหว่าง 1–100,000", "Max stake must be between 1 and 100,000."] };
+      }
+      return { ok: true };
+    },
+  },
+  {
     id: "keno",
     category: "points",
     keys: ["keno_enabled", "keno_max_stake"],
