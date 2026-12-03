@@ -137,8 +137,8 @@ export function ArcadeLayout({
  * Board games put the betting surface in the stage and the action button in a
  * side panel. On a phone that meant scrolling down to bet, back up to aim, then
  * down again to play. This bar keeps the current stake and primary action under
- * the player's thumb. Visibility is limited to touch-first viewports up to 1023 CSS px;
- * desktop mouse/trackpad browsers keep the desktop layout, even in narrow windows.
+ * the player's thumb. Visibility is limited to touch-first phone-sized viewports;
+ * desktop mouse/trackpad and tablet-sized layouts remain unchanged.
  */
 export function MobilePlayBar({
   label,
