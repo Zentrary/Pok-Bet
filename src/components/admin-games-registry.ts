@@ -668,6 +668,42 @@ export const GAMES: GameEntry[] = [
     },
   },
   {
+    id: "pokdeng",
+    category: "points",
+    keys: ["pokdeng_enabled", "pokdeng_max_stake"],
+    label: ["ป๊อกเด้ง", "Pok Deng"],
+    route: "/games/pokdeng",
+    icon: Spade,
+    fields: [
+      {
+        key: "pokdeng_enabled",
+        label: ["เกมป๊อกเด้ง", "Pok Deng game"],
+        type: "toggle",
+        options: [
+          { value: "1", label: ["เปิดเกม", "Enabled"] },
+          { value: "0", label: ["ปิดเกม", "Disabled"] },
+        ],
+      },
+      {
+        key: "pokdeng_max_stake",
+        label: ["เดิมพันสูงสุดต่อรอบ (พอยต์)", "Max stake per hand (points)"],
+        type: "number",
+        min: 5,
+        max: 100000,
+        step: 5,
+        hint: ["ชนะ 0.6:1 · ไพ่พิเศษคูณกำไรสูงสุด ×15", "Win 0.6:1 · specials up to ×15 profit"],
+      },
+    ],
+    defaults: { pokdeng_enabled: "1", pokdeng_max_stake: "100000" },
+    validate: (values) => {
+      const stake = Number(values.pokdeng_max_stake);
+      if (!Number.isInteger(stake) || stake < 5 || stake > 100000) {
+        return { ok: false, message: ["เดิมพันสูงสุดต้องอยู่ระหว่าง 5–100,000", "Max stake must be between 5 and 100,000."] };
+      }
+      return { ok: true };
+    },
+  },
+  {
     id: "keno",
     category: "points",
     keys: ["keno_enabled", "keno_max_stake"],
