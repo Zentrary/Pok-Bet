@@ -9,7 +9,8 @@
     "lint": "eslint",
     "test:truemoney": "node --experimental-strip-types --test tests/truemoney.test.mjs && tsx --test tests/truemoney-server.test.ts",
     "test:roulette": "node --experimental-strip-types --test tests/roulette.test.mjs",
-    "test:sicbo": "node --experimental-strip-types --test tests/sicbo.test.mjs"
+    "test:sicbo": "node --experimental-strip-types --test tests/sicbo.test.mjs",
+    "test:updown": "node --experimental-strip-types --test tests/updown.test.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.119.2",

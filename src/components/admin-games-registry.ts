@@ -632,6 +632,42 @@ export const GAMES: GameEntry[] = [
     },
   },
   {
+    id: "updown",
+    category: "points",
+    keys: ["updown_enabled", "updown_max_stake"],
+    label: ["เซเว่น อัป–ดาวน์", "7 Up 7 Down"],
+    route: "/games/updown",
+    icon: ArrowUpDown,
+    fields: [
+      {
+        key: "updown_enabled",
+        label: ["เกมเซเว่น อัป–ดาวน์", "7 Up 7 Down game"],
+        type: "toggle",
+        options: [
+          { value: "1", label: ["เปิดเกม", "Enabled"] },
+          { value: "0", label: ["ปิดเกม", "Disabled"] },
+        ],
+      },
+      {
+        key: "updown_max_stake",
+        label: ["เดิมพันรวมสูงสุดต่อรอบ (พอยต์)", "Max total stake per roll (points)"],
+        type: "number",
+        min: 10,
+        max: 100000,
+        step: 10,
+        hint: ["ต่ำ/สูง 2.3× · เซเว่น 5.7×", "Down/up 2.3× · seven 5.7×"],
+      },
+    ],
+    defaults: { updown_enabled: "1", updown_max_stake: "100000" },
+    validate: (values) => {
+      const stake = Number(values.updown_max_stake);
+      if (!Number.isInteger(stake) || stake < 10 || stake > 100000) {
+        return { ok: false, message: ["เดิมพันสูงสุดต้องอยู่ระหว่าง 10–100,000", "Max stake must be between 10 and 100,000."] };
+      }
+      return { ok: true };
+    },
+  },
+  {
     id: "keno",
     category: "points",
     keys: ["keno_enabled", "keno_max_stake"],

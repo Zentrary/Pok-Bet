@@ -40,6 +40,7 @@ const KINDS: { id: string; th: string; en: string }[] = [
   // CHANGED: casino pack ledger labels, so point history stays readable in both languages.
   { id: "roulette", th: "รูเล็ต", en: "Roulette" },
   { id: "sicbo", th: "สิกโบ", en: "Sic Bo" },
+  { id: "updown", th: "เซเว่น อัป–ดาวน์", en: "7 Up 7 Down" },
   { id: "buyback", th: "ขายคืน", en: "Buyback" },
   { id: "shipping_fee", th: "ค่าจัดส่ง", en: "Shipping fee" },
   { id: "withdrawal_hold", th: "พักยอดรอถอน", en: "Withdrawal hold" },
