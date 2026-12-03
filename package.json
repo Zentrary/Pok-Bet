@@ -15,6 +15,7 @@
     "test:videopoker": "node --experimental-strip-types --test tests/videopoker.test.mjs",
     "test:bingo": "node --experimental-strip-types --test tests/bingo.test.mjs",
     "test:fishing": "node --experimental-strip-types --test tests/fishing.test.mjs",
+    "test:guide": "node --experimental-strip-types --test tests/game-guide.test.mjs",
     "test:economy": "node --experimental-strip-types --test tests/casino-economy.test.mjs"
   },
   "dependencies": {

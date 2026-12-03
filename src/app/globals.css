@@ -590,3 +590,25 @@ h1, h2, h3, h4, .font-display {
     animation: none !important;
   }
 }
+
+/* Mobile casino controls: only touch-first phone-sized viewports see the thumb bar.
+   Narrow desktop windows and tablet-sized iPads keep the normal layout. */
+.mobile-play-bar,
+.mobile-play-bar-spacer {
+  display: none;
+}
+
+@media (hover: none) and (pointer: coarse) and (max-width: 767px) {
+  .mobile-play-bar,
+  .mobile-play-bar-spacer {
+    display: block;
+  }
+}
+
+/* Include phones in landscape without classifying a landscape tablet as a phone. */
+@media (hover: none) and (pointer: coarse) and (min-width: 768px) and (max-width: 1023px) and (max-height: 600px) {
+  .mobile-play-bar,
+  .mobile-play-bar-spacer {
+    display: block;
+  }
+}
