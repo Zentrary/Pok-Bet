@@ -60,7 +60,8 @@ Copy `.env.example` to `.env.local` and fill in:
 | `NEXT_PUBLIC_SUPABASE_URL` | yes | Existing Supabase URL |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | yes | Existing browser anon key |
 | `SUPABASE_SERVICE_ROLE_KEY` | yes | Server-only atomic credit RPC |
-| `TRUEMONEY_ANGPAO_API_URL` | yes | Base URL of your self-hosted service |
+| `TRUEMONEY_ANGPAO_API_URL` | yes | Base URL of the private Angpao service |
+| `TRUEMONEY_ANGPAO_API_KEY` | yes | Shared secret sent as `X-API-Key` |
 | `TRUEMONEY_RECEIVER_PHONE` | yes | Wallet receiving redeemed vouchers |
 | `TRUEMONEY_VOUCHER_SECRET` | no | HMAC secret for voucher fingerprints |
 
