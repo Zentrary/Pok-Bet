@@ -16,8 +16,8 @@ export type GameEntry = {
   focus: string;
   /** banner accent, used for the play button glow and the status dot */
   accent: "violet" | "gold" | "cyan" | "pink";
-  /** what the round is staked with — drives the hub's two shelves */
-  category: "cards" | "points" | "slots" | "boxes";
+  /** what the round is staked with — drives the hub's shelves */
+  category: "cards" | "points" | "boxes";
 };
 
 export const games: GameEntry[] = [
@@ -79,10 +79,5 @@ export const games: GameEntry[] = [
   // tcg_loot_boxes — an admin-created box appears here the moment it goes on
   // sale, no deploy needed.
   { id: "baccarat", href: "/games/baccarat", image: "/games/baccarat.jpg", focus: "center 50%", accent: "gold", category: "points" },
-  // CHANGED (Round 76): the slot shelf. The maths layer is table-driven, so each
-  // machine gets its own key + route without touching the wallet/ledger infrastructure.
-  { id: "dragon-slot", href: "/games/dragon-slot", image: "/games/dragon-slot.webp", focus: "center 50%", accent: "gold", category: "slots" },
-  // CHANGED: Fruit Reels joins as the second cabinet. Both covers are 16:10 and the
-  // hub renders them in the same fixed-aspect grid — no wide banner crop.
-  { id: "fruit-reels", href: "/games/fruit-reels", image: "/games/fruit-reels.webp", focus: "center 50%", accent: "cyan", category: "slots" },
+  // CHANGED: Dragon Slot and Fruit Reels were removed at the owner's request.
 ];
