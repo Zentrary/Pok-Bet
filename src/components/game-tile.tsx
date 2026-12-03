@@ -94,6 +94,14 @@ export function GameTile({ game, className }: { game: GameEntry; className?: str
         ? "5×3 · 20 เพย์ไลน์ · น้ำตก + กรอบทองกลายไวลด์ + ตัวคูณไต่ขั้นถึง ×20 · สูงสุด 5,000 เท่า"
         : "5×3 · 20 lines · cascades, gold frames that turn wild, multiplier ladder to ×20, up to 5,000×.",
     },
+    // CHANGED: second slot cabinet — a compact 3×3 classic rather than another 5×3 feature slot.
+    "fruit-reels": {
+      tag: th ? "สล็อต · คลาสสิก" : "SLOT · CLASSIC",
+      title: th ? "ฟรุต รีลส์" : "Fruit Reels",
+      blurb: th
+        ? "3×3 · 5 เพย์ไลน์ · BAR ไวลด์แทนสัญลักษณ์ · เชอร์รีจ่ายตั้งแต่ 1 ตัว"
+        : "3×3 · 5 paylines · BAR wilds · cherries pay from one on a line.",
+    },
     lootbox: {
       tag: th ? "พอยต์ · เปิดกล่องสุ่ม" : "POINTS · CASE OPENING",
       title: th ? "กล่องสุ่มสมบัติ" : "Loot boxes",

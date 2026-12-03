@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test:truemoney": "node --experimental-strip-types --test tests/truemoney.test.mjs && tsx --test tests/truemoney-server.test.ts"
+    "test:truemoney": "node --experimental-strip-types --test tests/truemoney.test.mjs && tsx --test tests/truemoney-server.test.ts",
+    "test:fruit-reels": "node --experimental-strip-types --test tests/fruit-reels.test.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.119.2",

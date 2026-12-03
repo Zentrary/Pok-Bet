@@ -150,7 +150,9 @@ export type RoundRow = {
 export type HistoryGame =
   | "tradeup" | "casebreak" | "crash" | "mines"
   | "plinko" | "limbo" | "dice" | "wheel" | "keno" | "coinflip"
-  | "hilo" | "tower" | "blackjack" | "chicken" | "baccarat" | "lootbox" | "slot";
+  | "hilo" | "tower" | "blackjack" | "chicken" | "baccarat" | "lootbox" | "slot"
+  // CHANGED: Fruit Reels writes its rounds to the same shared ledger/history table.
+  | "fruit-reels";
 
 export function useRoundHistory(game: HistoryGame, profileId: string | null) {
   const [rows, setRows] = useState<RoundRow[]>([]);
