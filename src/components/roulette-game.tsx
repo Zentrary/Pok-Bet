@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { CircleDot, Trash2, Undo2 } from "lucide-react";
-import { ArcadeHistory, ArcadeLayout, BalanceLine, ResultBanner, arcadeError, useArcadeWallet } from "@/components/arcade-ui";
+import { ArcadeHistory, ArcadeLayout, BalanceLine, MobileBarButton, MobilePlayBar, ResultBanner, arcadeError, useArcadeWallet } from "@/components/arcade-ui";
 import { useAuth, useToast } from "@/components/providers";
 import { Button, Card } from "@/components/ui";
 import { useDemoWallet, usePlayMode } from "@/lib/demo";
@@ -150,6 +150,8 @@ export function RouletteGame() {
   const [bets, setBets] = useState<BetMap>({});
   const [betLog, setBetLog] = useState<BetLogEntry[]>([]);
   const [spinning, setSpinning] = useState(false);
+  const [removeMode, setRemoveMode] = useState(false);
+  const [keepBets, setKeepBets] = useState(false);
   const [rotation, setRotation] = useState(0);
   const [spinMs, setSpinMs] = useState(0);
   const [result, setResult] = useState<number | null>(null);
@@ -272,6 +274,11 @@ export function RouletteGame() {
       if (won) sfx.land(true);
       else sfx.land(false);
     }, 130);
+    if (!keepBets) {
+      setBets({});
+      setBetLog([]);
+      setRemoveMode(false);
+    }
 
     if (demoRound) {
       if (payout > 0) demoWallet.gain(payout);
@@ -302,7 +309,7 @@ export function RouletteGame() {
     demoRound: boolean,
   ) => {
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const duration = reduced ? 350 : 4300;
+    const duration = reduced ? 350 : 5000;
     const turns = reduced ? 1 : 5;
     const index = WHEEL_ORDER.indexOf(res as (typeof WHEEL_ORDER)[number]);
     const jitter = reduced ? 0 : (Math.random() - 0.5) * SEGMENT * 0.45;
@@ -378,6 +385,11 @@ export function RouletteGame() {
     );
   };
 
+  const placeOrRemove = (key: string) => {
+    if (removeMode) removeBet(key);
+    else addBet(key);
+  };
+
   const numberButton = (n: number) => {
     const key = `straight:${n}`;
     const color = numberColor(n);
@@ -387,13 +399,14 @@ export function RouletteGame() {
         label={String(n)}
         amount={bets[key] ?? 0}
         disabled={spinning}
-        onClick={() => addBet(key)}
+        onClick={() => placeOrRemove(key)}
         onContextMenu={(e) => {
           e.preventDefault();
           removeBet(key);
         }}
         className={cn(
           "min-h-11 font-mono text-sm",
+          removeMode && "ring-1 ring-rose-400/45",
           color === "red" && "bg-[#a82b38]/80 text-white",
           color === "black" && "bg-[#1b2130]/90 text-white",
           color === "green" && "bg-[#138455]/85 text-white",
@@ -408,12 +421,12 @@ export function RouletteGame() {
       label={label}
       amount={bets[key] ?? 0}
       disabled={spinning}
-      onClick={() => addBet(key)}
+      onClick={() => placeOrRemove(key)}
       onContextMenu={(e) => {
         e.preventDefault();
         removeBet(key);
       }}
-      className={className}
+      className={cn(className, removeMode && "ring-1 ring-rose-400/45")}
       labelClassName="text-[11px]"
     />
   );
@@ -505,14 +518,38 @@ export function RouletteGame() {
               </p>
             )}
 
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-3 gap-2">
               <Button variant="ghost" size="sm" onClick={undo} disabled={spinning || betLog.length === 0}>
                 <Undo2 className="h-3.5 w-3.5" /> {th ? "ย้อนกลับ" : "Undo"}
+              </Button>
+              <Button
+                variant={removeMode ? "danger" : "ghost"}
+                size="sm"
+                aria-pressed={removeMode}
+                onClick={() => setRemoveMode((value) => !value)}
+                disabled={spinning}
+              >
+                {th ? "ถอนชิป" : "Remove"}
               </Button>
               <Button variant="ghost" size="sm" onClick={clearBets} disabled={spinning || total === 0}>
                 <Trash2 className="h-3.5 w-3.5" /> {th ? "ล้าง" : "Clear"}
               </Button>
             </div>
+            {removeMode && (
+              <p className="text-center text-[11px] text-rose-200/80">
+                {th ? "โหมดถอนชิป: แตะช่องเดิมเพื่อเอาชิปออก" : "Remove mode: tap a spot to take chips off"}
+              </p>
+            )}
+            <label className="flex min-h-10 cursor-pointer items-center gap-2 rounded-lg border border-white/[0.07] bg-black/20 px-3 text-[11px] text-white/60">
+              <input
+                type="checkbox"
+                checked={keepBets}
+                onChange={(event) => setKeepBets(event.target.checked)}
+                disabled={spinning}
+                className="h-4 w-4 accent-amber-400"
+              />
+              <span>{th ? "ค้างเดิมพันไว้หลังจบรอบ" : "Keep bets for the next round"}</span>
+            </label>
 
             <div className="rounded-xl border border-white/[0.07] bg-black/25 p-3">
               <div className="mb-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-white/40">
@@ -577,6 +614,36 @@ export function RouletteGame() {
             }}
           />
         </>
+      }
+      mobileBar={
+        <MobilePlayBar
+          label={removeMode ? (th ? "แตะช่องเพื่อถอนชิป" : "Tap a spot to remove") : th ? "เดิมพันรวม" : "Total stake"}
+          value={`${fmt(total)} · ${fmt(activeChip)}`}
+          actionLabel={spinning ? (th ? "กำลังหมุน…" : "Spinning…") : result !== null && total > 0 ? (th ? "หมุนอีกครั้ง" : "Spin again") : th ? "หมุนรูเล็ต" : "Spin roulette"}
+          onAction={play}
+          disabled={!canPlay}
+          loading={spinning}
+          secondary={
+            <>
+              <MobileBarButton
+                label={th ? "ค้างเดิมพันไว้หลังจบรอบ" : "Keep bets for the next round"}
+                active={keepBets}
+                onClick={() => setKeepBets((value) => !value)}
+                disabled={spinning}
+              >
+                {keepBets ? (th ? "✓ ค้าง" : "✓ Hold") : (th ? "□ ค้าง" : "□ Hold")}
+              </MobileBarButton>
+              <MobileBarButton
+                label={th ? "สลับโหมดถอนชิป" : "Toggle remove mode"}
+                active={removeMode}
+                onClick={() => setRemoveMode((value) => !value)}
+                disabled={spinning}
+              >
+                {removeMode ? "＋" : "−"}
+              </MobileBarButton>
+            </>
+          }
+        />
       }
     />
   );

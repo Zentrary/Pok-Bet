@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useMemo, useRef, useState } from "react";
 import { Check, RotateCcw } from "lucide-react";
-import { ArcadeHistory, ArcadeLayout, BalanceLine, ResultBanner, arcadeError, useArcadeWallet } from "@/components/arcade-ui";
+import { ArcadeHistory, ArcadeLayout, BalanceLine, MobileBarButton, MobilePlayBar, ResultBanner, arcadeError, useArcadeWallet } from "@/components/arcade-ui";
 import { PlayingCard } from "@/components/playing-card";
 import { useAuth, useToast } from "@/components/providers";
 import { StakeAmountInput } from "@/components/stake-amount-input";
@@ -144,18 +144,19 @@ export function VideoPokerGame() {
     );
   };
 
-  const deal = async () => {
-    if (!canDeal || operationKey.current) return;
+  const deal = async (stakeValue = points) => {
+    const stakeValid = stakeValue >= minStake && stakeValue <= maxStake && (demo ? stakeValue <= demoWallet.balance : Boolean(profile) && (wallet === null || stakeValue <= wallet));
+    if (!config.videopoker_enabled || configLoading || busy || phase === "dealt" || !stakeValid || operationKey.current) return;
     const idem = uid();
     operationKey.current = idem;
     setBusy(true);
     setBanner(null);
     setResultKey(null);
     setHolds([false, false, false, false, false]);
-    setStake(points);
+    setStake(stakeValue);
 
     if (demo) {
-      demoWallet.spend(points);
+      demoWallet.spend(stakeValue);
       const deck = shuffledDeck();
       demoDeck.current = deck;
       setHand(deck.slice(0, 5));
@@ -167,7 +168,7 @@ export function VideoPokerGame() {
     }
 
     const { data, error } = await supabase.rpc("tcg_videopoker_start", {
-      p_points: points,
+      p_points: stakeValue,
       p_idem: idem,
       p_legal_confirmed: true,
     });
@@ -243,6 +244,18 @@ export function VideoPokerGame() {
     void reloadHistory();
   };
 
+  const rematch = () => {
+    const nextStake = stake > 0 ? stake : points;
+    setPhase("betting");
+    setHand([]);
+    setHolds([false, false, false, false, false]);
+    setResultKey(null);
+    setBanner(null);
+    roundId.current = null;
+    operationKey.current = null;
+    void deal(nextStake);
+  };
+
   const reset = () => {
     setPhase("betting");
     setHand([]);
@@ -298,7 +311,7 @@ export function VideoPokerGame() {
                       >
                         <PlayingCard
                           code={code}
-                          delay={index * 70}
+                          delay={index * 125}
                           highlight={phase === "done" && resultKey !== null && resultKey !== "none"}
                           className="h-[4.6rem] w-[2.7rem] sm:h-28 sm:w-[4.4rem]"
                         />
@@ -355,7 +368,7 @@ export function VideoPokerGame() {
                   presets={[25, 50, 100, 250, 500, 1000]}
                   label={th ? "เดิมพัน (พอยต์)" : "Stake (points)"}
                 />
-                <Button variant="gold" size="lg" onClick={deal} loading={busy} disabled={!canDeal}>
+                <Button variant="gold" size="lg" onClick={() => void deal()} loading={busy} disabled={!canDeal}>
                   {th ? "แจกไพ่" : "Deal"}
                 </Button>
                 {!demo && !profile && (
@@ -383,9 +396,14 @@ export function VideoPokerGame() {
             )}
 
             {phase === "done" && (
-              <Button variant="gold" size="lg" onClick={reset}>
-                {th ? "เล่นรอบใหม่" : "New hand"}
-              </Button>
+              <div className="grid gap-2">
+                <Button variant="gold" size="lg" onClick={rematch}>
+                  {th ? `เล่นอีกครั้ง · ${fmt(stake)}` : `Play again · ${fmt(stake)}`}
+                </Button>
+                <Button variant="ghost" size="sm" onClick={reset}>
+                  {th ? "เปลี่ยนเดิมพัน" : "Change stake"}
+                </Button>
+              </div>
             )}
 
             <div className="rounded-xl border border-white/[0.07] bg-black/25 p-3">
@@ -426,6 +444,25 @@ export function VideoPokerGame() {
             }}
           />
         </>
+      }
+      mobileBar={
+        <MobilePlayBar
+          label={phase === "dealt" ? (th ? "ไพ่ที่ถือ" : "Cards held") : th ? "เดิมพัน" : "Stake"}
+          value={phase === "dealt" ? `${holds.filter(Boolean).length}/5` : fmt(phase === "done" ? stake : points)}
+          actionLabel={phase === "betting" ? th ? "แจกไพ่" : "Deal" : phase === "dealt" ? th ? "จั่วไพ่" : "Draw" : th ? "เล่นอีกครั้ง" : "Play again"}
+          onAction={phase === "betting" ? () => void deal() : phase === "dealt" ? () => void draw() : rematch}
+          disabled={phase === "betting" ? !canDeal : busy}
+          loading={busy}
+          secondary={phase === "done" ? (
+            <MobileBarButton label={th ? "เปลี่ยนเดิมพัน" : "Change stake"} onClick={reset}>
+              {th ? "เปลี่ยน" : "Change"}
+            </MobileBarButton>
+          ) : phase === "dealt" ? (
+            <MobileBarButton label={th ? "ไม่เก็บไพ่ใบใด" : "Hold no cards"} onClick={() => setHolds([false, false, false, false, false])} disabled={busy}>
+              {th ? "ล้างไพ่ถือ" : "Clear holds"}
+            </MobileBarButton>
+          ) : null}
+        />
       }
     />
   );

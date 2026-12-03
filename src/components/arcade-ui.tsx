@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { ArrowLeft, Coins, FlaskConical, History } from "lucide-react";
 import { PlayModeToggle } from "@/components/play-mode-toggle";
 import { useAuth } from "@/components/providers";
-import { Card } from "@/components/ui";
+import { Button, Card } from "@/components/ui";
 import { useDeferredEffect } from "@/lib/use-deferred-effect";
 import { useI18n } from "@/lib/i18n";
 import type { RoundRow } from "@/lib/use-game-config";
@@ -78,11 +78,14 @@ export function ArcadeLayout({
   sub,
   stage,
   panel,
+  mobileBar,
 }: {
   title: string;
   sub: string;
   stage: React.ReactNode;
   panel: React.ReactNode;
+  /** Optional thumb-reachable action bar shown below the lg breakpoint. */
+  mobileBar?: React.ReactNode;
 }) {
   const { lang } = useI18n();
   return (
@@ -122,7 +125,90 @@ export function ArcadeLayout({
             patch of background, and it keeps its own constant height so rounds never stretch it. */}
         <div className="flex min-h-0 flex-col gap-4 lg:sticky lg:top-20 lg:self-start">{panel}</div>
       </div>
+      {mobileBar}
+      {mobileBar && <div aria-hidden className="h-24 lg:hidden" />}
     </div>
+  );
+}
+
+/**
+ * Thumb-reachable action bar for the casino boards.
+ *
+ * Board games put the betting surface in the stage and the action button in a
+ * side panel. On a phone that meant scrolling down to bet, back up to aim, then
+ * down again to play. This bar keeps the current stake and primary action under
+ * the player's thumb, while the desktop layout stays unchanged.
+ */
+export function MobilePlayBar({
+  label,
+  value,
+  actionLabel,
+  onAction,
+  disabled = false,
+  loading = false,
+  secondary,
+}: {
+  label: string;
+  value: string;
+  actionLabel: string;
+  onAction: () => void;
+  disabled?: boolean;
+  loading?: boolean;
+  secondary?: React.ReactNode;
+}) {
+  return (
+    <div className="fixed inset-x-0 bottom-0 z-40 border-t border-white/10 bg-[#090b12]/95 shadow-[0_-12px_35px_-18px_rgba(0,0,0,0.9)] backdrop-blur-md lg:hidden">
+      <div className="mx-auto flex max-w-7xl items-center gap-2 px-3 pb-[max(0.6rem,env(safe-area-inset-bottom))] pt-2">
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-[10px] font-medium uppercase tracking-wider text-white/40">{label}</div>
+          <div className="truncate font-mono text-base font-black tabular-nums text-white">{value}</div>
+        </div>
+        {secondary}
+        <Button
+          variant="gold"
+          size="lg"
+          onClick={onAction}
+          loading={loading}
+          disabled={disabled}
+          className="min-w-[8.5rem] max-w-[52vw] shrink-0 px-4"
+        >
+          {actionLabel}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/** Small secondary action used inside MobilePlayBar. */
+export function MobileBarButton({
+  children,
+  onClick,
+  active = false,
+  disabled = false,
+  label,
+}: {
+  children: React.ReactNode;
+  onClick: () => void;
+  active?: boolean;
+  disabled?: boolean;
+  label: string;
+}) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      aria-pressed={active}
+      disabled={disabled}
+      onClick={onClick}
+      className={cn(
+        "min-h-11 shrink-0 rounded-xl border px-3 text-[11px] font-bold transition disabled:opacity-40",
+        active
+          ? "border-rose-300/60 bg-rose-500/20 text-rose-100"
+          : "border-white/12 bg-white/[0.05] text-white/70 hover:bg-white/10 hover:text-white",
+      )}
+    >
+      {children}
+    </button>
   );
 }
 

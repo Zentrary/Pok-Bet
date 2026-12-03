@@ -515,20 +515,21 @@ h1, h2, h3, h4, .font-display {
 }
 .float-soft { animation: float-soft 3.4s ease-in-out infinite; }
 
-/* --- casino dice: quick tumble while a roll is in flight --------------------- */
+/* --- casino dice: calmer tumble while a roll is in flight ------------------- */
 @keyframes dice-tumble {
   0% { transform: rotate(-7deg) scale(1.03); }
   50% { transform: rotate(7deg) scale(0.97); }
   100% { transform: rotate(-7deg) scale(1.03); }
 }
-.dice-tumble { animation: dice-tumble 180ms linear infinite; }
+.dice-tumble { animation: dice-tumble 240ms linear infinite; }
 
-/* --- Pok Deng / Video Poker: cards deal in from the shoe -------------------- */
-@keyframes pk-deal-in {
-  from { opacity: 0; transform: translateY(-18px) rotate(-5deg) scale(0.9); }
-  to { opacity: 1; transform: none; }
+/* --- Pok Deng / Video Poker: cards deal in with an actual face reveal -------- */
+@keyframes pk-deal-flip-in {
+  0% { opacity: 0; transform: perspective(700px) translateY(-18px) rotateY(82deg) rotate(-4deg) scale(0.92); }
+  62% { opacity: 1; transform: perspective(700px) translateY(0) rotateY(-9deg) rotate(1deg) scale(1.025); }
+  100% { opacity: 1; transform: perspective(700px) rotateY(0) rotate(0) scale(1); }
 }
-.pk-card { animation: pk-deal-in 0.42s cubic-bezier(0.2, 0.9, 0.3, 1.15) both; }
+.pk-card { animation: pk-deal-flip-in 0.68s cubic-bezier(0.2, 0.82, 0.3, 1) both; transform-style: preserve-3d; }
 
 @media (prefers-reduced-motion: reduce) {
   .crash-live, .crash-rise, .crash-bust, .crash-flash, .crash-flame, .crash-boom, .win-ring, .spark,
@@ -560,14 +561,14 @@ h1, h2, h3, h4, .font-display {
   70% { stroke-dasharray: 900 0; opacity: 1; }
   100% { stroke-dasharray: 900 0; opacity: 0; }
 }
-.fish-shot-line { animation: fish-shot-draw 360ms ease-out forwards; }
+.fish-shot-line { animation: fish-shot-draw 480ms ease-out forwards; }
 
 @keyframes fish-net-cast {
   0% { transform: scale(0.25); opacity: 0; }
   45% { opacity: 1; }
   100% { transform: scale(1); opacity: 0.85; }
 }
-.fish-net { transform-box: fill-box; transform-origin: center; animation: fish-net-cast 300ms ease-out forwards; }
+.fish-net { transform-box: fill-box; transform-origin: center; animation: fish-net-cast 420ms ease-out forwards; }
 
 @keyframes fish-net-land {
   0% { transform: scale(1.5); opacity: 0.9; }
