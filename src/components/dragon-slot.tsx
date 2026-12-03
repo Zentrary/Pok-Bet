@@ -39,7 +39,31 @@ import { cn, fmt, uid } from "@/lib/utils";
  *     transformed into wilds — the server decides that, the board just has to show it.
  */
 
-const TURBO = 0.55;
+/**
+ * Every beat in the cabinet, in milliseconds. A real machine never resolves a spin instantly:
+ * the reels stop one at a time, the grid is allowed to sit still before wins light up, each
+ * winning line is shown in turn, the winners explode, the survivors fall, and only then does the
+ * next cascade begin. Turbo shortens the beats — it does not remove them.
+ */
+const PACE = {
+  reelFirst: 320,
+  reelGap: 300,
+  anticipation: 950,
+  settle: 480,
+  line: 640,
+  stepHold: 540,
+  bust: 320,
+  drop: 300,
+  chainPause: 260,
+  reelTurn: 1100,
+  fsSpin: 380,
+  fsPause: 420,
+  intro: 1500,
+  summary: 2000,
+  spinFloor: 1500,
+} as const;
+
+const TURBO_SCALE = 0.62;
 
 type Phase = "idle" | "spinning" | "reveal" | "free" | "settle";
 
@@ -114,7 +138,7 @@ function useSlotEnabled() {
   return enabled;
 }
 
-function useCountUp(target: number, ms = 420) {
+function useCountUp(target: number, ms = 800) {
   const [shown, setShown] = useState(target);
   const from = useRef(target);
   useEffect(() => {
@@ -184,7 +208,10 @@ export function DragonSlot() {
   turboRef.current = turbo;
 
   const busy = phase !== "idle";
-  const ms = useCallback((n: number) => Math.round(n * (turboRef.current ? TURBO : 1)), []);
+  const ms = useCallback(
+    (n: number) => Math.round(n * (turboRef.current ? TURBO_SCALE : 1)),
+    [],
+  );
   const balance = wallet ?? (profile ? null : 0);
   /** ante pays +26% per spin for a fatter scatter reel — buy ignores it, the feature is guaranteed */
   const anteX = 1.26;
@@ -194,20 +221,6 @@ export function DragonSlot() {
   const shownWin = useCountUp(displayWin);
 
   const [activeLine, setActiveLine] = useState(0);
-  useEffect(() => {
-    setActiveLine(0);
-    if (winLines.length === 0) return;
-    sfx.line(0);
-    if (winLines.length === 1) return;
-    const id = window.setInterval(() => {
-      setActiveLine((i) => {
-        const next = (i + 1) % winLines.length;
-        sfx.line(next);
-        return next;
-      });
-    }, 620);
-    return () => window.clearInterval(id);
-  }, [winLines]);
 
   /** the cascade itself is audible: each step lands a little brighter than the last */
   useEffect(() => {
@@ -256,21 +269,60 @@ export function DragonSlot() {
           setGrid(step.grid);
           setLanded(new Set([0, 1, 2, 3, 4]));
           setPopping(false);
-          setWinLines(step.lines ?? []);
+          setWinLines([]);
           setScatterCount(scatter);
-          setDisplayWin(acc + stepWin);
-          if (stepWin > 0) sfx.win();
-          await sleep(ms(opts.free ? 560 : 620));
+          setDisplayWin(acc);
+
+          // free spins run brisker so the feature doesn't drag, but the player can still
+          // switch on the fast toggle and skip the ceremony entirely
+          const pace = opts.free ? (turboRef.current ? 0.34 : 0.62) : 1;
+          // let the new grid sit still for a beat: the eye needs a moment to read what landed
+          await sleep(ms(PACE.settle * pace));
           if (!alive()) return acc;
+
+          // then walk the winning lines one at a time, so it is clear *what* paid
+          const lines = step.lines ?? [];
+          if (lines.length > 0) {
+            const perLine = ms((lines.length > 2 ? 560 : PACE.line) * pace);
+            setWinLines(lines);
+            // the counter climbs line by line, so every point that lands has a cause on screen
+            let shown = 0;
+            setActiveLine(0);
+            sfx.line(0);
+            shown += Number(lines[0].win || 0);
+            setDisplayWin(acc + shown);
+            await sleep(perLine);
+            if (!alive()) return acc;
+            for (let li = 1; li < lines.length; li++) {
+              setActiveLine(li);
+              sfx.line(li);
+              shown += Number(lines[li].win || 0);
+              setDisplayWin(acc + shown);
+              await sleep(perLine);
+              if (!alive()) return acc;
+            }
+          }
+
+          // only now does the counter roll up to include this step
+          setDisplayWin(acc + stepWin);
           acc += stepWin;
+          if (stepWin > 0) sfx.win();
+          await sleep(ms(PACE.stepHold * pace));
+          if (!alive()) return acc;
+
           if (i < steps.length - 1) {
-            // bust the winning cells, then let the survivors drop
+            // bust the winning cells, let the survivors drop, then breathe before the next step
             setPopping(true);
-            await sleep(ms(240));
+            await sleep(ms(PACE.bust));
             if (!alive()) return acc;
             setPopping(false);
             setWinLines([]);
-            await sleep(ms(120));
+            setLanded(new Set());
+            await sleep(ms(PACE.drop));
+            if (!alive()) return acc;
+            setLanded(new Set([0, 1, 2, 3, 4]));
+            await sleep(ms(PACE.chainPause));
+            if (!alive()) return acc;
           }
         }
         return acc;
@@ -282,6 +334,10 @@ export function DragonSlot() {
       setFsRunning(0);
       setFsIndex(0);
       setTier(null);
+      // the reels were already blurring while the result came back; keep them turning a
+      // beat longer so the spin reads as a spin instead of a snap-to-answer
+      await sleep(ms(PACE.reelTurn));
+      if (!alive()) return;
       setPhase("reveal");
       setGrid(res.base_grid);
       setLanded(new Set());
@@ -292,12 +348,12 @@ export function DragonSlot() {
         if (reel >= 3 && gongs >= 2) {
           setAnticipating(true);
           sfx.tick();
-          await sleep(ms(560));
+          await sleep(ms(PACE.anticipation));
           if (!alive()) return;
         }
         setLanded((prev) => new Set(prev).add(reel));
         if (reel < 4) sfx.tick();
-        await sleep(ms(105));
+        await sleep(reel === 0 ? ms(PACE.reelFirst) : ms(PACE.reelGap));
       }
       setAnticipating(false);
       if (!alive()) return;
@@ -309,7 +365,7 @@ export function DragonSlot() {
       });
       if (!alive()) return;
       setDisplayWin(baseWin);
-      await sleep(ms(420));
+      await sleep(ms(PACE.settle));
       if (!alive()) return;
 
       const spins = res.free_spins ?? [];
@@ -334,7 +390,7 @@ export function DragonSlot() {
         })),
       );
       sfx.win(true);
-      await sleep(ms(1100));
+      await sleep(ms(PACE.intro));
       if (!alive()) return;
       setFsIntro(false);
       setFsRunning(baseWin);
@@ -343,7 +399,13 @@ export function DragonSlot() {
         if (!alive()) return;
         const spin = spins[i];
         setFsIndex(i + 1);
-        setFsIndex(i + 1);
+        setWinLines([]);
+        setPopping(false);
+        setLanded(new Set());
+        setPhase("spinning");
+        await sleep(ms(PACE.fsSpin));
+        if (!alive()) return;
+        setPhase("free");
         const spinWin = await playChain(spin.steps ?? [], Number(spin.scatter ?? 0), {
           free: true,
           startMult: Math.max(1, Number(spin.run_mult ?? 1)),
@@ -351,12 +413,12 @@ export function DragonSlot() {
         if (!alive()) return;
         total += spinWin;
         setFsRunning(total);
-        await sleep(ms(220));
+        await sleep(ms(PACE.fsPause));
       }
       if (!alive()) return;
       setPhase("settle");
       setFsSummary(Math.max(0, total - baseWin));
-      await sleep(ms(1500));
+      await sleep(ms(PACE.summary));
       if (!alive()) return;
       setFsSummary(null);
       await sleep(ms(200));
@@ -429,7 +491,7 @@ export function DragonSlot() {
       }
       const res = data as SlotSpinResult;
       setResult(res);
-      const wait = Math.max(0, ms(900) - (Date.now() - started));
+      const wait = Math.max(0, ms(PACE.spinFloor) - (Date.now() - started));
       await sleep(wait);
       void playResult(res);
     },
@@ -563,7 +625,13 @@ export function DragonSlot() {
                   {cascadeIdx > 0 ? `/ ${ladderMax}` : ""}
                 </span>
               </span>
-              <div className="font-mono text-sm font-bold tabular-nums text-gold">
+              <div
+                className={cn(
+                  "font-mono font-extrabold tabular-nums text-gold transition-all duration-300",
+                  (phase === "free" ? fsRunning : shownWin) > 0 ? "text-base drop-shadow-[0_0_10px_rgba(245,194,75,0.55)]" : "text-sm opacity-50",
+                )}
+                title={th ? "รางวัลรอบนี้" : "this round"}
+              >
                 {fmt(phase === "free" ? fsRunning : shownWin)}
               </div>
             </div>
