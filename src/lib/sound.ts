@@ -284,6 +284,36 @@ export const sfx = {
     tone(1050, 0.02, "square", 0.02);
   },
 
+  /** A wheel/reel starting to move: short rising whoosh. */
+  spinStart() {
+    noise(0.22, 0.07, 0, { type: "bandpass", f0: 480, f1: 2600, q: 0.9 });
+    tone(170, 0.2, "sine", 0.035, 0, 430);
+  },
+
+  /** The wheel/reel physically stops on its final notch. */
+  wheelStop() {
+    noise(0.05, 0.12, 0, { type: "lowpass", f0: 1900, f1: 500 });
+    tone(190, 0.12, "triangle", 0.12, 0, 90);
+  },
+
+  /** Fish Hunter cannon shot. */
+  shot() {
+    noise(0.16, 0.2, 0, { type: "lowpass", f0: 2600, f1: 300 });
+    tone(140, 0.18, "sine", 0.18, 0, 48);
+  },
+
+  /** A fish is caught: a bright lift after the water impact. */
+  catch() {
+    tone(520, 0.12, "triangle", 0.09, 0, 780);
+    tone(780, 0.16, "triangle", 0.08, 0.09, 1180);
+  },
+
+  /** A missed fish shot splashing into the water. */
+  splash() {
+    noise(0.35, 0.1, 0, { type: "bandpass", f0: 1400, f1: 400, q: 0.8 });
+    tone(420, 0.22, "sine", 0.04, 0, 160);
+  },
+
   /** Card being dealt/flipped: a paper swish. */
   card() {
     noise(0.12, 0.1, 0, { type: "bandpass", f0: 750, f1: 2600, q: 1.1 });

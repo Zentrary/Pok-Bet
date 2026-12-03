@@ -27,6 +27,22 @@ export const POKDENG_MULTIPLIERS = {
   trips: 15,
 } as const;
 
+export type PokDengMultipliers = Record<PokDengHandKey, number>;
+
+export type PokDengEconomy = {
+  /** Normal win profit as a percentage of the stake (60 = 0.6× profit). */
+  winProfitPercent: number;
+  multipliers: PokDengMultipliers;
+  /** Dealer draws while the two-card value is at or below this number. */
+  dealerDrawMax: number;
+};
+
+export const DEFAULT_POKDENG_ECONOMY: PokDengEconomy = {
+  winProfitPercent: 60,
+  multipliers: { ...POKDENG_MULTIPLIERS },
+  dealerDrawMax: 4,
+};
+
 export const POKDENG_RANKS = ["A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K"] as const;
 export const POKDENG_SUITS = ["♠", "♥", "♦", "♣"] as const;
 
@@ -90,23 +106,26 @@ function isStraightRanks(ranks: number[]) {
   return high[2] - high[0] === 2 && new Set(high).size === 3;
 }
 
-export function pokDengHand(cards: PokDengCards): PokDengHand {
+export function pokDengHand(
+  cards: PokDengCards,
+  multipliers: PokDengMultipliers = DEFAULT_POKDENG_ECONOMY.multipliers,
+): PokDengHand {
   const value = pokDengValue(cards);
   const ranks = cards.map(pokDengRank);
   const suits = cards.map(pokDengSuit);
   let key: PokDengHandKey = "normal";
-  let multiplier: number = POKDENG_MULTIPLIERS.normal;
+  let multiplier: number = multipliers.normal;
 
   if (cards.length === 2) {
     if (ranks[0] === ranks[1]) {
       key = "pair";
-      multiplier = POKDENG_MULTIPLIERS.pair;
+      multiplier = multipliers.pair;
     } else if (suits[0] === suits[1]) {
       key = "deng";
-      multiplier = POKDENG_MULTIPLIERS.deng;
+      multiplier = multipliers.deng;
     } else if (value === 8 || value === 9) {
       key = "pok";
-      multiplier = POKDENG_MULTIPLIERS.pok;
+      multiplier = multipliers.pok;
     }
   } else if (cards.length === 3) {
     const counts = new Map<number, number>();
@@ -118,19 +137,19 @@ export function pokDengHand(cards: PokDengCards): PokDengHand {
 
     if (trips) {
       key = "trips";
-      multiplier = POKDENG_MULTIPLIERS.trips;
+      multiplier = multipliers.trips;
     } else if (straight && flush) {
       key = "straightFlush";
-      multiplier = POKDENG_MULTIPLIERS.straightFlush;
+      multiplier = multipliers.straightFlush;
     } else if (straight) {
       key = "straight";
-      multiplier = POKDENG_MULTIPLIERS.straight;
+      multiplier = multipliers.straight;
     } else if (flush) {
       key = "flush";
-      multiplier = POKDENG_MULTIPLIERS.flush;
+      multiplier = multipliers.flush;
     } else if (pictures) {
       key = "pictures";
-      multiplier = POKDENG_MULTIPLIERS.pictures;
+      multiplier = multipliers.pictures;
     }
   }
 
@@ -138,19 +157,31 @@ export function pokDengHand(cards: PokDengCards): PokDengHand {
 }
 
 /** Settle one hand. Ties return the stake; losses return zero. */
-export function settlePokDeng(playerCards: PokDengCards, dealerCards: PokDengCards, stake: number): PokDengSettled {
-  const player = pokDengHand(playerCards);
-  const dealer = pokDengHand(dealerCards);
+export function settlePokDeng(
+  playerCards: PokDengCards,
+  dealerCards: PokDengCards,
+  stake: number,
+  economy: PokDengEconomy = DEFAULT_POKDENG_ECONOMY,
+): PokDengSettled {
+  const player = pokDengHand(playerCards, economy.multipliers);
+  const dealer = pokDengHand(dealerCards, economy.multipliers);
   const result: PokDengResult = player.value > dealer.value ? "win" : player.value < dealer.value ? "lose" : "push";
+  // Keep tiny 1-point wins meaningful: a winning hand always earns at least 1 point of profit.
+  const rawProfit = Math.floor((stake * economy.winProfitPercent * player.multiplier) / 100);
   const profit =
     result === "win"
-      ? Math.floor((stake * POKDENG_WIN_NUM * player.multiplier) / POKDENG_WIN_DEN)
+      ? economy.winProfitPercent > 0 && player.multiplier > 0
+        ? Math.max(1, rawProfit)
+        : 0
       : 0;
   const payout = result === "win" ? stake + profit : result === "push" ? stake : 0;
   return { result, stake, payout, profit, player, dealer };
 }
 
 /** Standard dealer tableau used by both the server and the demo. */
-export function pokDengDealerDraws(dealerCards: PokDengCards) {
-  return pokDengValue(dealerCards) <= 4;
+export function pokDengDealerDraws(
+  dealerCards: PokDengCards,
+  dealerDrawMax: number = DEFAULT_POKDENG_ECONOMY.dealerDrawMax,
+) {
+  return pokDengValue(dealerCards) <= dealerDrawMax;
 }

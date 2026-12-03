@@ -20,13 +20,19 @@
 export const BINGO_BALL_LIMIT = 40;
 export const BINGO_MAX_CARDS = 4;
 export const BINGO_STAKE_UNIT = 2;
-export const BINGO_PAYTABLE = [
+export type BingoPaytableRow = {
+  maxBall: number;
+  multiplier: number;
+  key: string;
+};
+
+export const BINGO_PAYTABLE: readonly BingoPaytableRow[] = [
   { maxBall: 20, multiplier: 17, key: "lightning" },
   { maxBall: 25, multiplier: 5, key: "fast" },
   { maxBall: 30, multiplier: 2, key: "quick" },
   { maxBall: 35, multiplier: 1, key: "line" },
   { maxBall: 40, multiplier: 0.5, key: "late" },
-] as const;
+];
 
 export type BingoCard = number[]; // 25 cells, row-major, centre 0 = free
 export type BingoCardResult = {
@@ -101,17 +107,23 @@ export function bingoFirstLine(card: BingoCard, draws: number[]) {
   return Number.isFinite(best) ? best : 0;
 }
 
-export function bingoMultiplier(lineBall: number) {
+export function bingoMultiplier(lineBall: number, paytable: readonly BingoPaytableRow[] = BINGO_PAYTABLE) {
   if (lineBall <= 0) return 0;
-  const row = BINGO_PAYTABLE.find((entry) => lineBall <= entry.maxBall);
+  const row = paytable.find((entry) => lineBall <= entry.maxBall);
   return row?.multiplier ?? 0;
 }
 
-export function settleBingo(cards: BingoCard[], draws: number[], stakePerCard: number): BingoSettled {
+export function settleBingo(
+  cards: BingoCard[],
+  draws: number[],
+  stakePerCard: number,
+  paytable: readonly BingoPaytableRow[] = BINGO_PAYTABLE,
+): BingoSettled {
   const results = cards.map((card) => {
     const lineBall = bingoFirstLine(card, draws);
-    const multiplier = bingoMultiplier(lineBall);
-    return { card, lineBall, multiplier, payout: Math.floor(stakePerCard * multiplier) };
+    const multiplier = bingoMultiplier(lineBall, paytable);
+    // Integer/one-decimal multipliers use the same floor rule as the server ledger.
+    return { card, lineBall, multiplier, payout: Math.floor(stakePerCard * multiplier + 1e-9) };
   });
   const payout = results.reduce((sum, result) => sum + result.payout, 0);
   const totalStake = stakePerCard * cards.length;

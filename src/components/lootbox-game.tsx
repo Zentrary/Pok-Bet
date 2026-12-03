@@ -17,6 +17,7 @@ import { usePageTitle } from "@/components/page-title";
 import type { LootBox, LootItem } from "@/lib/lootbox-types";
 import { isBigDrop, rarityInfo } from "@/lib/loot-rarity";
 import { sfx } from "@/lib/sound";
+import { REEL_EASE, spinTicker } from "@/lib/wheel-audio";
 import { supabase } from "@/lib/supabase";
 import { useGameConfig, useRoundHistory, type RoundRow } from "@/lib/use-game-config";
 import { cn, fmt, uid } from "@/lib/utils";
@@ -132,6 +133,8 @@ export function LootboxGame({ slug, initialName }: { slug: string; initialName?:
   const laneRefs = useRef<Array<HTMLDivElement | null>>([]);
   const laneTimer = useRef<number | null>(null);
   const rafRef = useRef<number | null>(null);
+  const laneAudioStops = useRef<Array<() => void>>([]);
+  const resultSoundTimer = useRef<number | null>(null);
   const tickIdx = useRef(0);
   const operationKey = useRef<string | null>(null);
   const pendingBalance = useRef<number | undefined>(undefined);
@@ -203,8 +206,12 @@ export function LootboxGame({ slug, initialName }: { slug: string; initialName?:
       const payout = wonItems.reduce((sum, item) => sum + item.value_points, 0);
       const profit = payout - stakeValue;
       const big = wonItems.some((item) => isBigDrop(item.rarity, item.value_points, price));
-      if (profit >= 0) sfx.win(big);
-      else sfx.land(false);
+      // Let the reel's stop clunk land before the result jingle.
+      if (resultSoundTimer.current) window.clearTimeout(resultSoundTimer.current);
+      resultSoundTimer.current = window.setTimeout(() => {
+        if (profit >= 0) sfx.win(big);
+        else sfx.land(false);
+      }, 120);
       setBanner({
         won: profit >= 0,
         text:
@@ -255,6 +262,8 @@ export function LootboxGame({ slug, initialName }: { slug: string; initialName?:
       for (let i = 0; i < STRIP_LEN; i++) next.push(weightedPick(items));
       next[WIN_INDEX] = winner;
       // a single open goes back to the big reel — a leftover batch must not stay on screen
+      for (const stop of laneAudioStops.current) stop();
+      laneAudioStops.current = [];
       setLanes([]);
       setLaneLanded(false);
       setStrip(next);
@@ -284,6 +293,7 @@ export function LootboxGame({ slug, initialName }: { slug: string; initialName?:
           return;
         }
         setOffset(target);
+        sfx.wheelStop();
         settle(winner, stakeValue, results);
       };
       // two frames so the strip paints at offset 0 before the glide starts
@@ -318,13 +328,32 @@ export function LootboxGame({ slug, initialName }: { slug: string; initialName?:
       // two frames so every lane paints at offset 0 before the glide starts
       requestAnimationFrame(() => {
         requestAnimationFrame(() => {
-          setLaneOffsets(
-            strips.map((_, i) => {
-              const w = laneRefs.current[i]?.clientWidth ?? 300;
-              const jitter = (Math.random() * 0.5 - 0.25) * TILE_W;
-              return Math.max(0, WIN_INDEX * TILE_STEP + TILE_W / 2 - w / 2 + jitter);
-            }),
-          );
+          const targets = strips.map((_, i) => {
+            const w = laneRefs.current[i]?.clientWidth ?? 300;
+            const jitter = (Math.random() * 0.5 - 0.25) * TILE_W;
+            return Math.max(0, WIN_INDEX * TILE_STEP + TILE_W / 2 - w / 2 + jitter);
+          });
+          setLaneOffsets(targets);
+
+          // Each lane uses the same easing as its CSS transition; a tick fires
+          // exactly when a tile boundary crosses that lane's centre needle.
+          for (const stop of laneAudioStops.current) stop();
+          let lastTick = 0;
+          const tick = () => {
+            const now = performance.now();
+            if (now - lastTick < 32) return;
+            lastTick = now;
+            sfx.tick();
+          };
+          laneAudioStops.current = targets.map((target, i) => {
+            const w = laneRefs.current[i]?.clientWidth ?? 300;
+            return spinTicker({
+              durationMs: LANE_MS,
+              positionAt: (t) => (target * REEL_EASE(t) + w / 2) / TILE_STEP,
+              onTick: tick,
+              onStop: i === 0 ? () => sfx.wheelStop() : () => {},
+            });
+          });
         });
       });
       if (laneTimer.current) window.clearTimeout(laneTimer.current);
@@ -340,6 +369,8 @@ export function LootboxGame({ slug, initialName }: { slug: string; initialName?:
     () => () => {
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
       if (laneTimer.current) window.clearTimeout(laneTimer.current);
+      if (resultSoundTimer.current) window.clearTimeout(resultSoundTimer.current);
+      for (const stop of laneAudioStops.current) stop();
     },
     [],
   );

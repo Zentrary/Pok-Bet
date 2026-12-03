@@ -2,6 +2,7 @@
 
 import { ArrowUpDown, Bird, Bomb, Castle, CircleDot, Club, Coins, Dices, Disc3, Fish, Gamepad2, Gauge, Gem, Hash, Layers, Repeat, Spade, Ticket, TrendingUp, Zap } from "lucide-react";
 import { supabase } from "@/lib/supabase";
+import { FISH_SPECIES } from "@/lib/fishing";
 import type { SettingField } from "@/components/settings-form";
 
 /**
@@ -30,6 +31,173 @@ export type GameEntry = {
 };
 
 const UPGRADE_KEYS = ["upgrade_enabled", "upgrade_max_chance", "upgrade_min_chance", "upgrade_difficulty"];
+
+type CasinoNumberSpec = {
+  key: string;
+  label: [string, string];
+  min: number;
+  max: number;
+  step: number;
+  default: number;
+  hint?: [string, string];
+};
+
+/**
+ * One settings-page row per tunable knob. The RPCs clamp the same keys, so an
+ * out-of-range value can never make the browser and settlement disagree.
+ */
+async function saveCasinoSettings(changed: SettingField[], values: Record<string, string>) {
+  const payload: Record<string, string | number> = {};
+  for (const field of changed) {
+    const raw = values[field.key] ?? "";
+    payload[field.key] = field.type === "number" ? Number(raw || 0) : raw;
+  }
+  const { error } = await supabase.rpc("tcg_admin_upsert_settings", { p_settings: payload });
+  return error ? { error } : null;
+}
+
+function casinoEntry(args: {
+  id: string;
+  label: [string, string];
+  route: string;
+  icon: GameEntry["icon"];
+  enabledLabel: [string, string];
+  numbers: CasinoNumberSpec[];
+  validateExtra?: (values: Record<string, string>) => { ok: false; message: [string, string] } | { ok: true };
+}): GameEntry {
+  const enabledKey = `${args.id}_enabled`;
+  const fields: SettingField[] = [
+    {
+      key: enabledKey,
+      label: args.enabledLabel,
+      type: "toggle",
+      options: [
+        { value: "1", label: ["เปิดเกม", "Enabled"] },
+        { value: "0", label: ["ปิดเกม", "Disabled"] },
+      ],
+    },
+    ...args.numbers.map((n) => ({
+      key: n.key,
+      label: n.label,
+      type: "number" as const,
+      min: n.min,
+      max: n.max,
+      step: n.step,
+      hint: n.hint,
+    })),
+  ];
+  const defaults: Record<string, string> = { [enabledKey]: "1" };
+  for (const n of args.numbers) defaults[n.key] = String(n.default);
+  return {
+    id: args.id,
+    category: "points",
+    keys: fields.map((f) => f.key),
+    fields,
+    defaults,
+    label: args.label,
+    route: args.route,
+    icon: args.icon,
+    groupSave: saveCasinoSettings,
+    validate: (values) => {
+      for (const n of args.numbers) {
+        const raw = values[n.key];
+        if (raw === undefined || raw === "") continue;
+        const num = Number(raw);
+        if (!Number.isFinite(num) || num < n.min || num > n.max) {
+          return {
+            ok: false,
+            message: [
+              `${n.label[0]} ต้องอยู่ระหว่าง ${n.min}–${n.max}`,
+              `${n.label[1]} must be between ${n.min} and ${n.max}.`,
+            ],
+          };
+        }
+        if (Number.isInteger(n.step) && n.step >= 1 && !Number.isInteger(num)) {
+          return {
+            ok: false,
+            message: [
+              `${n.label[0]} ต้องเป็นจำนวนเต็ม`,
+              `${n.label[1]} must be a whole number.`,
+            ],
+          };
+        }
+        if (n.step > 0) {
+          const steps = num / n.step;
+          if (Math.abs(steps - Math.round(steps)) > 1e-7) {
+            return {
+              ok: false,
+              message: [
+                `${n.label[0]} ต้องเพิ่มทีละ ${n.step}`,
+                `${n.label[1]} must use increments of ${n.step}.`,
+              ],
+            };
+          }
+        }
+      }
+      for (const n of args.numbers) {
+        if (!n.key.endsWith("_min_stake")) continue;
+        const maxKey = `${n.key.slice(0, -"_min_stake".length)}_max_stake`;
+        if (args.numbers.some((other) => other.key === maxKey)) {
+          const min = Number(values[n.key]);
+          const max = Number(values[maxKey]);
+          if (Number.isFinite(min) && Number.isFinite(max) && min > max) {
+            return {
+              ok: false,
+              message: ["เดิมพันขั้นต่ำต้องไม่มากกว่าเพดานสูงสุด", "Minimum stake cannot exceed maximum stake."],
+            };
+          }
+        }
+      }
+      return args.validateExtra ? args.validateExtra(values) : { ok: true };
+    },
+  };
+}
+
+const stakeHint = (unit: string): [string, string] => [
+  `ตั้ง 1 เพื่อเปิดเดิมพัน ${unit} · ใช้กับเกมนี้เท่านั้น`,
+  `Set 1 to allow a 1-point ${unit} · this game only`,
+];
+
+const fishEconomyNumbers = (): CasinoNumberSpec[] => [
+  {
+    key: "fish_min_stake",
+    label: ["ค่ากระสุนขั้นต่ำต่อนัด (พอยต์)", "Min shot cost (points)"],
+    min: 1,
+    max: 100000,
+    step: 1,
+    default: 10,
+    hint: stakeHint("นัด"),
+  },
+  {
+    key: "fish_max_stake",
+    label: ["ค่ากระสุนสูงสุดต่อนัด (พอยต์)", "Max shot cost (points)"],
+    min: 1,
+    max: 100000,
+    step: 1,
+    default: 100000,
+    hint: ["สูงสุด 100,000 พอยต์ต่อนัด", "Up to 100,000 points per shot"],
+  },
+  ...FISH_SPECIES.flatMap((fish): CasinoNumberSpec[] => [
+    {
+      key: `fish_${fish.id}_multiplier`,
+      label: [`${fish.nameTh} · ตัวคูณ`, `${fish.nameEn} · multiplier`] as [string, string],
+      min: 1,
+      max: 100000,
+      step: 1,
+      default: fish.multiplier,
+      hint: [`ผลตอบแทนรวมเมื่อจับได้ (เดิมพัน × ${fish.multiplier})`, `Total return on a catch (stake × ${fish.multiplier})`] as [string, string],
+    },
+    {
+      key: `fish_${fish.id}_chance`,
+      label: [`${fish.nameTh} · โอกาสจับ (%)`, `${fish.nameEn} · catch chance (%)`],
+      min: 0.01,
+      max: 100,
+      step: 0.01,
+      default: fish.chanceBp / 100,
+      hint: ["เปอร์เซ็นต์ เช่น 48 = 48% · 0.96 = 0.96%", "Percent, e.g. 48 = 48% · 0.96 = 0.96%"] as [string, string],
+    },
+  ]),
+];
 
 export const GAMES: GameEntry[] = [
   {
@@ -559,258 +727,147 @@ export const GAMES: GameEntry[] = [
       return { ok: true };
     },
   },
-  {
+  casinoEntry({
     id: "roulette",
-    category: "points",
-    keys: ["roulette_enabled", "roulette_max_stake"],
     label: ["รูเล็ต", "Roulette"],
     route: "/games/roulette",
     icon: CircleDot,
-    fields: [
-      {
-        key: "roulette_enabled",
-        label: ["เกมรูเล็ต", "Roulette game"],
-        type: "toggle",
-        options: [
-          { value: "1", label: ["เปิดเกม", "Enabled"] },
-          { value: "0", label: ["ปิดเกม", "Disabled"] },
-        ],
-      },
-      {
-        key: "roulette_max_stake",
-        label: ["เดิมพันรวมสูงสุดต่อรอบ (พอยต์)", "Max total stake per spin (points)"],
-        type: "number",
-        min: 1,
-        max: 100000,
-        step: 100,
-        hint: ["รูเล็ตยุโรปศูนย์เดียว · เลขเดี่ยว 35:1", "European single-zero · straight up 35:1"],
-      },
+    enabledLabel: ["เกมรูเล็ต", "Roulette game"],
+    numbers: [
+      { key: "roulette_min_stake", label: ["เดิมพันขั้นต่ำต่อครั้ง (พอยต์)", "Min stake per spin (points)"], min: 1, max: 100000, step: 1, default: 10, hint: stakeHint("ครั้ง") },
+      { key: "roulette_max_stake", label: ["เดิมพันรวมสูงสุดต่อครั้ง (พอยต์)", "Max total stake per spin (points)"], min: 1, max: 100000, step: 1, default: 100000, hint: ["ผลรวมทุกช่องต้องไม่เกินค่านี้", "Sum of all bets cannot exceed this"] },
+      { key: "roulette_straight_payout", label: ["เลขเดี่ยว · ผลตอบแทนรวม (×)", "Straight up · total return (×)"], min: 1, max: 1000, step: 1, default: 36, hint: ["36 = กำไร 35:1 · รวมเงินเดิมพัน", "36 = 35:1 profit · includes stake"] },
+      { key: "roulette_dozen_payout", label: ["โหล/คอลัมน์ · ผลตอบแทนรวม (×)", "Dozen/column · total return (×)"], min: 1, max: 1000, step: 1, default: 3, hint: ["3 = กำไร 2:1", "3 = 2:1 profit"] },
+      { key: "roulette_even_payout", label: ["แดง-ดำ/คู่-คี่/สูง-ต่ำ · ผลตอบแทนรวม (×)", "Even-money bets · total return (×)"], min: 1, max: 1000, step: 1, default: 2, hint: ["2 = กำไร 1:1", "2 = 1:1 profit"] },
     ],
-    defaults: { roulette_enabled: "1", roulette_max_stake: "100000" },
-    validate: (values) => {
-      const stake = Number(values.roulette_max_stake);
-      if (!Number.isInteger(stake) || stake < 1 || stake > 100000) {
-        return { ok: false, message: ["เดิมพันสูงสุดต้องอยู่ระหว่าง 1–100,000", "Max stake must be between 1 and 100,000."] };
-      }
-      return { ok: true };
-    },
-  },
-  {
+  }),
+  casinoEntry({
     id: "sicbo",
-    category: "points",
-    keys: ["sicbo_enabled", "sicbo_max_stake"],
     label: ["สิกโบ", "Sic Bo"],
     route: "/games/sicbo",
     icon: Dices,
-    fields: [
-      {
-        key: "sicbo_enabled",
-        label: ["เกมสิกโบ", "Sic Bo game"],
-        type: "toggle",
-        options: [
-          { value: "1", label: ["เปิดเกม", "Enabled"] },
-          { value: "0", label: ["ปิดเกม", "Disabled"] },
-        ],
-      },
-      {
-        key: "sicbo_max_stake",
-        label: ["เดิมพันรวมสูงสุดต่อรอบ (พอยต์)", "Max total stake per roll (points)"],
-        type: "number",
-        min: 1,
-        max: 100000,
-        step: 100,
-        hint: ["เล็ก/ใหญ่ 1:1 · ตองเฉพาะหน้า 180:1", "Big/small 1:1 · specific triple 180:1"],
-      },
+    enabledLabel: ["เกมสิกโบ", "Sic Bo game"],
+    numbers: [
+      { key: "sicbo_min_stake", label: ["เดิมพันขั้นต่ำต่อช่อง (พอยต์)", "Min stake per spot (points)"], min: 1, max: 100000, step: 1, default: 10, hint: stakeHint("ช่อง") },
+      { key: "sicbo_max_stake", label: ["เดิมพันรวมสูงสุดต่อรอบ (พอยต์)", "Max total stake per roll (points)"], min: 1, max: 100000, step: 1, default: 100000, hint: ["ผลรวมทุกช่องต้องไม่เกินค่านี้", "Sum of all spots cannot exceed this"] },
+      { key: "sicbo_small_big_payout", label: ["เล็ก/ใหญ่ · ผลตอบแทนรวม (×)", "Small/Big · total return (×)"], min: 1, max: 10000, step: 1, default: 2 },
+      { key: "sicbo_total_4_17_payout", label: ["แต้มรวม 4/17 (×)", "Total 4/17 (×)"], min: 1, max: 100000, step: 1, default: 61 },
+      { key: "sicbo_total_5_16_payout", label: ["แต้มรวม 5/16 (×)", "Total 5/16 (×)"], min: 1, max: 100000, step: 1, default: 31 },
+      { key: "sicbo_total_6_15_payout", label: ["แต้มรวม 6/15 (×)", "Total 6/15 (×)"], min: 1, max: 100000, step: 1, default: 18 },
+      { key: "sicbo_total_7_14_payout", label: ["แต้มรวม 7/14 (×)", "Total 7/14 (×)"], min: 1, max: 100000, step: 1, default: 13 },
+      { key: "sicbo_total_8_13_payout", label: ["แต้มรวม 8/13 (×)", "Total 8/13 (×)"], min: 1, max: 100000, step: 1, default: 9 },
+      { key: "sicbo_total_9_12_payout", label: ["แต้มรวม 9/10/11/12 (×)", "Total 9/10/11/12 (×)"], min: 1, max: 100000, step: 1, default: 7 },
+      { key: "sicbo_any_triple_payout", label: ["ตองใดก็ได้ (×)", "Any triple (×)"], min: 1, max: 100000, step: 1, default: 31 },
+      { key: "sicbo_triple_payout", label: ["ตองเฉพาะหน้า (×)", "Specific triple (×)"], min: 1, max: 100000, step: 1, default: 181 },
+      { key: "sicbo_double_payout", label: ["คู่เหมือน (×)", "Double (×)"], min: 1, max: 100000, step: 1, default: 11 },
+      { key: "sicbo_combo_payout", label: ["คอมโบสองหน้า (×)", "Two-number combo (×)"], min: 1, max: 100000, step: 1, default: 6 },
+      { key: "sicbo_single_1_payout", label: ["เลขเดี่ยวออก 1 ลูก (×)", "Single die · 1 hit (×)"], min: 1, max: 100000, step: 1, default: 2 },
+      { key: "sicbo_single_2_payout", label: ["เลขเดี่ยวออก 2 ลูก (×)", "Single die · 2 hits (×)"], min: 1, max: 100000, step: 1, default: 3 },
+      { key: "sicbo_single_3_payout", label: ["เลขเดี่ยวออก 3 ลูก (×)", "Single die · 3 hits (×)"], min: 1, max: 100000, step: 1, default: 4 },
     ],
-    defaults: { sicbo_enabled: "1", sicbo_max_stake: "100000" },
-    validate: (values) => {
-      const stake = Number(values.sicbo_max_stake);
-      if (!Number.isInteger(stake) || stake < 1 || stake > 100000) {
-        return { ok: false, message: ["เดิมพันสูงสุดต้องอยู่ระหว่าง 1–100,000", "Max stake must be between 1 and 100,000."] };
-      }
-      return { ok: true };
-    },
-  },
-  {
+  }),
+  casinoEntry({
     id: "updown",
-    category: "points",
-    keys: ["updown_enabled", "updown_max_stake"],
     label: ["เซเว่น อัป–ดาวน์", "7 Up 7 Down"],
     route: "/games/updown",
     icon: ArrowUpDown,
-    fields: [
-      {
-        key: "updown_enabled",
-        label: ["เกมเซเว่น อัป–ดาวน์", "7 Up 7 Down game"],
-        type: "toggle",
-        options: [
-          { value: "1", label: ["เปิดเกม", "Enabled"] },
-          { value: "0", label: ["ปิดเกม", "Disabled"] },
-        ],
-      },
-      {
-        key: "updown_max_stake",
-        label: ["เดิมพันรวมสูงสุดต่อรอบ (พอยต์)", "Max total stake per roll (points)"],
-        type: "number",
-        min: 10,
-        max: 100000,
-        step: 10,
-        hint: ["ต่ำ/สูง 2.3× · เซเว่น 5.7×", "Down/up 2.3× · seven 5.7×"],
-      },
+    enabledLabel: ["เกมเซเว่น อัป–ดาวน์", "7 Up 7 Down game"],
+    numbers: [
+      { key: "updown_min_stake", label: ["เดิมพันขั้นต่ำต่อรอบ (พอยต์)", "Min stake per roll (points)"], min: 1, max: 100000, step: 1, default: 10, hint: stakeHint("รอบ") },
+      { key: "updown_max_stake", label: ["เดิมพันรวมสูงสุดต่อรอบ (พอยต์)", "Max total stake per roll (points)"], min: 1, max: 100000, step: 1, default: 100000, hint: ["ต่ำกว่า 10 จะปลดล็อกชิป 1/5 พอยต์", "Below 10 unlocks 1/5-point chips"] },
+      { key: "updown_down_payout", label: ["ต่ำ 2–6 · ผลตอบแทนรวม (×)", "Down 2–6 · total return (×)"], min: 1, max: 100, step: 0.1, default: 2.3, hint: ["ทศนิยมได้ เช่น 2.3", "Decimals allowed, e.g. 2.3"] },
+      { key: "updown_seven_payout", label: ["เซเว่น 7 · ผลตอบแทนรวม (×)", "Seven 7 · total return (×)"], min: 1, max: 100, step: 0.1, default: 5.7 },
+      { key: "updown_up_payout", label: ["สูง 8–12 · ผลตอบแทนรวม (×)", "Up 8–12 · total return (×)"], min: 1, max: 100, step: 0.1, default: 2.3 },
     ],
-    defaults: { updown_enabled: "1", updown_max_stake: "100000" },
-    validate: (values) => {
-      const stake = Number(values.updown_max_stake);
-      if (!Number.isInteger(stake) || stake < 10 || stake > 100000) {
-        return { ok: false, message: ["เดิมพันสูงสุดต้องอยู่ระหว่าง 10–100,000", "Max stake must be between 10 and 100,000."] };
-      }
-      return { ok: true };
-    },
-  },
-  {
+  }),
+  casinoEntry({
     id: "pokdeng",
-    category: "points",
-    keys: ["pokdeng_enabled", "pokdeng_max_stake"],
     label: ["ป๊อกเด้ง", "Pok Deng"],
     route: "/games/pokdeng",
     icon: Spade,
-    fields: [
-      {
-        key: "pokdeng_enabled",
-        label: ["เกมป๊อกเด้ง", "Pok Deng game"],
-        type: "toggle",
-        options: [
-          { value: "1", label: ["เปิดเกม", "Enabled"] },
-          { value: "0", label: ["ปิดเกม", "Disabled"] },
-        ],
-      },
-      {
-        key: "pokdeng_max_stake",
-        label: ["เดิมพันสูงสุดต่อรอบ (พอยต์)", "Max stake per hand (points)"],
-        type: "number",
-        min: 5,
-        max: 100000,
-        step: 5,
-        hint: ["ชนะ 0.6:1 · ไพ่พิเศษคูณกำไรสูงสุด ×15", "Win 0.6:1 · specials up to ×15 profit"],
-      },
+    enabledLabel: ["เกมป๊อกเด้ง", "Pok Deng game"],
+    numbers: [
+      { key: "pokdeng_min_stake", label: ["เดิมพันขั้นต่ำต่อมือ (พอยต์)", "Min stake per hand (points)"], min: 1, max: 100000, step: 1, default: 10, hint: stakeHint("มือ") },
+      { key: "pokdeng_max_stake", label: ["เดิมพันสูงสุดต่อมือ (พอยต์)", "Max stake per hand (points)"], min: 1, max: 100000, step: 1, default: 100000 },
+      { key: "pokdeng_win_profit_percent", label: ["กำไรชนะธรรมดา (% ของเดิมพัน)", "Normal win profit (% of stake)"], min: 0, max: 500, step: 1, default: 60, hint: ["60 = 0.6× · ตัวคูณไพ่พิเศษคูณกับค่านี้", "60 = 0.6× · specials multiply this profit"] },
+      { key: "pokdeng_pok_multiplier", label: ["ป็อก 8/9 · ตัวคูณกำไร", "Pok 8/9 · profit multiplier"], min: 0, max: 1000, step: 1, default: 2 },
+      { key: "pokdeng_pair_multiplier", label: ["คู่ · ตัวคูณกำไร", "Pair · profit multiplier"], min: 0, max: 1000, step: 1, default: 2 },
+      { key: "pokdeng_deng_multiplier", label: ["เด้ง (ดอกเดียวกัน) · ตัวคูณกำไร", "Deng · profit multiplier"], min: 0, max: 1000, step: 1, default: 2 },
+      { key: "pokdeng_straight_multiplier", label: ["สเตรท · ตัวคูณกำไร", "Straight · profit multiplier"], min: 0, max: 1000, step: 1, default: 3 },
+      { key: "pokdeng_flush_multiplier", label: ["ฟลัช · ตัวคูณกำไร", "Flush · profit multiplier"], min: 0, max: 1000, step: 1, default: 3 },
+      { key: "pokdeng_pictures_multiplier", label: ["ไพ่รูป 3 ใบ · ตัวคูณกำไร", "Three pictures · profit multiplier"], min: 0, max: 1000, step: 1, default: 3 },
+      { key: "pokdeng_straight_flush_multiplier", label: ["สเตรทฟลัช · ตัวคูณกำไร", "Straight flush · profit multiplier"], min: 0, max: 1000, step: 1, default: 8 },
+      { key: "pokdeng_trips_multiplier", label: ["ตอง · ตัวคูณกำไร", "Three of a kind · profit multiplier"], min: 0, max: 1000, step: 1, default: 15 },
+      { key: "pokdeng_dealer_draw_max", label: ["ดีลเลอร์จั่วเมื่อแต้มไม่เกิน", "Dealer draws at or below"], min: 0, max: 9, step: 1, default: 4, hint: ["ค่ามาตรฐาน 4 · ดีลเลอร์หยุด 5–9", "Standard 4 · dealer stands 5–9"] },
     ],
-    defaults: { pokdeng_enabled: "1", pokdeng_max_stake: "100000" },
-    validate: (values) => {
-      const stake = Number(values.pokdeng_max_stake);
-      if (!Number.isInteger(stake) || stake < 5 || stake > 100000) {
-        return { ok: false, message: ["เดิมพันสูงสุดต้องอยู่ระหว่าง 5–100,000", "Max stake must be between 5 and 100,000."] };
-      }
-      return { ok: true };
-    },
-  },
-  {
+  }),
+  casinoEntry({
     id: "videopoker",
-    category: "points",
-    keys: ["videopoker_enabled", "videopoker_max_stake"],
     label: ["วิดีโอโป๊กเกอร์", "Video Poker"],
     route: "/games/videopoker",
     icon: Club,
-    fields: [
-      {
-        key: "videopoker_enabled",
-        label: ["เกมวิดีโอโป๊กเกอร์", "Video Poker game"],
-        type: "toggle",
-        options: [
-          { value: "1", label: ["เปิดเกม", "Enabled"] },
-          { value: "0", label: ["ปิดเกม", "Disabled"] },
-        ],
-      },
-      {
-        key: "videopoker_max_stake",
-        label: ["เดิมพันสูงสุดต่อรอบ (พอยต์)", "Max stake per hand (points)"],
-        type: "number",
-        min: 1,
-        max: 100000,
-        step: 1,
-        hint: ["Jacks or Better 7/5 · รอยัลฟลัช 250×", "Jacks or Better 7/5 · royal 250×"],
-      },
+    enabledLabel: ["เกมวิดีโอโป๊กเกอร์", "Video Poker game"],
+    numbers: [
+      { key: "videopoker_min_stake", label: ["เดิมพันขั้นต่ำต่อมือ (พอยต์)", "Min stake per hand (points)"], min: 1, max: 100000, step: 1, default: 10, hint: stakeHint("มือ") },
+      { key: "videopoker_max_stake", label: ["เดิมพันสูงสุดต่อมือ (พอยต์)", "Max stake per hand (points)"], min: 1, max: 100000, step: 1, default: 100000 },
+      { key: "videopoker_royal_payout", label: ["รอยัลฟลัช (×)", "Royal flush (×)"], min: 0, max: 100000, step: 1, default: 250 },
+      { key: "videopoker_straight_flush_payout", label: ["สเตรทฟลัช (×)", "Straight flush (×)"], min: 0, max: 100000, step: 1, default: 50 },
+      { key: "videopoker_quads_payout", label: ["โฟร์การ์ด (×)", "Four of a kind (×)"], min: 0, max: 100000, step: 1, default: 25 },
+      { key: "videopoker_full_house_payout", label: ["ฟูลเฮาส์ (×)", "Full house (×)"], min: 0, max: 100000, step: 1, default: 7 },
+      { key: "videopoker_flush_payout", label: ["ฟลัช (×)", "Flush (×)"], min: 0, max: 100000, step: 1, default: 5 },
+      { key: "videopoker_straight_payout", label: ["สเตรท (×)", "Straight (×)"], min: 0, max: 100000, step: 1, default: 4 },
+      { key: "videopoker_trips_payout", label: ["ตอง (×)", "Three of a kind (×)"], min: 0, max: 100000, step: 1, default: 3 },
+      { key: "videopoker_two_pair_payout", label: ["ทูแพร์ (×)", "Two pair (×)"], min: 0, max: 100000, step: 1, default: 2 },
+      { key: "videopoker_jacks_payout", label: ["แจ็กพอตขึ้นไป (×)", "Jacks or better (×)"], min: 0, max: 100000, step: 1, default: 1, hint: ["0 = ไม่จ่าย · 1 = คืนเดิมพัน", "0 = no payout · 1 = stake back"] },
     ],
-    defaults: { videopoker_enabled: "1", videopoker_max_stake: "100000" },
-    validate: (values) => {
-      const stake = Number(values.videopoker_max_stake);
-      if (!Number.isInteger(stake) || stake < 1 || stake > 100000) {
-        return { ok: false, message: ["เดิมพันสูงสุดต้องอยู่ระหว่าง 1–100,000", "Max stake must be between 1 and 100,000."] };
-      }
-      return { ok: true };
-    },
-  },
-  {
+  }),
+  casinoEntry({
     id: "bingo",
-    category: "points",
-    keys: ["bingo_enabled", "bingo_max_stake"],
     label: ["บิงโก 75", "Bingo 75"],
     route: "/games/bingo",
     icon: Ticket,
-    fields: [
-      {
-        key: "bingo_enabled",
-        label: ["เกมบิงโก 75", "Bingo 75 game"],
-        type: "toggle",
-        options: [
-          { value: "1", label: ["เปิดเกม", "Enabled"] },
-          { value: "0", label: ["ปิดเกม", "Disabled"] },
-        ],
-      },
-      {
-        key: "bingo_max_stake",
-        label: ["เดิมพันสูงสุดต่อการ์ด (พอยต์)", "Max stake per card (points)"],
-        type: "number",
-        min: 2,
-        max: 100000,
-        step: 2,
-        hint: ["เส้นใน 20 ลูกแรก 17× · สูงสุด 4 การ์ด", "Line within 20 balls 17× · up to 4 cards"],
-      },
+    enabledLabel: ["เกมบิงโก 75", "Bingo 75 game"],
+    numbers: [
+      { key: "bingo_min_stake", label: ["เดิมพันขั้นต่ำต่อการ์ด (พอยต์)", "Min stake per card (points)"], min: 1, max: 100000, step: 1, default: 10, hint: stakeHint("การ์ด") },
+      { key: "bingo_max_stake", label: ["เดิมพันสูงสุดต่อการ์ด (พอยต์)", "Max stake per card (points)"], min: 1, max: 100000, step: 1, default: 100000 },
+      { key: "bingo_max_cards", label: ["จำนวนการ์ดสูงสุดต่อรอบ", "Max cards per round"], min: 1, max: 4, step: 1, default: 4, hint: ["ผู้เล่นเลือกซื้อ 1 ถึงค่านี้", "Players may buy 1 up to this many"] },
+      { key: "bingo_ball_limit", label: ["จำนวนลูกที่จั่วต่อรอบ", "Balls drawn per round"], min: 10, max: 40, step: 1, default: 40, hint: ["ตารางจ่ายชั้นสุดท้ายควรอยู่ไม่เกินค่านี้", "Last payout tier should end at or before this"] },
+      { key: "bingo_tier1_max_ball", label: ["ชั้น 1 · ครบเส้นไม่เกินลูกที่", "Tier 1 · line by ball"], min: 1, max: 40, step: 1, default: 20 },
+      { key: "bingo_tier1_payout", label: ["ชั้น 1 · ผลตอบแทน (×)", "Tier 1 · payout (×)"], min: 0, max: 10000, step: 0.1, default: 17 },
+      { key: "bingo_tier2_max_ball", label: ["ชั้น 2 · ครบเส้นไม่เกินลูกที่", "Tier 2 · line by ball"], min: 1, max: 40, step: 1, default: 25 },
+      { key: "bingo_tier2_payout", label: ["ชั้น 2 · ผลตอบแทน (×)", "Tier 2 · payout (×)"], min: 0, max: 10000, step: 0.1, default: 5 },
+      { key: "bingo_tier3_max_ball", label: ["ชั้น 3 · ครบเส้นไม่เกินลูกที่", "Tier 3 · line by ball"], min: 1, max: 40, step: 1, default: 30 },
+      { key: "bingo_tier3_payout", label: ["ชั้น 3 · ผลตอบแทน (×)", "Tier 3 · payout (×)"], min: 0, max: 10000, step: 0.1, default: 2 },
+      { key: "bingo_tier4_max_ball", label: ["ชั้น 4 · ครบเส้นไม่เกินลูกที่", "Tier 4 · line by ball"], min: 1, max: 40, step: 1, default: 35 },
+      { key: "bingo_tier4_payout", label: ["ชั้น 4 · ผลตอบแทน (×)", "Tier 4 · payout (×)"], min: 0, max: 10000, step: 0.1, default: 1 },
+      { key: "bingo_tier5_payout", label: ["ชั้น 5 · หลังชั้น 4 ถึงลูกสุดท้าย (×)", "Tier 5 · after tier 4 to last ball (×)"], min: 0, max: 10000, step: 0.1, default: 0.5, hint: ["0.5 = คืนครึ่งเดียว · 0 = ไม่จ่าย", "0.5 = half back · 0 = no payout"] },
     ],
-    defaults: { bingo_enabled: "1", bingo_max_stake: "100000" },
-    validate: (values) => {
-      const stake = Number(values.bingo_max_stake);
-      if (!Number.isInteger(stake) || stake < 2 || stake > 100000) {
-        return { ok: false, message: ["เดิมพันสูงสุดต้องอยู่ระหว่าง 2–100,000", "Max stake must be between 2 and 100,000."] };
+    validateExtra: (values) => {
+      const tier1 = Number(values.bingo_tier1_max_ball);
+      const tier2 = Number(values.bingo_tier2_max_ball);
+      const tier3 = Number(values.bingo_tier3_max_ball);
+      const tier4 = Number(values.bingo_tier4_max_ball);
+      const limit = Number(values.bingo_ball_limit);
+      if (!(tier1 < tier2 && tier2 < tier3 && tier3 < tier4 && tier4 <= limit)) {
+        return {
+          ok: false,
+          message: [
+            "ลำดับลูกของชั้นจ่ายต้องเป็น ชั้น1 < ชั้น2 < ชั้น3 < ชั้น4 ≤ จำนวนลูก",
+            "Payout tiers must satisfy tier 1 < tier 2 < tier 3 < tier 4 ≤ ball limit.",
+          ],
+        };
       }
       return { ok: true };
     },
-  },
-  {
+  }),
+  casinoEntry({
     id: "fish",
-    category: "points",
-    keys: ["fish_enabled", "fish_max_stake"],
     label: ["ยิงปลา", "Fish Hunter"],
     route: "/games/fishing",
     icon: Fish,
-    fields: [
-      {
-        key: "fish_enabled",
-        label: ["เกมยิงปลา", "Fish Hunter game"],
-        type: "toggle",
-        options: [
-          { value: "1", label: ["เปิดเกม", "Enabled"] },
-          { value: "0", label: ["ปิดเกม", "Disabled"] },
-        ],
-      },
-      {
-        key: "fish_max_stake",
-        label: ["ค่ากระสุนสูงสุดต่อนัด (พอยต์)", "Max shot cost (points)"],
-        type: "number",
-        min: 1,
-        max: 100000,
-        step: 1,
-        hint: ["8 ชนิดปลา · ตัวคูณสูงสุด 100× · RTP 96%", "8 species · up to 100× · 96% RTP"],
-      },
-    ],
-    defaults: { fish_enabled: "1", fish_max_stake: "100000" },
-    validate: (values) => {
-      const stake = Number(values.fish_max_stake);
-      if (!Number.isInteger(stake) || stake < 1 || stake > 100000) {
-        return { ok: false, message: ["ค่ากระสุนสูงสุดต้องอยู่ระหว่าง 1–100,000", "Max shot cost must be between 1 and 100,000."] };
-      }
-      return { ok: true };
-    },
-  },
+    enabledLabel: ["เกมยิงปลา", "Fish Hunter game"],
+    numbers: fishEconomyNumbers(),
+  }),
   {
     id: "keno",
     category: "points",

@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Disc3 } from "lucide-react";
 import { ArcadeHistory, ArcadeLayout, BalanceLine, ResultBanner, arcadeError, useArcadeWallet } from "@/components/arcade-ui";
 import { useAuth, useToast } from "@/components/providers";
@@ -13,6 +13,7 @@ import { sfx } from "@/lib/sound";
 import { supabase } from "@/lib/supabase";
 import { useGameConfig, useRoundHistory, type RoundRow } from "@/lib/use-game-config";
 import { cn, fmt, uid } from "@/lib/utils";
+import { spinTicker, WHEEL_EASE } from "@/lib/wheel-audio";
 
 /**
  * Wheel (Round 52): 15 segments — odd red ×2, even black ×2, segment 15 green ×14 —
@@ -61,6 +62,15 @@ export function WheelGame() {
   const [landed, setLanded] = useState<number | null>(null);
   const [banner, setBanner] = useState<{ won: boolean; text: string; sub?: string } | null>(null);
   const operationKey = useRef<string | null>(null);
+  const spinAudioStop = useRef<(() => void) | null>(null);
+  const resultTimer = useRef<number | null>(null);
+  const resultSoundTimer = useRef<number | null>(null);
+
+  useEffect(() => () => {
+    spinAudioStop.current?.();
+    if (resultTimer.current) window.clearTimeout(resultTimer.current);
+    if (resultSoundTimer.current) window.clearTimeout(resultSoundTimer.current);
+  }, []);
 
   const points = Math.max(0, Math.floor(Number(pointsText) || 0));
   const maxStake = Number(config.wheel_max_stake || 10000);
@@ -82,27 +92,38 @@ export function WheelGame() {
   };
 
   const spinTo = (seg: number, stakeValue: number, payoutKnown: number | null, balanceAfter?: number) => {
+    const duration = 4300;
     const jitter = (Math.random() * 14 - 7); // stay well inside the wedge
     const desiredMod = ((-(seg - 0.5) * SEG_DEG + jitter) % 360 + 360) % 360;
-    setRotation((cur) => {
-      const delta = ((desiredMod - (cur % 360)) % 360 + 360) % 360;
-      return cur + 360 * 5 + delta;
+    const startRotation = rotation;
+    const currentMod = ((startRotation % 360) + 360) % 360;
+    const delta = ((desiredMod - currentMod) % 360 + 360) % 360;
+    const total = 360 * 5 + delta;
+    setRotation(startRotation + total);
+
+    // The visual transition uses WHEEL_EASE; derive each notch from that same
+    // curve so the click happens when a wedge actually crosses the pin.
+    spinAudioStop.current?.();
+    spinAudioStop.current = spinTicker({
+      durationMs: duration,
+      positionAt: (t) => (startRotation + total * WHEEL_EASE(t)) / SEG_DEG,
+      onTick: () => sfx.spinTick(),
+      onStop: () => sfx.wheelStop(),
     });
-    // Round 59: notch clicks that decelerate with the wheel (same 4.3s ease-out)
-    for (let k = 1; k <= 30; k++) {
-      window.setTimeout(() => sfx.spinTick(), 4350 * Math.pow(k / 30, 1.7));
-    }
-    window.setTimeout(() => {
+    sfx.spinStart();
+
+    if (resultTimer.current) window.clearTimeout(resultTimer.current);
+    resultTimer.current = window.setTimeout(() => {
       setSpinning(false);
       setLanded(seg);
       const { hit, won, payout } = settle(seg, stakeValue);
       const finalPayout = payoutKnown ?? payout;
       const colorName = hit === "green" ? (th ? "เขียว" : "Green") : hit === "red" ? (th ? "แดง" : "Red") : th ? "ดำ" : "Black";
+      if (resultSoundTimer.current) window.clearTimeout(resultSoundTimer.current);
+      resultSoundTimer.current = window.setTimeout(() => sfx.land(won), 130);
       if (won) {
-        sfx.land(true);
         setBanner({ won: true, text: `${colorName} ×${hit === "green" ? 14 : 2}`, sub: `+${fmt(finalPayout)} ${th ? "พอยต์" : "points"}` });
       } else {
-        sfx.land(false);
         setBanner({ won: false, text: colorName, sub: `-${fmt(stakeValue)} ${th ? "พอยต์" : "points"}` });
       }
       if (demo) {
@@ -123,7 +144,7 @@ export function WheelGame() {
         if (typeof balanceAfter === "number") setWallet(balanceAfter);
         void reloadHistory();
       }
-    }, 4350);
+    }, duration);
   };
 
   const play = async () => {

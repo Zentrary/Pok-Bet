@@ -9,7 +9,15 @@ import { useAuth, useToast } from "@/components/providers";
 import { Button, Card } from "@/components/ui";
 import { useDemoWallet, usePlayMode } from "@/lib/demo";
 import { useI18n } from "@/lib/i18n";
-import { diceSum, parseBetKey, settleSicBo, TOTAL_RETURN, type SicBoBet, type SettledSicBoBet } from "@/lib/sicbo";
+import { casinoChips } from "@/lib/casino-chips";
+import {
+  diceSum,
+  parseBetKey,
+  settleSicBo,
+  type SicBoBet,
+  type SicBoPayouts,
+  type SettledSicBoBet,
+} from "@/lib/sicbo";
 import { sfx } from "@/lib/sound";
 import { supabase } from "@/lib/supabase";
 import { useCasinoConfig } from "@/lib/use-casino-config";
@@ -17,6 +25,7 @@ import { useRoundHistory, type RoundRow } from "@/lib/use-game-config";
 import { cn, fmt, uid } from "@/lib/utils";
 
 const CHIPS = [10, 25, 50, 100, 250, 500];
+const FINE_CHIPS = [1, 5, 10, 25, 50, 100, 250, 500];
 
 type BetMap = Record<string, number>;
 type BetLogEntry = { key: string; amount: number };
@@ -100,7 +109,40 @@ export function SicBoGame() {
   const total = useMemo(() => Object.values(bets).reduce((sum, n) => sum + n, 0), [bets]);
   const balance = demo ? demoWallet.balance : wallet;
   const maxStake = config.sicbo_max_stake;
-  const minStake = config.min_points;
+  const minStake = config.sicbo_min_stake;
+  const payouts = useMemo<SicBoPayouts>(() => ({
+    smallBig: config.sicbo_small_big_payout,
+    total4_17: config.sicbo_total_4_17_payout,
+    total5_16: config.sicbo_total_5_16_payout,
+    total6_15: config.sicbo_total_6_15_payout,
+    total7_14: config.sicbo_total_7_14_payout,
+    total8_13: config.sicbo_total_8_13_payout,
+    total9_12: config.sicbo_total_9_12_payout,
+    anyTriple: config.sicbo_any_triple_payout,
+    triple: config.sicbo_triple_payout,
+    double: config.sicbo_double_payout,
+    combo: config.sicbo_combo_payout,
+    single1: config.sicbo_single_1_payout,
+    single2: config.sicbo_single_2_payout,
+    single3: config.sicbo_single_3_payout,
+  }), [
+    config.sicbo_small_big_payout, config.sicbo_total_4_17_payout,
+    config.sicbo_total_5_16_payout, config.sicbo_total_6_15_payout,
+    config.sicbo_total_7_14_payout, config.sicbo_total_8_13_payout,
+    config.sicbo_total_9_12_payout, config.sicbo_any_triple_payout,
+    config.sicbo_triple_payout, config.sicbo_double_payout,
+    config.sicbo_combo_payout, config.sicbo_single_1_payout,
+    config.sicbo_single_2_payout, config.sicbo_single_3_payout,
+  ]);
+  const totalPayout = (sum: number) => {
+    if (sum === 4 || sum === 17) return payouts.total4_17;
+    if (sum === 5 || sum === 16) return payouts.total5_16;
+    if (sum === 6 || sum === 15) return payouts.total6_15;
+    if (sum === 7 || sum === 14) return payouts.total7_14;
+    if (sum === 8 || sum === 13) return payouts.total8_13;
+    if (sum >= 9 && sum <= 12) return payouts.total9_12;
+    return 0;
+  };
   const canPlay =
     config.sicbo_enabled &&
     !configLoading &&
@@ -108,10 +150,12 @@ export function SicBoGame() {
     total >= minStake &&
     total <= maxStake &&
     (demo ? total <= demoWallet.balance : Boolean(profile) && (wallet === null || total <= wallet));
+  const chips = useMemo(() => casinoChips(minStake, maxStake, CHIPS, FINE_CHIPS), [minStake, maxStake]);
+  const activeChip = chips.includes(chip) ? chip : chips[0];
 
   const addBet = (key: string) => {
     if (rolling) return;
-    const next = total + chip;
+    const next = total + activeChip;
     if (next > maxStake) {
       push(th ? "เดิมพันรวมเกินเพดานของเกมนี้" : "Total stake above this game's maximum", "error");
       return;
@@ -121,8 +165,8 @@ export function SicBoGame() {
       return;
     }
     sfx.click();
-    setBets((prev) => ({ ...prev, [key]: (prev[key] ?? 0) + chip }));
-    setBetLog((prev) => [...prev, { key, amount: chip }]);
+    setBets((prev) => ({ ...prev, [key]: (prev[key] ?? 0) + activeChip }));
+    setBetLog((prev) => [...prev, { key, amount: activeChip }]);
   };
 
   const removeBet = (key: string) => {
@@ -227,11 +271,13 @@ export function SicBoGame() {
   ) => {
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const duration = reduced ? 250 : 1500;
+    sfx.dice();
     if (rollInterval.current) window.clearInterval(rollInterval.current);
     if (!reduced) {
       rollInterval.current = window.setInterval(() => {
         setDice([1 + Math.floor(Math.random() * 6), 1 + Math.floor(Math.random() * 6), 1 + Math.floor(Math.random() * 6)]);
-      }, 75);
+        sfx.spinTick();
+      }, 150);
     }
     if (rollTimer.current) window.clearTimeout(rollTimer.current);
     rollTimer.current = window.setTimeout(() => {
@@ -258,7 +304,7 @@ export function SicBoGame() {
         1 + Math.floor(Math.random() * 6),
         1 + Math.floor(Math.random() * 6),
       ];
-      const settled = settleSicBo(betList, demoDice);
+      const settled = settleSicBo(betList, demoDice, payouts);
       rollTo(demoDice, stakeValue, settled.payout, undefined, settled.settled, true);
       return;
     }
@@ -336,8 +382,8 @@ export function SicBoGame() {
 
           <div className="mt-6 w-full max-w-2xl space-y-3">
             <div className="grid grid-cols-2 gap-2">
-              {spot("small", th ? "เล็ก 4–10" : "Small 4–10", "1:1", "min-h-14 bg-sky-500/10")}
-              {spot("big", th ? "ใหญ่ 11–17" : "Big 11–17", "1:1", "min-h-14 bg-rose-500/10")}
+              {spot("small", th ? "เล็ก 4–10" : "Small 4–10", `${payouts.smallBig - 1}:1`, "min-h-14 bg-sky-500/10")}
+              {spot("big", th ? "ใหญ่ 11–17" : "Big 11–17", `${payouts.smallBig - 1}:1`, "min-h-14 bg-rose-500/10")}
             </div>
 
             <div>
@@ -346,7 +392,7 @@ export function SicBoGame() {
               </div>
               <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-7">
                 {Array.from({ length: 14 }, (_, i) => i + 4).map((sum) =>
-                  spot(`total:${sum}`, String(sum), `${(TOTAL_RETURN[sum] ?? 1) - 1}:1`),
+                  spot(`total:${sum}`, String(sum), `${totalPayout(sum) - 1}:1`),
                 )}
               </div>
             </div>
@@ -361,8 +407,8 @@ export function SicBoGame() {
                     {th ? "ตอง" : "Triples"}
                   </div>
                   <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-7">
-                    {spot("any_triple", th ? "ตองใดก็ได้" : "Any triple", "30:1")}
-                    {[1, 2, 3, 4, 5, 6].map((n) => spot(`triple:${n}`, `${th ? "ตอง" : "Triple"} ${n}`, "180:1"))}
+                    {spot("any_triple", th ? "ตองใดก็ได้" : "Any triple", `${payouts.anyTriple - 1}:1`)}
+                    {[1, 2, 3, 4, 5, 6].map((n) => spot(`triple:${n}`, `${th ? "ตอง" : "Triple"} ${n}`, `${payouts.triple - 1}:1`))}
                   </div>
                 </div>
                 <div>
@@ -370,7 +416,7 @@ export function SicBoGame() {
                     {th ? "คู่เหมือน" : "Doubles"}
                   </div>
                   <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-6">
-                    {[1, 2, 3, 4, 5, 6].map((n) => spot(`double:${n}`, `${th ? "คู่" : "Double"} ${n}`, "10:1"))}
+                    {[1, 2, 3, 4, 5, 6].map((n) => spot(`double:${n}`, `${th ? "คู่" : "Double"} ${n}`, `${payouts.double - 1}:1`))}
                   </div>
                 </div>
                 <div>
@@ -381,7 +427,7 @@ export function SicBoGame() {
                     {Array.from({ length: 6 }, (_, a) =>
                       Array.from({ length: 6 - a - 1 }, (_, offset) => {
                         const b = a + offset + 2;
-                        return spot(`combo:${a + 1}-${b}`, `${a + 1}–${b}`, "5:1");
+                        return spot(`combo:${a + 1}-${b}`, `${a + 1}–${b}`, `${payouts.combo - 1}:1`);
                       }),
                     )}
                   </div>
@@ -391,7 +437,7 @@ export function SicBoGame() {
                     {th ? "เลขเดี่ยว (จ่ายตามจำนวนลูก)" : "Single die (pays per hit)"}
                   </div>
                   <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-6">
-                    {[1, 2, 3, 4, 5, 6].map((n) => spot(`single:${n}`, `${th ? "เดี่ยว" : "Single"} ${n}`, "1:1+"))}
+                    {[1, 2, 3, 4, 5, 6].map((n) => spot(`single:${n}`, `${th ? "เดี่ยว" : "Single"} ${n}`, `${payouts.single1 - 1}:1+`))}
                   </div>
                 </div>
               </div>
@@ -409,7 +455,7 @@ export function SicBoGame() {
                 {th ? "ชิปที่เลือก" : "Selected chip"}
               </div>
               <div className="grid grid-cols-3 gap-1.5">
-                {CHIPS.map((value) => (
+                {chips.map((value) => (
                   <button
                     key={value}
                     type="button"
@@ -420,7 +466,7 @@ export function SicBoGame() {
                     }}
                     className={cn(
                       "rounded-full border px-2 py-2 font-mono text-xs font-black transition",
-                      chip === value
+                      activeChip === value
                         ? "border-gold bg-gold/15 text-gold shadow-[0_0_18px_-6px_#f5c24b]"
                         : "border-white/12 bg-black/25 text-white/65 hover:border-white/30 hover:text-white",
                     )}
@@ -467,12 +513,12 @@ export function SicBoGame() {
                 {th ? "อัตราจ่าย" : "Paytable"}
               </div>
               <div className="space-y-1 text-[10px] text-white/55">
-                <div className="flex justify-between"><span>{th ? "เล็ก / ใหญ่" : "Small / Big"}</span><span className="font-mono text-white">1:1</span></div>
-                <div className="flex justify-between"><span>{th ? "ผลรวม 4/17 · 5/16 · 6/15" : "Totals 4/17 · 5/16 · 6/15"}</span><span className="font-mono text-white">60/30/17:1</span></div>
-                <div className="flex justify-between"><span>{th ? "ผลรวม 7/14 · 8/13 · 9–12" : "Totals 7/14 · 8/13 · 9–12"}</span><span className="font-mono text-white">12/8/6:1</span></div>
-                <div className="flex justify-between"><span>{th ? "ตองใดก็ได้ / เฉพาะตอง" : "Any / specific triple"}</span><span className="font-mono text-white">30/180:1</span></div>
-                <div className="flex justify-between"><span>{th ? "คู่เหมือน / คอมโบ" : "Double / combo"}</span><span className="font-mono text-white">10/5:1</span></div>
-                <div className="flex justify-between"><span>{th ? "เลขเดี่ยว (ต่อลูก)" : "Single (per hit)"}</span><span className="font-mono text-white">1:1+</span></div>
+                <div className="flex justify-between"><span>{th ? "เล็ก / ใหญ่" : "Small / Big"}</span><span className="font-mono text-white">{payouts.smallBig - 1}:1</span></div>
+                <div className="flex justify-between"><span>{th ? "ผลรวม 4/17 · 5/16 · 6/15" : "Totals 4/17 · 5/16 · 6/15"}</span><span className="font-mono text-white">{payouts.total4_17 - 1}/{payouts.total5_16 - 1}/{payouts.total6_15 - 1}:1</span></div>
+                <div className="flex justify-between"><span>{th ? "ผลรวม 7/14 · 8/13 · 9–12" : "Totals 7/14 · 8/13 · 9–12"}</span><span className="font-mono text-white">{payouts.total7_14 - 1}/{payouts.total8_13 - 1}/{payouts.total9_12 - 1}:1</span></div>
+                <div className="flex justify-between"><span>{th ? "ตองใดก็ได้ / เฉพาะตอง" : "Any / specific triple"}</span><span className="font-mono text-white">{payouts.anyTriple - 1}/{payouts.triple - 1}:1</span></div>
+                <div className="flex justify-between"><span>{th ? "คู่เหมือน / คอมโบ" : "Double / combo"}</span><span className="font-mono text-white">{payouts.double - 1}/{payouts.combo - 1}:1</span></div>
+                <div className="flex justify-between"><span>{th ? "เลขเดี่ยว 1/2/3 ลูก" : "Single 1/2/3 hits"}</span><span className="font-mono text-white">{payouts.single1}/{payouts.single2}/{payouts.single3}x</span></div>
               </div>
             </div>
           </Card>

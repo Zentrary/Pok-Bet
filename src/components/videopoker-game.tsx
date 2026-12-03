@@ -16,11 +16,11 @@ import { useCasinoConfig } from "@/lib/use-casino-config";
 import { useRoundHistory, type RoundRow } from "@/lib/use-game-config";
 import { cn, fmt, uid } from "@/lib/utils";
 import {
-  VIDEO_POKER_PAYTABLE,
   drawVideoPoker,
   settleVideoPoker,
   videoPokerHand,
   type VideoPokerHandKey,
+  type VideoPokerPaytable,
 } from "@/lib/videopoker";
 
 type Phase = "betting" | "dealt" | "done";
@@ -88,13 +88,31 @@ export function VideoPokerGame() {
   const points = Math.max(0, Math.floor(Number(pointsText) || 0));
   const balance = demo ? demoWallet.balance : wallet;
   const maxStake = config.videopoker_max_stake;
-  const minStake = config.min_points;
+  const minStake = config.videopoker_min_stake;
+  const paytable = useMemo<VideoPokerPaytable>(() => ({
+    royal: config.videopoker_royal_payout,
+    straightFlush: config.videopoker_straight_flush_payout,
+    quads: config.videopoker_quads_payout,
+    fullHouse: config.videopoker_full_house_payout,
+    flush: config.videopoker_flush_payout,
+    straight: config.videopoker_straight_payout,
+    trips: config.videopoker_trips_payout,
+    twoPair: config.videopoker_two_pair_payout,
+    jacks: config.videopoker_jacks_payout,
+    none: 0,
+  }), [
+    config.videopoker_royal_payout, config.videopoker_straight_flush_payout,
+    config.videopoker_quads_payout, config.videopoker_full_house_payout,
+    config.videopoker_flush_payout, config.videopoker_straight_payout,
+    config.videopoker_trips_payout, config.videopoker_two_pair_payout,
+    config.videopoker_jacks_payout,
+  ]);
   const validStake =
     points >= minStake &&
     points <= maxStake &&
     (demo ? points <= demoWallet.balance : Boolean(profile) && (wallet === null || points <= wallet));
   const canDeal = config.videopoker_enabled && !configLoading && !busy && phase === "betting" && validStake;
-  const currentHand = useMemo(() => (hand.length === 5 ? videoPokerHand(hand) : null), [hand]);
+  const currentHand = useMemo(() => (hand.length === 5 ? videoPokerHand(hand, paytable) : null), [hand, paytable]);
 
   const handName = (key: VideoPokerHandKey) => (th ? HAND_LABELS[key][0] : HAND_LABELS[key][1]);
 
@@ -135,13 +153,13 @@ export function VideoPokerGame() {
     setResultKey(null);
     setHolds([false, false, false, false, false]);
     setStake(points);
-    sfx.card();
 
     if (demo) {
       demoWallet.spend(points);
       const deck = shuffledDeck();
       demoDeck.current = deck;
       setHand(deck.slice(0, 5));
+      sfx.card();
       setPhase("dealt");
       setBusy(false);
       operationKey.current = null;
@@ -164,6 +182,7 @@ export function VideoPokerGame() {
     const payload = data as VideoPokerPayload;
     roundId.current = payload.round_id ?? null;
     setHand((payload.progress?.hand ?? []).map(Number));
+    sfx.card();
     setPhase("dealt");
     if (typeof payload.balance === "number") setWallet(payload.balance);
     operationKey.current = null;
@@ -178,15 +197,15 @@ export function VideoPokerGame() {
   const draw = async () => {
     if (busy || phase !== "dealt") return;
     setBusy(true);
-    sfx.card();
     const heldIndexes = holds.map((held, index) => (held ? index : -1)).filter((index) => index >= 0);
 
     if (demo) {
       const { hand: finalHand } = drawVideoPoker(demoDeck.current, hand, heldIndexes);
-      const settled = settleVideoPoker(finalHand, stake);
+      const settled = settleVideoPoker(finalHand, stake, paytable);
       if (settled.payout > 0) demoWallet.gain(settled.payout);
       setHand(finalHand);
       setPhase("done");
+      sfx.card();
       showResult(settled.hand.key, settled.payout, stake);
       recordDemo(stake, settled.payout, {
         hand: finalHand,
@@ -218,6 +237,7 @@ export function VideoPokerGame() {
     const payout = Number(payload.payout_points ?? 0);
     setHand(finalHand);
     setPhase("done");
+    sfx.card();
     showResult(key, payout, stake);
     if (typeof payload.balance === "number") setWallet(payload.balance);
     void reloadHistory();
@@ -373,18 +393,18 @@ export function VideoPokerGame() {
                 {th ? "ตารางจ่าย" : "Paytable"}
               </div>
               <div className="space-y-0.5">
-                {VIDEO_POKER_PAYTABLE.map((row) => (
+                {(Object.keys(paytable) as VideoPokerHandKey[]).filter((key) => key !== "none").map((key) => (
                   <div
-                    key={row.key}
+                    key={key}
                     className={cn(
                       "flex items-center justify-between gap-2 rounded-md px-2 py-1 text-[10px] transition",
-                      resultKey === row.key && phase === "done"
+                      resultKey === key && phase === "done"
                         ? "bg-gold/15 font-bold text-gold"
                         : "text-white/55",
                     )}
                   >
-                    <span>{handName(row.key)}</span>
-                    <span className="font-mono text-white">{row.multiplier > 0 ? `${row.multiplier}×` : "—"}</span>
+                    <span>{handName(key)}</span>
+                    <span className="font-mono text-white">{paytable[key] > 0 ? `${paytable[key]}×` : "—"}</span>
                   </div>
                 ))}
               </div>

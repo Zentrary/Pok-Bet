@@ -9,24 +9,26 @@ import { useAuth, useToast } from "@/components/providers";
 import { Button, Card } from "@/components/ui";
 import { useDemoWallet, usePlayMode } from "@/lib/demo";
 import { useI18n } from "@/lib/i18n";
+import { casinoChips } from "@/lib/casino-chips";
 import { sfx } from "@/lib/sound";
 import { supabase } from "@/lib/supabase";
 import {
   diceSum,
   outcomeForSum,
   settleUpDown,
-  UPDOWN_RETURN_TENTHS,
   UPDOWN_STAKE_UNIT,
   type SettledUpDownBet,
   type UpDownBet,
   type UpDownBetType,
   type UpDownOutcome,
+  type UpDownPayouts,
 } from "@/lib/updown";
 import { useCasinoConfig } from "@/lib/use-casino-config";
 import { useRoundHistory, type RoundRow } from "@/lib/use-game-config";
 import { cn, fmt, uid } from "@/lib/utils";
 
 const CHIPS = [10, 50, 100, 250, 500, 1000];
+const FINE_CHIPS = [1, 5, 10, 25, 50, 100, 250, 500];
 const EMPTY_BETS: Record<UpDownBetType, number> = { down: 0, seven: 0, up: 0 };
 
 type BetLogEntry = { type: UpDownBetType; amount: number };
@@ -96,14 +98,24 @@ export function UpDownGame() {
   const total = useMemo(() => bets.down + bets.seven + bets.up, [bets]);
   const balance = demo ? demoWallet.balance : wallet;
   const maxStake = config.updown_max_stake;
-  const minStake = Math.max(config.min_points, UPDOWN_STAKE_UNIT);
+  const minStake = config.updown_min_stake;
+  // The classic 10-point unit only applies when the configured minimum is aligned to it.
+  // A custom floor such as 1 or 15 keeps every whole-point stake legal (and is mirrored in SQL).
+  const stakeUnit = minStake >= UPDOWN_STAKE_UNIT && minStake % UPDOWN_STAKE_UNIT === 0 ? UPDOWN_STAKE_UNIT : 1;
+  const chips = useMemo(() => casinoChips(minStake, maxStake, CHIPS, FINE_CHIPS), [minStake, maxStake]);
+  const activeChip = chips.includes(chip) ? chip : chips[0];
+  const payouts = useMemo<UpDownPayouts>(() => ({
+    down: config.updown_down_payout,
+    seven: config.updown_seven_payout,
+    up: config.updown_up_payout,
+  }), [config.updown_down_payout, config.updown_seven_payout, config.updown_up_payout]);
   const canPlay =
     config.updown_enabled &&
     !configLoading &&
     !rolling &&
     total >= minStake &&
     total <= maxStake &&
-    total % UPDOWN_STAKE_UNIT === 0 &&
+    total % stakeUnit === 0 &&
     (demo ? total <= demoWallet.balance : Boolean(profile) && (wallet === null || total <= wallet));
 
   const outcomeName = (outcome: UpDownOutcome) =>
@@ -115,7 +127,7 @@ export function UpDownGame() {
 
   const addBet = (type: UpDownBetType) => {
     if (rolling) return;
-    const next = total + chip;
+    const next = total + activeChip;
     if (next > maxStake) {
       push(th ? "เดิมพันรวมเกินเพดานของเกมนี้" : "Total stake above this game's maximum", "error");
       return;
@@ -125,8 +137,8 @@ export function UpDownGame() {
       return;
     }
     sfx.click();
-    setBets((prev) => ({ ...prev, [type]: prev[type] + chip }));
-    setBetLog((prev) => [...prev, { type, amount: chip }]);
+    setBets((prev) => ({ ...prev, [type]: prev[type] + activeChip }));
+    setBetLog((prev) => [...prev, { type, amount: activeChip }]);
   };
 
   const removeBet = (type: UpDownBetType) => {
@@ -211,11 +223,13 @@ export function UpDownGame() {
   ) => {
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const duration = reduced ? 200 : 1200;
+    sfx.dice();
     if (rollInterval.current) window.clearInterval(rollInterval.current);
     if (!reduced) {
       rollInterval.current = window.setInterval(() => {
         setDice([1 + Math.floor(Math.random() * 6), 1 + Math.floor(Math.random() * 6)]);
-      }, 75);
+        sfx.spinTick();
+      }, 150);
     }
     if (rollTimer.current) window.clearTimeout(rollTimer.current);
     rollTimer.current = window.setTimeout(() => {
@@ -230,7 +244,6 @@ export function UpDownGame() {
     setBanner(null);
     setResult(null);
     setRolling(true);
-    sfx.dice();
 
     const betList = buildBetList();
     const stakeValue = total;
@@ -238,7 +251,7 @@ export function UpDownGame() {
     if (demo) {
       demoWallet.spend(stakeValue);
       const demoDice = [1 + Math.floor(Math.random() * 6), 1 + Math.floor(Math.random() * 6)];
-      const settled = settleUpDown(betList, demoDice);
+      const settled = settleUpDown(betList, demoDice, payouts);
       rollTo(demoDice, stakeValue, settled.payout, undefined, settled.settled, true);
       return;
     }
@@ -325,7 +338,7 @@ export function UpDownGame() {
                   </span>
                   <span className="font-mono text-lg font-black text-white">{spot.range}</span>
                   <span className="mt-0.5 font-mono text-[11px] font-bold text-gold">
-                    {(UPDOWN_RETURN_TENTHS[spot.type] / 10).toFixed(1)}×
+                    {fmt(payouts[spot.type])}×
                   </span>
                   {amount > 0 && (
                     <span className="absolute -right-1.5 -top-1.5 z-10 min-w-6 rounded-full border border-[#1a1405] bg-gradient-to-b from-[#ffe39a] to-[#f5c24b] px-1.5 py-0.5 text-center font-mono text-[10px] font-black leading-none text-[#1a1405] shadow-[0_3px_10px_rgba(0,0,0,0.45)]">
@@ -351,7 +364,7 @@ export function UpDownGame() {
                 {th ? "ชิปที่เลือก" : "Selected chip"}
               </div>
               <div className="grid grid-cols-3 gap-1.5">
-                {CHIPS.map((value) => (
+                {chips.map((value) => (
                   <button
                     key={value}
                     type="button"
@@ -362,7 +375,7 @@ export function UpDownGame() {
                     }}
                     className={cn(
                       "rounded-full border px-2 py-2 font-mono text-xs font-black transition",
-                      chip === value
+                      activeChip === value
                         ? "border-gold bg-gold/15 text-gold shadow-[0_0_18px_-6px_#f5c24b]"
                         : "border-white/12 bg-black/25 text-white/65 hover:border-white/30 hover:text-white",
                     )}
@@ -380,8 +393,8 @@ export function UpDownGame() {
               </div>
               <div className="mt-1 text-[10px] text-white/35">
                 {th
-                  ? `ต่ำสุด ${fmt(minStake)} · สูงสุด ${fmt(maxStake)} · หน่วยละ ${UPDOWN_STAKE_UNIT}`
-                  : `Min ${fmt(minStake)} · Max ${fmt(maxStake)} · ${UPDOWN_STAKE_UNIT}-point units`}
+                  ? `ต่ำสุด ${fmt(minStake)} · สูงสุด ${fmt(maxStake)} · หน่วยละ ${stakeUnit}`
+                  : `Min ${fmt(minStake)} · Max ${fmt(maxStake)} · ${stakeUnit}-point units`}
               </div>
             </div>
 
@@ -411,9 +424,9 @@ export function UpDownGame() {
                 {th ? "กติกาและอัตราจ่าย" : "Rules & paytable"}
               </div>
               <div className="space-y-1 text-[10px] text-white/55">
-                <div className="flex justify-between gap-2"><span>{th ? "ต่ำ 2–6 · 15/36" : "Down 2–6 · 15/36"}</span><span className="font-mono text-white">2.3×</span></div>
-                <div className="flex justify-between gap-2"><span>{th ? "เซเว่น 7 · 6/36" : "Seven 7 · 6/36"}</span><span className="font-mono text-white">5.7×</span></div>
-                <div className="flex justify-between gap-2"><span>{th ? "สูง 8–12 · 15/36" : "Up 8–12 · 15/36"}</span><span className="font-mono text-white">2.3×</span></div>
+                <div className="flex justify-between gap-2"><span>{th ? "ต่ำ 2–6 · 15/36" : "Down 2–6 · 15/36"}</span><span className="font-mono text-white">{fmt(payouts.down)}×</span></div>
+                <div className="flex justify-between gap-2"><span>{th ? "เซเว่น 7 · 6/36" : "Seven 7 · 6/36"}</span><span className="font-mono text-white">{fmt(payouts.seven)}×</span></div>
+                <div className="flex justify-between gap-2"><span>{th ? "สูง 8–12 · 15/36" : "Up 8–12 · 15/36"}</span><span className="font-mono text-white">{fmt(payouts.up)}×</span></div>
               </div>
               <p className="mt-2 text-[9px] leading-relaxed text-white/35">
                 {th

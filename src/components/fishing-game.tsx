@@ -9,8 +9,8 @@ import { StakeAmountInput } from "@/components/stake-amount-input";
 import { Button, Card } from "@/components/ui";
 import {
   FISH_BY_ID,
-  FISH_RTP,
   FISH_SPECIES,
+  expectedReturn,
   fishName,
   fishRarityLabel,
   pickFishSpecies,
@@ -225,16 +225,17 @@ function FishArt({ species }: { species: FishSpecies }) {
 
 function AquariumFishButton({
   fish,
+  species,
   th,
   disabled,
   onFire,
 }: {
   fish: AquariumFish;
+  species: FishSpecies;
   th: boolean;
   disabled: boolean;
   onFire: (fish: AquariumFish) => void;
 }) {
-  const species = FISH_BY_ID[fish.speciesId];
   const catchPct = species.chanceBp / 100;
   return (
     <button
@@ -343,8 +344,18 @@ export function FishingGame() {
 
   const stake = Math.max(0, Math.floor(Number(pointsText) || 0));
   const balance = demo ? demoWallet.balance : wallet;
-  const minStake = Math.max(1, config.min_points);
+  const minStake = config.fish_min_stake;
   const maxStake = config.fish_max_stake;
+  const speciesFor = (id: string): FishSpecies => {
+    const base = FISH_BY_ID[id] ?? FISH_SPECIES[0];
+    const tuned = config.fish_species[id];
+    return tuned ? { ...base, multiplier: tuned.multiplier, chanceBp: tuned.chance_bp } : base;
+  };
+  const effectiveSpecies = FISH_SPECIES.map((fish) => speciesFor(fish.id));
+  const rtpValues = effectiveSpecies.map((fish) => expectedReturn(fish) * 100);
+  const rtpMin = Math.min(...rtpValues);
+  const rtpMax = Math.max(...rtpValues);
+  const rtpLabel = rtpMin === rtpMax ? `${rtpMin.toFixed(1)}%` : `${rtpMin.toFixed(1)}–${rtpMax.toFixed(1)}%`;
   const validStake = stake >= minStake && stake <= maxStake && stake <= (balance ?? Number.MAX_SAFE_INTEGER);
   const canPlay = config.fish_enabled && !configLoading && !busy && validStake && (demo || Boolean(profile));
 
@@ -373,12 +384,14 @@ export function FishingGame() {
       current ? { ...current, resolved: true, hit, payout, multiplier: hit ? species.multiplier : 0 } : current,
     );
     if (hit) {
+      sfx.catch();
       fishesRef.current = fishesRef.current.map((fish) =>
         fish.key === targetKey ? { ...fish, caught: true } : fish,
       );
       setFishes(fishesRef.current);
       sfx.win(species.multiplier >= 25);
     } else {
+      sfx.splash();
       sfx.lose();
     }
     const net = payout - shotStake;
@@ -411,7 +424,7 @@ export function FishingGame() {
   const fire = async (target: AquariumFish) => {
     if (firingRef.current || !canPlay) return;
     const pending = pendingRef.current;
-    const species = pending ? FISH_BY_ID[pending.speciesId] : FISH_BY_ID[target.speciesId];
+    const species = speciesFor(pending ? pending.speciesId : target.speciesId);
     const shotStake = pending?.stake ?? stake;
     const idem = pending?.idem ?? uid();
     if (!pending) pendingRef.current = { idem, speciesId: species.id, stake: shotStake };
@@ -421,7 +434,7 @@ export function FishingGame() {
     setBanner(null);
     setAim({ x: target.x, y: target.y });
     setShot({ key: Date.now(), x: target.x, y: target.y, speciesId: species.id, resolved: false });
-    sfx.bet();
+    sfx.shot();
 
     if (demo) {
       const result = resolveFishShot(species, shotStake);
@@ -547,7 +560,14 @@ export function FishingGame() {
           <ResultBanner won={banner ? banner.won : null} text={banner?.text ?? ""} sub={banner?.sub} />
 
           {fishes.map((fish) => (
-            <AquariumFishButton key={fish.key} fish={fish} th={th} disabled={!canShoot} onFire={fire} />
+            <AquariumFishButton
+              key={fish.key}
+              fish={fish}
+              species={speciesFor(fish.speciesId)}
+              th={th}
+              disabled={!canShoot}
+              onFire={fire}
+            />
           ))}
 
           {shot && (
@@ -670,10 +690,10 @@ export function FishingGame() {
             <div className="rounded-xl border border-white/[0.07] bg-black/25 p-3">
               <div className="mb-2 flex items-center justify-between text-[11px] font-semibold uppercase tracking-[0.14em] text-white/40">
                 <span>{th ? "ปลาและอัตราจ่าย" : "Fish paytable"}</span>
-                <span className="font-mono text-[9px] text-white/30">RTP {(FISH_RTP * 100).toFixed(0)}%</span>
+                <span className="font-mono text-[9px] text-white/30">RTP {rtpLabel}</span>
               </div>
               <div className="space-y-0.5">
-                {FISH_SPECIES.map((fish) => (
+                {effectiveSpecies.map((fish) => (
                   <div key={fish.id} className="flex items-center gap-2 rounded-md px-1.5 py-1 text-[10px]">
                     <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: RARITY_COLOR[fish.rarity], boxShadow: `0 0 8px ${RARITY_COLOR[fish.rarity]}88` }} />
                     <span className="min-w-0 flex-1 truncate text-white/70">{fishName(fish, th)}</span>

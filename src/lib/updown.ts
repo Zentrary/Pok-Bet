@@ -27,6 +27,14 @@ export const UPDOWN_RETURN_TENTHS: Record<UpDownBetType, number> = {
 
 export const UPDOWN_STAKE_UNIT = 10;
 
+export type UpDownPayouts = {
+  down: number;
+  seven: number;
+  up: number;
+};
+
+export const DEFAULT_UPDOWN_PAYOUTS: UpDownPayouts = { down: 2.3, seven: 5.7, up: 2.3 };
+
 export type UpDownOutcome = "down" | "seven" | "up";
 
 export function outcomeForSum(sum: number): UpDownOutcome {
@@ -39,20 +47,30 @@ export function diceSum(dice: number[]): number {
 }
 
 /** Demo-only settlement; real rounds use the matching PostgreSQL implementation. */
-export function settleUpDownBet(bet: UpDownBet, dice: number[]): SettledUpDownBet {
+export function settleUpDownBet(
+  bet: UpDownBet,
+  dice: number[],
+  payouts: UpDownPayouts = DEFAULT_UPDOWN_PAYOUTS,
+): SettledUpDownBet {
   const outcome = outcomeForSum(diceSum(dice));
   const won = bet.type === outcome;
-  const tenths = won ? UPDOWN_RETURN_TENTHS[bet.type] : 0;
+  const multiplier = won ? payouts[bet.type] : 0;
   return {
     ...bet,
-    multiplier: tenths / 10,
+    multiplier,
     won,
-    payout: won ? Math.floor((bet.points * tenths) / 10) : 0,
+    // Decimal odds such as 2.3 are binary floats; nudge the exact integer cases
+    // (100 × 2.3 = 230) back onto the same value as PostgreSQL numeric math.
+    payout: won ? Math.floor(bet.points * multiplier + 1e-9) : 0,
   };
 }
 
-export function settleUpDown(bets: UpDownBet[], dice: number[]) {
-  const settled = bets.map((bet) => settleUpDownBet(bet, dice));
+export function settleUpDown(
+  bets: UpDownBet[],
+  dice: number[],
+  payouts: UpDownPayouts = DEFAULT_UPDOWN_PAYOUTS,
+) {
+  const settled = bets.map((bet) => settleUpDownBet(bet, dice, payouts));
   const stake = bets.reduce((sum, bet) => sum + bet.points, 0);
   const payout = settled.reduce((sum, bet) => sum + bet.payout, 0);
   return {

@@ -72,7 +72,14 @@ export function SettingsForm({
         (data ?? []).forEach((row) => {
           if (!wanted.has(row.key)) return;
           const v = row.value;
-          map[row.key] = typeof v === "string" ? v : String(v ?? "");
+          const field = fields.find((f) => f.key === row.key);
+          if (field?.type === "toggle") {
+            // Older seed rows stored booleans while the toggle contract is "1"/"0".
+            // Normalise both shapes so the active option is always visible.
+            map[row.key] = v === true || v === "true" || v === 1 || v === "1" ? "1" : "0";
+          } else {
+            map[row.key] = typeof v === "string" ? v : String(v ?? "");
+          }
         });
         const merged = { ...(defaults ?? {}), ...map };
         setValues(merged);
