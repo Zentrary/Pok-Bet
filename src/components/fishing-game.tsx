@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useId, useEffect, useRef, useState, type CSSProperties } from "react";
 import { Crosshair, Sparkles, Waves } from "lucide-react";
-import { ArcadeHistory, ArcadeLayout, BalanceLine, ResultBanner, arcadeError, useArcadeWallet } from "@/components/arcade-ui";
+import { ArcadeHistory, ArcadeLayout, BalanceLine, MobilePlayBar, ResultBanner, arcadeError, useArcadeWallet } from "@/components/arcade-ui";
 import { useAuth, useToast } from "@/components/providers";
 import { StakeAmountInput } from "@/components/stake-amount-input";
 import { Button, Card } from "@/components/ui";
@@ -512,6 +512,17 @@ export function FishingGame() {
   const cannonAngle = (Math.atan2(aim.y - 500, aim.x - W / 2) * 180) / Math.PI + 90;
   const shotSpecies = shot ? FISH_BY_ID[shot.speciesId] : null;
   const canShoot = canPlay && !busy;
+  const fireNearest = () => {
+    if (!canShoot) return;
+    const candidates = fishesRef.current.filter((fish) => !fish.caught);
+    const target = candidates.reduce<AquariumFish | null>((closest, fish) => {
+      if (!closest) return fish;
+      const currentDistance = (fish.x - aim.x) ** 2 + (fish.y - aim.y) ** 2;
+      const closestDistance = (closest.x - aim.x) ** 2 + (closest.y - aim.y) ** 2;
+      return currentDistance < closestDistance ? fish : closest;
+    }, null);
+    if (target) void fire(target);
+  };
 
   return (
     <ArcadeLayout
@@ -757,6 +768,16 @@ export function FishingGame() {
             }}
           />
         </>
+      }
+      mobileBar={
+        <MobilePlayBar
+          label={shot ? (th ? "กระสุนนัดล่าสุด" : "Last shot") : th ? "ค่ากระสุน" : "Shot cost"}
+          value={fmt(stake)}
+          actionLabel={busy ? (th ? "กำลังยิง…" : "Firing…") : th ? "ยิงปลาใกล้เป้า" : "Fire at nearest fish"}
+          onAction={fireNearest}
+          disabled={!canShoot}
+          loading={busy}
+        />
       }
     />
   );

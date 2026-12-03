@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { ArrowDown, ArrowUp, Dices, Sparkles, Trash2, Undo2 } from "lucide-react";
-import { ArcadeHistory, ArcadeLayout, BalanceLine, ResultBanner, arcadeError, useArcadeWallet } from "@/components/arcade-ui";
+import { ArcadeHistory, ArcadeLayout, BalanceLine, MobileBarButton, MobilePlayBar, ResultBanner, arcadeError, useArcadeWallet } from "@/components/arcade-ui";
 import { DiceFace } from "@/components/dice-face";
 import { useAuth, useToast } from "@/components/providers";
 import { Button, Card } from "@/components/ui";
@@ -82,6 +82,7 @@ export function UpDownGame() {
   const [bets, setBets] = useState<Record<UpDownBetType, number>>(EMPTY_BETS);
   const [betLog, setBetLog] = useState<BetLogEntry[]>([]);
   const [rolling, setRolling] = useState(false);
+  const [removeMode, setRemoveMode] = useState(false);
   const [dice, setDice] = useState([3, 4]);
   const [result, setResult] = useState<UpDownOutcome | null>(null);
   const [banner, setBanner] = useState<{ won: boolean; text: string; sub?: string } | null>(null);
@@ -139,6 +140,11 @@ export function UpDownGame() {
     sfx.click();
     setBets((prev) => ({ ...prev, [type]: prev[type] + activeChip }));
     setBetLog((prev) => [...prev, { type, amount: activeChip }]);
+  };
+
+  const placeOrRemove = (type: UpDownBetType) => {
+    if (removeMode) removeBet(type);
+    else addBet(type);
   };
 
   const removeBet = (type: UpDownBetType) => {
@@ -321,7 +327,7 @@ export function UpDownGame() {
                   key={spot.type}
                   type="button"
                   disabled={rolling}
-                  onClick={() => addBet(spot.type)}
+                  onClick={() => placeOrRemove(spot.type)}
                   onContextMenu={(event: MouseEvent) => {
                     event.preventDefault();
                     removeBet(spot.type);
@@ -329,6 +335,7 @@ export function UpDownGame() {
                   className={cn(
                     "relative flex min-h-28 flex-col items-center justify-center rounded-2xl border px-2 py-3 text-center transition disabled:cursor-not-allowed disabled:opacity-60",
                     spot.className,
+                    removeMode && "ring-1 ring-rose-400/45",
                     active && `ring-2 ${spot.ring} shadow-[0_0_28px_-8px_rgba(255,255,255,0.55)]`,
                   )}
                 >
@@ -410,14 +417,28 @@ export function UpDownGame() {
               </p>
             )}
 
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-3 gap-2">
               <Button variant="ghost" size="sm" onClick={undo} disabled={rolling || betLog.length === 0}>
                 <Undo2 className="h-3.5 w-3.5" /> {th ? "ย้อนกลับ" : "Undo"}
+              </Button>
+              <Button
+                variant={removeMode ? "danger" : "ghost"}
+                size="sm"
+                aria-pressed={removeMode}
+                onClick={() => setRemoveMode((value) => !value)}
+                disabled={rolling}
+              >
+                {th ? "ถอนชิป" : "Remove"}
               </Button>
               <Button variant="ghost" size="sm" onClick={clearBets} disabled={rolling || total === 0}>
                 <Trash2 className="h-3.5 w-3.5" /> {th ? "ล้าง" : "Clear"}
               </Button>
             </div>
+            {removeMode && (
+              <p className="text-center text-[11px] text-rose-200/80">
+                {th ? "โหมดถอนชิป: แตะช่องเดิมเพื่อเอาชิปออก" : "Remove mode: tap a spot to take chips off"}
+              </p>
+            )}
 
             <div className="rounded-xl border border-white/[0.07] bg-black/25 p-3">
               <div className="mb-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-white/40">
@@ -446,6 +467,26 @@ export function UpDownGame() {
             }}
           />
         </>
+      }
+      mobileBar={
+        <MobilePlayBar
+          label={removeMode ? (th ? "แตะช่องเพื่อถอนชิป" : "Tap a spot to remove") : th ? "เดิมพันรวม" : "Total stake"}
+          value={`${fmt(total)} · ${fmt(activeChip)}`}
+          actionLabel={rolling ? (th ? "กำลังทอย…" : "Rolling…") : result !== null && total > 0 ? (th ? "ทอยอีกครั้ง" : "Roll again") : th ? "ทอยลูกเต๋า" : "Roll dice"}
+          onAction={play}
+          disabled={!canPlay}
+          loading={rolling}
+          secondary={
+            <MobileBarButton
+              label={th ? "สลับโหมดถอนชิป" : "Toggle remove mode"}
+              active={removeMode}
+              onClick={() => setRemoveMode((value) => !value)}
+              disabled={rolling}
+            >
+              {removeMode ? "＋" : "−"}
+            </MobileBarButton>
+          }
+        />
       }
     />
   );

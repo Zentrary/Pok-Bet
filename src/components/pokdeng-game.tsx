@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useMemo, useRef, useState } from "react";
 import { Hand, Plus, Sparkles } from "lucide-react";
-import { ArcadeHistory, ArcadeLayout, BalanceLine, ResultBanner, arcadeError, useArcadeWallet } from "@/components/arcade-ui";
+import { ArcadeHistory, ArcadeLayout, BalanceLine, MobileBarButton, MobilePlayBar, ResultBanner, arcadeError, useArcadeWallet } from "@/components/arcade-ui";
 import { HandBadge, PlayingCard } from "@/components/playing-card";
 import { useAuth, useToast } from "@/components/providers";
 import { StakeAmountInput } from "@/components/stake-amount-input";
@@ -212,18 +212,25 @@ export function PokDengGame() {
     return { settledResult, payout, player, dealer };
   };
 
-  const deal = async () => {
-    if (!canDeal || operationKey.current) return;
+  const startDeal = async (stakeValue: number) => {
+    if (busy || operationKey.current || !config.pokdeng_enabled || configLoading) return;
+    const valid =
+      stakeValue >= minStake &&
+      stakeValue <= maxStake &&
+      stakeValue % stakeUnit === 0 &&
+      (demo ? stakeValue <= demoWallet.balance : Boolean(profile) && (wallet === null || stakeValue <= wallet));
+    if (!valid) return;
     const idem = uid();
     operationKey.current = idem;
     setBusy(true);
     setBanner(null);
     setResult(null);
     setHand(EMPTY_HAND);
-    setStake(points);
+    setStake(stakeValue);
+    setPointsText(String(stakeValue));
 
     if (demo) {
-      demoWallet.spend(points);
+      demoWallet.spend(stakeValue);
       const deck = shuffledDeck();
       const player = [deck[0], deck[2]];
       const dealer = [deck[1], deck[3]];
@@ -233,13 +240,13 @@ export function PokDengGame() {
       setHand({ player, dealer: [dealer[0]], dealerUp: dealer[0], playerValue: pv, dealerValue: null, playerMultiplier: pokDengHand(player, mult).multiplier, dealerMultiplier: 1 });
       sfx.card();
       if (pv >= 8 || dv >= 8) {
-        const settled = settlePokDeng(player, dealer, points, economy);
+        const settled = settlePokDeng(player, dealer, stakeValue, economy);
         if (settled.payout > 0) demoWallet.gain(settled.payout);
         setHand({ player, dealer, dealerUp: dealer[0], playerValue: settled.player.value, dealerValue: settled.dealer.value, playerMultiplier: settled.player.multiplier, dealerMultiplier: settled.dealer.multiplier });
         setPhase("done");
         setResult(settled.result);
-        settleBanner(settled.result, settled.payout, points);
-        recordDemo(points, settled.payout, {
+        settleBanner(settled.result, settled.payout, stakeValue);
+        recordDemo(stakeValue, settled.payout, {
           player,
           dealer,
           player_value: settled.player.value,
@@ -256,7 +263,7 @@ export function PokDengGame() {
     }
 
     const { data, error } = await supabase.rpc("tcg_pokdeng_deal", {
-      p_points: points,
+      p_points: stakeValue,
       p_idem: idem,
       p_legal_confirmed: true,
     });
@@ -271,7 +278,7 @@ export function PokDengGame() {
     const payload = data as PokDengPayload;
     roundId.current = payload.round_id ?? null;
     if (payload.result) {
-      applySettled(payload, points);
+      applySettled(payload, stakeValue);
       void reloadHistory();
     } else {
       const player = (payload.progress?.player ?? []).map(Number);
@@ -292,6 +299,22 @@ export function PokDengGame() {
     operationKey.current = null;
   };
 
+  const deal = () => {
+    if (phase !== "betting") return;
+    void startDeal(points);
+  };
+
+  const rematch = () => {
+    const nextStake = stake > 0 ? stake : points;
+    setPhase("betting");
+    setHand(EMPTY_HAND);
+    setResult(null);
+    setBanner(null);
+    roundId.current = null;
+    operationKey.current = null;
+    void startDeal(nextStake);
+  };
+
   const act = async (action: "draw" | "stand") => {
     if (busy || phase !== "player") return;
     setBusy(true);
@@ -300,10 +323,8 @@ export function PokDengGame() {
       const deck = demoDeck.current.deck;
       let pos = demoDeck.current.pos;
       const player = [...hand.player];
-      const dealer = hand.dealerUp === null ? [] : [hand.dealerUp, deck[1] === hand.dealerUp ? deck[3] : deck[3]];
       // The dealer's two committed cards are deck[1] and deck[3].
-      dealer[0] = deck[1];
-      dealer[1] = deck[3];
+      const dealer = [deck[1], deck[3]];
       if (action === "draw") player.push(deck[pos++]);
       if (pokDengDealerDraws(dealer, economy.dealerDrawMax)) dealer.push(deck[pos++]);
       demoDeck.current.pos = pos;
@@ -476,9 +497,14 @@ export function PokDengGame() {
             )}
 
             {phase === "done" && (
-              <Button variant="gold" size="lg" onClick={reset}>
-                {th ? "เล่นรอบใหม่" : "New hand"}
-              </Button>
+              <div className="grid gap-2">
+                <Button variant="gold" size="lg" onClick={rematch}>
+                  {th ? `เล่นอีกครั้ง · ${fmt(stake)}` : `Play again · ${fmt(stake)}`}
+                </Button>
+                <Button variant="ghost" size="sm" onClick={reset}>
+                  {th ? "เปลี่ยนเดิมพัน" : "Change stake"}
+                </Button>
+              </div>
             )}
 
             {phase === "betting" && (
@@ -530,6 +556,33 @@ export function PokDengGame() {
             }}
           />
         </>
+      }
+      mobileBar={
+        <MobilePlayBar
+          label={th ? "เดิมพัน" : "Stake"}
+          value={fmt(phase === "done" ? stake : points)}
+          actionLabel={
+            phase === "betting"
+              ? th ? "แจกไพ่" : "Deal"
+              : phase === "player"
+                ? th ? "จั่วไพ่" : "Draw"
+                : th ? "เล่นอีกครั้ง" : "Play again"
+          }
+          onAction={phase === "betting" ? deal : phase === "player" ? () => void act("draw") : rematch}
+          disabled={phase === "betting" ? !canDeal : busy}
+          loading={busy}
+          secondary={
+            phase === "player" ? (
+              <MobileBarButton label={th ? "หงายไพ่" : "Stand"} onClick={() => void act("stand")} disabled={busy}>
+                {th ? "หงายไพ่" : "Stand"}
+              </MobileBarButton>
+            ) : phase === "done" ? (
+              <MobileBarButton label={th ? "เปลี่ยนเดิมพัน" : "Change stake"} onClick={reset}>
+                {th ? "เปลี่ยนเดิมพัน" : "Change"}
+              </MobileBarButton>
+            ) : null
+          }
+        />
       }
     />
   );

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { SkipForward, Ticket } from "lucide-react";
-import { ArcadeHistory, ArcadeLayout, BalanceLine, ResultBanner, arcadeError, useArcadeWallet } from "@/components/arcade-ui";
+import { ArcadeHistory, ArcadeLayout, BalanceLine, MobileBarButton, MobilePlayBar, ResultBanner, arcadeError, useArcadeWallet } from "@/components/arcade-ui";
 import { useAuth, useToast } from "@/components/providers";
 import { StakeAmountInput } from "@/components/stake-amount-input";
 import { Button, Card } from "@/components/ui";
@@ -198,8 +198,8 @@ export function BingoGame() {
     return () => window.clearInterval(id);
   }, [phase, payload, draws.length]);
 
-  const play = async () => {
-    if (!canPlay || operationKey.current) return;
+  const play = async (repeat = false) => {
+    if ((!canPlay && !(repeat && phase === "done" && validStake && (demo || Boolean(profile)))) || operationKey.current) return;
     const idem = uid();
     operationKey.current = idem;
     setBusy(true);
@@ -425,7 +425,7 @@ export function BingoGame() {
                   </div>
                 </div>
 
-                <Button variant="gold" size="lg" onClick={play} loading={busy} disabled={!canPlay}>
+                <Button variant="gold" size="lg" onClick={() => void play()} loading={busy} disabled={!canPlay}>
                   {th ? "ซื้อการ์ดและจั่ว" : "Buy cards & draw"}
                 </Button>
                 {stakePerCard % stakeUnit !== 0 && stakePerCard > 0 && (
@@ -451,8 +451,8 @@ export function BingoGame() {
             )}
 
             {phase === "done" && (
-              <Button variant="gold" size="lg" onClick={reset}>
-                {th ? "เล่นรอบใหม่" : "Play again"}
+              <Button variant="gold" size="lg" onClick={() => void play(true)}>
+                {th ? "เล่นอีกรอบ" : "Play again"}
               </Button>
             )}
 
@@ -493,6 +493,21 @@ export function BingoGame() {
             }}
           />
         </>
+      }
+      mobileBar={
+        <MobilePlayBar
+          label={phase === "betting" ? (th ? "เดิมพันรวม" : "Total stake") : phase === "drawing" ? (th ? "ลูกที่จั่ว" : "Balls drawn") : (th ? "รอบจบแล้ว" : "Round complete")}
+          value={phase === "betting" ? `${fmt(totalStake)} · ${cardCount} ${th ? "ใบ" : "cards"}` : `${Math.min(revealCount, ballLimit)}/${ballLimit}`}
+          actionLabel={phase === "betting" ? th ? "ซื้อและเริ่มจั่ว" : "Buy & draw" : phase === "drawing" ? th ? "ข้ามไปดูผล" : "Show result" : th ? "เล่นอีกรอบ" : "Play again"}
+          onAction={phase === "betting" ? () => void play() : phase === "drawing" ? skip : () => void play(true)}
+          disabled={phase === "betting" ? !canPlay : phase === "drawing" ? false : !validStake || (!demo && !profile)}
+          loading={busy}
+          secondary={phase === "done" ? (
+            <MobileBarButton label={th ? "เปลี่ยนเดิมพัน" : "Change cards or stake"} onClick={reset}>
+              {th ? "เปลี่ยน" : "Change"}
+            </MobileBarButton>
+          ) : null}
+        />
       }
     />
   );
