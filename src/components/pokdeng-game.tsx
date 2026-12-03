@@ -1,0 +1,508 @@
+"use client";
+
+import Link from "next/link";
+import { useMemo, useRef, useState } from "react";
+import { Hand, Plus, Sparkles } from "lucide-react";
+import { ArcadeHistory, ArcadeLayout, BalanceLine, ResultBanner, arcadeError, useArcadeWallet } from "@/components/arcade-ui";
+import { HandBadge, PlayingCard } from "@/components/playing-card";
+import { useAuth, useToast } from "@/components/providers";
+import { StakeAmountInput } from "@/components/stake-amount-input";
+import { Button, Card } from "@/components/ui";
+import { useDemoWallet, usePlayMode } from "@/lib/demo";
+import { useI18n } from "@/lib/i18n";
+import {
+  POKDENG_MULTIPLIERS,
+  POKDENG_STAKE_UNIT,
+  pokDengDealerDraws,
+  pokDengHand,
+  pokDengValue,
+  settlePokDeng,
+  type PokDengHandKey,
+  type PokDengResult,
+} from "@/lib/pokdeng";
+import { sfx } from "@/lib/sound";
+import { supabase } from "@/lib/supabase";
+import { useCasinoConfig } from "@/lib/use-casino-config";
+import { useRoundHistory, type RoundRow } from "@/lib/use-game-config";
+import { fmt, uid } from "@/lib/utils";
+
+type Phase = "betting" | "player" | "done";
+
+type HandView = {
+  player: number[];
+  dealer: number[];
+  dealerUp: number | null;
+  playerValue: number | null;
+  dealerValue: number | null;
+  playerMultiplier: number;
+  dealerMultiplier: number;
+};
+
+type PokDengPayload = {
+  round_id?: string;
+  status?: string;
+  stake_value?: number;
+  payout_value?: number;
+  result?: PokDengResult;
+  payout_points?: number;
+  balance?: number;
+  progress?: {
+    player?: number[];
+    dealer?: number[];
+    dealer_up?: number;
+    player_value?: number;
+    dealer_value?: number;
+    player_multiplier?: number;
+    dealer_multiplier?: number;
+    result?: PokDengResult;
+  };
+};
+
+const EMPTY_HAND: HandView = {
+  player: [],
+  dealer: [],
+  dealerUp: null,
+  playerValue: null,
+  dealerValue: null,
+  playerMultiplier: 1,
+  dealerMultiplier: 1,
+};
+
+const HAND_LABELS: Record<PokDengHandKey, [string, string]> = {
+  normal: ["ไพ่ธรรมดา", "High card"],
+  pok: ["ป็อก", "Pok"],
+  pair: ["คู่", "Pair"],
+  deng: ["เด้ง", "Deng"],
+  straight: ["สเตรท", "Straight"],
+  flush: ["ฟลัช", "Flush"],
+  pictures: ["ไพ่รูป 3 ใบ", "Three pictures"],
+  straightFlush: ["สเตรทฟลัช", "Straight flush"],
+  trips: ["ตอง", "Three of a kind"],
+};
+
+function shuffledDeck() {
+  const deck = Array.from({ length: 52 }, (_, i) => i);
+  for (let i = deck.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [deck[i], deck[j]] = [deck[j], deck[i]];
+  }
+  return deck;
+}
+
+export function PokDengGame() {
+  const { lang } = useI18n();
+  const th = lang === "th";
+  const { profile } = useAuth();
+  const { push } = useToast();
+  const { config, loading: configLoading } = useCasinoConfig();
+  const { demo } = usePlayMode();
+  const demoWallet = useDemoWallet();
+  const { wallet, setWallet } = useArcadeWallet(profile?.id ?? null);
+  const { rows: realHistory, reload: reloadHistory } = useRoundHistory("pokdeng", profile?.id ?? null);
+  const [demoRounds, setDemoRounds] = useState<RoundRow[]>([]);
+
+  const [pointsText, setPointsText] = useState("100");
+  const [phase, setPhase] = useState<Phase>("betting");
+  const [busy, setBusy] = useState(false);
+  const [hand, setHand] = useState<HandView>(EMPTY_HAND);
+  const [stake, setStake] = useState(0);
+  const [result, setResult] = useState<PokDengResult | null>(null);
+  const [banner, setBanner] = useState<{ won: boolean; text: string; sub?: string } | null>(null);
+  const operationKey = useRef<string | null>(null);
+  const roundId = useRef<string | null>(null);
+  const demoDeck = useRef<{ deck: number[]; pos: number }>({ deck: [], pos: 4 });
+
+  const points = Math.max(0, Math.floor(Number(pointsText) || 0));
+  const balance = demo ? demoWallet.balance : wallet;
+  const minStake = Math.max(POKDENG_STAKE_UNIT, config.min_points);
+  const maxStake = config.pokdeng_max_stake;
+  const validStake =
+    points >= minStake &&
+    points <= maxStake &&
+    points % POKDENG_STAKE_UNIT === 0 &&
+    (demo ? points <= demoWallet.balance : Boolean(profile) && (wallet === null || points <= wallet));
+  const canDeal = config.pokdeng_enabled && !configLoading && !busy && phase === "betting" && validStake;
+
+  const handName = (key: PokDengHandKey) => (th ? HAND_LABELS[key][0] : HAND_LABELS[key][1]);
+
+  const settleBanner = (settledResult: PokDengResult, payout: number, stakeValue: number) => {
+    const net = payout - stakeValue;
+    const text =
+      settledResult === "win"
+        ? th
+          ? "ชนะ!"
+          : "You win!"
+        : settledResult === "push"
+          ? th
+            ? "เสมอ"
+            : "Push"
+          : th
+            ? "ดีลเลอร์ชนะ"
+            : "Dealer wins";
+    setBanner({
+      won: settledResult === "win",
+      text,
+      sub: `${net >= 0 ? "+" : "−"}${fmt(Math.abs(net))} ${th ? "พอยต์" : "points"}`,
+    });
+    if (settledResult === "win") sfx.win(net >= stakeValue * 3);
+    else if (settledResult === "push") sfx.push();
+    else sfx.lose();
+  };
+
+  const recordDemo = (stakeValue: number, payout: number, detail: object) => {
+    setDemoRounds((rows) =>
+      [
+        {
+          created_at: new Date().toISOString(),
+          won: payout > stakeValue,
+          stake_value: stakeValue,
+          payout_value: payout,
+          detail,
+        } as RoundRow,
+        ...rows,
+      ].slice(0, 8),
+    );
+  };
+
+  const applySettled = (payload: PokDengPayload, stakeValue: number) => {
+    const progress = payload.progress ?? {};
+    const player = (progress.player ?? []).map(Number);
+    const dealer = (progress.dealer ?? []).map(Number);
+    const playerHand = pokDengHand(player);
+    const dealerHand = pokDengHand(dealer);
+    setHand({
+      player,
+      dealer,
+      dealerUp: dealer[0] ?? null,
+      playerValue: Number(progress.player_value ?? playerHand.value),
+      dealerValue: Number(progress.dealer_value ?? dealerHand.value),
+      playerMultiplier: Number(progress.player_multiplier ?? playerHand.multiplier),
+      dealerMultiplier: Number(progress.dealer_multiplier ?? dealerHand.multiplier),
+    });
+    setPhase("done");
+    const settledResult = (payload.result ?? progress.result ?? "lose") as PokDengResult;
+    setResult(settledResult);
+    const payout = Number(payload.payout_points ?? payload.payout_value ?? 0);
+    settleBanner(settledResult, payout, stakeValue);
+    if (typeof payload.balance === "number") setWallet(payload.balance);
+    return { settledResult, payout, player, dealer };
+  };
+
+  const deal = async () => {
+    if (!canDeal || operationKey.current) return;
+    const idem = uid();
+    operationKey.current = idem;
+    setBusy(true);
+    setBanner(null);
+    setResult(null);
+    setHand(EMPTY_HAND);
+    setStake(points);
+    sfx.card();
+
+    if (demo) {
+      demoWallet.spend(points);
+      const deck = shuffledDeck();
+      const player = [deck[0], deck[2]];
+      const dealer = [deck[1], deck[3]];
+      demoDeck.current = { deck, pos: 4 };
+      const pv = pokDengValue(player);
+      const dv = pokDengValue(dealer);
+      setHand({ player, dealer: [dealer[0]], dealerUp: dealer[0], playerValue: pv, dealerValue: null, playerMultiplier: pokDengHand(player).multiplier, dealerMultiplier: 1 });
+      if (pv >= 8 || dv >= 8) {
+        const settled = settlePokDeng(player, dealer, points);
+        if (settled.payout > 0) demoWallet.gain(settled.payout);
+        setHand({ player, dealer, dealerUp: dealer[0], playerValue: settled.player.value, dealerValue: settled.dealer.value, playerMultiplier: settled.player.multiplier, dealerMultiplier: settled.dealer.multiplier });
+        setPhase("done");
+        setResult(settled.result);
+        settleBanner(settled.result, settled.payout, points);
+        recordDemo(points, settled.payout, {
+          player,
+          dealer,
+          player_value: settled.player.value,
+          dealer_value: settled.dealer.value,
+          player_multiplier: settled.player.multiplier,
+          result: settled.result,
+        });
+      } else {
+        setPhase("player");
+      }
+      setBusy(false);
+      operationKey.current = null;
+      return;
+    }
+
+    const { data, error } = await supabase.rpc("tcg_pokdeng_deal", {
+      p_points: points,
+      p_idem: idem,
+      p_legal_confirmed: true,
+    });
+    setBusy(false);
+    if (error) {
+      operationKey.current = null;
+      setStake(0);
+      push(arcadeError(error, th), "error");
+      sfx.error();
+      return;
+    }
+    const payload = data as PokDengPayload;
+    roundId.current = payload.round_id ?? null;
+    if (payload.result) {
+      applySettled(payload, points);
+      void reloadHistory();
+    } else {
+      const player = (payload.progress?.player ?? []).map(Number);
+      const dealerUp = Number(payload.progress?.dealer_up ?? 0);
+      setHand({
+        player,
+        dealer: [dealerUp],
+        dealerUp,
+        playerValue: Number(payload.progress?.player_value ?? pokDengValue(player)),
+        dealerValue: null,
+        playerMultiplier: pokDengHand(player).multiplier,
+        dealerMultiplier: 1,
+      });
+      setPhase("player");
+      if (typeof payload.balance === "number") setWallet(payload.balance);
+    }
+    operationKey.current = null;
+  };
+
+  const act = async (action: "draw" | "stand") => {
+    if (busy || phase !== "player") return;
+    setBusy(true);
+    sfx.card();
+
+    if (demo) {
+      const deck = demoDeck.current.deck;
+      let pos = demoDeck.current.pos;
+      const player = [...hand.player];
+      const dealer = hand.dealerUp === null ? [] : [hand.dealerUp, deck[1] === hand.dealerUp ? deck[3] : deck[3]];
+      // The dealer's two committed cards are deck[1] and deck[3].
+      dealer[0] = deck[1];
+      dealer[1] = deck[3];
+      if (action === "draw") player.push(deck[pos++]);
+      if (pokDengDealerDraws(dealer)) dealer.push(deck[pos++]);
+      demoDeck.current.pos = pos;
+      const settled = settlePokDeng(player, dealer, stake);
+      if (settled.payout > 0) demoWallet.gain(settled.payout);
+      setHand({
+        player,
+        dealer,
+        dealerUp: dealer[0],
+        playerValue: settled.player.value,
+        dealerValue: settled.dealer.value,
+        playerMultiplier: settled.player.multiplier,
+        dealerMultiplier: settled.dealer.multiplier,
+      });
+      setPhase("done");
+      setResult(settled.result);
+      settleBanner(settled.result, settled.payout, stake);
+      recordDemo(stake, settled.payout, {
+        player,
+        dealer,
+        player_value: settled.player.value,
+        dealer_value: settled.dealer.value,
+        player_multiplier: settled.player.multiplier,
+        result: settled.result,
+      });
+      setBusy(false);
+      return;
+    }
+
+    if (!roundId.current) {
+      setBusy(false);
+      return;
+    }
+    const { data, error } = await supabase.rpc("tcg_pokdeng_action", {
+      p_round_id: roundId.current,
+      p_action: action,
+    });
+    setBusy(false);
+    if (error) {
+      push(arcadeError(error, th), "error");
+      sfx.error();
+      return;
+    }
+    applySettled(data as PokDengPayload, stake);
+    void reloadHistory();
+  };
+
+  const reset = () => {
+    setPhase("betting");
+    setHand(EMPTY_HAND);
+    setResult(null);
+    setBanner(null);
+    setStake(0);
+    roundId.current = null;
+    operationKey.current = null;
+  };
+
+  const history = demo ? demoRounds : realHistory;
+  const playerKey = useMemo(() => (hand.player.length ? pokDengHand(hand.player).key : null), [hand.player]);
+  const dealerKey = useMemo(() => (hand.dealer.length >= 2 && hand.dealerValue !== null ? pokDengHand(hand.dealer).key : null), [hand.dealer, hand.dealerValue]);
+
+  return (
+    <ArcadeLayout
+      title={th ? "ป๊อกเด้ง" : "Pok Deng"}
+      sub={th ? "ไพ่ 2 ใบ · จั่วเพิ่มได้ 1 ใบ · ป็อก 8/9 และไพ่พิเศษคูณกำไร" : "Two cards · optional third · Pok 8/9 and specials multiply winnings"}
+      stage={
+        <div className="relative flex min-h-[32rem] flex-col items-center justify-center gap-4 overflow-hidden px-4 py-8 sm:px-8">
+          <div className="pointer-events-none absolute inset-0" style={{ background: "radial-gradient(circle at 50% 25%, #10b98114, transparent 55%)" }} />
+          <ResultBanner won={banner ? banner.won : null} text={banner?.text ?? ""} sub={banner?.sub} />
+
+          {/* Dealer */}
+          <div className="flex flex-col items-center gap-2">
+            <HandBadge
+              label={th ? "ดีลเลอร์" : "Dealer"}
+              value={hand.dealerValue}
+              multiplier={hand.dealerValue === null ? undefined : hand.dealerMultiplier}
+              tone="red"
+              winner={result === "lose"}
+              th={th}
+            />
+            <div className="flex min-h-[5.4rem] items-center justify-center -space-x-3 sm:min-h-28 sm:space-x-2">
+              {hand.dealer.length === 0 ? (
+                <PlayingCard faceDown />
+              ) : (
+                hand.dealer.map((code, index) => (
+                  <PlayingCard
+                    key={`d-${code}-${index}`}
+                    code={code}
+                    faceDown={phase === "player" && index === 1}
+                    delay={index * 120}
+                    highlight={result === "lose"}
+                  />
+                ))
+              )}
+            </div>
+            {dealerKey && phase === "done" && (
+              <span className="text-[11px] font-semibold text-white/50">{handName(dealerKey)}</span>
+            )}
+          </div>
+
+          <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.2em] text-white/30">
+            <Sparkles className="h-3.5 w-3.5 text-emerald-300" />
+            {th ? "9 แต้มสูงสุด · เสมอคืนเงิน" : "9 is highest · ties push"}
+          </div>
+
+          {/* Player */}
+          <div className="flex flex-col items-center gap-2">
+            <div className="flex min-h-[5.4rem] items-center justify-center -space-x-3 sm:min-h-28 sm:space-x-2">
+              {hand.player.length === 0 ? (
+                <div className="flex h-[5.4rem] w-[3.15rem] items-center justify-center rounded-xl border border-dashed border-white/15 text-2xl text-white/20 sm:h-28 sm:w-[4.4rem]">
+                  🂠
+                </div>
+              ) : (
+                hand.player.map((code, index) => (
+                  <PlayingCard
+                    key={`p-${code}-${index}`}
+                    code={code}
+                    delay={index * 120 + 80}
+                    highlight={result === "win"}
+                  />
+                ))
+              )}
+            </div>
+            <HandBadge
+              label={th ? "คุณ" : "You"}
+              value={hand.playerValue}
+              multiplier={hand.playerValue === null ? undefined : hand.playerMultiplier}
+              tone="blue"
+              winner={result === "win"}
+              th={th}
+            />
+            {playerKey && hand.playerValue !== null && (
+              <span className="text-[11px] font-semibold text-emerald-200/80">{handName(playerKey)}</span>
+            )}
+          </div>
+        </div>
+      }
+      panel={
+        <>
+          <Card className="flex flex-col gap-3 p-4">
+            <BalanceLine balance={balance} demo={demo} th={th} />
+
+            {phase === "betting" && (
+              <StakeAmountInput
+                value={pointsText}
+                onChange={setPointsText}
+                disabled={busy}
+                th={th}
+                accent="#10b981"
+                min={minStake}
+                max={Math.min(maxStake, demo ? demoWallet.balance : wallet ?? maxStake)}
+                presets={[25, 50, 100, 250, 500, 1000]}
+                label={th ? "เดิมพัน (พอยต์)" : "Stake (points)"}
+              />
+            )}
+
+            {phase === "player" && (
+              <div className="grid grid-cols-2 gap-2">
+                <Button variant="gold" size="lg" onClick={() => act("draw")} loading={busy}>
+                  <Plus className="h-4 w-4" /> {th ? "จั่วไพ่" : "Draw"}
+                </Button>
+                <Button variant="ghost" size="lg" onClick={() => act("stand")} disabled={busy}>
+                  <Hand className="h-4 w-4" /> {th ? "หงายไพ่" : "Stand"}
+                </Button>
+              </div>
+            )}
+
+            {phase === "done" && (
+              <Button variant="gold" size="lg" onClick={reset}>
+                {th ? "เล่นรอบใหม่" : "New hand"}
+              </Button>
+            )}
+
+            {phase === "betting" && (
+              <Button variant="gold" size="lg" onClick={deal} loading={busy} disabled={!canDeal}>
+                {th ? "แจกไพ่" : "Deal"}
+              </Button>
+            )}
+
+            {phase === "betting" && points % POKDENG_STAKE_UNIT !== 0 && points > 0 && (
+              <p className="text-center text-[11px] text-amber-300/80">
+                {th ? `เดิมพันต้องเป็นหน่วยละ ${POKDENG_STAKE_UNIT} พอยต์` : `Stake in multiples of ${POKDENG_STAKE_UNIT} points`}
+              </p>
+            )}
+            {!demo && !profile && phase === "betting" && (
+              <p className="text-center text-xs text-white/45">
+                <Link href="/login" className="font-semibold text-gold hover:underline">
+                  {th ? "เข้าสู่ระบบ" : "Sign in"}
+                </Link>{" "}
+                {th ? "เพื่อเล่นด้วยพอยต์จริง" : "to play with real points"}
+              </p>
+            )}
+
+            <div className="rounded-xl border border-white/[0.07] bg-black/25 p-3">
+              <div className="mb-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-white/40">
+                {th ? "กติกาและอัตราจ่าย" : "Rules & paytable"}
+              </div>
+              <div className="space-y-1 text-[10px] text-white/55">
+                <div className="flex justify-between gap-2"><span>{th ? "ชนะธรรมดา" : "Normal win"}</span><span className="font-mono text-white">0.6 : 1</span></div>
+                <div className="flex justify-between gap-2"><span>{th ? "ป็อก 8/9 · คู่ · เด้ง (ดอกเดียวกัน)" : "Pok 8/9 · pair · deng"}</span><span className="font-mono text-white">×{POKDENG_MULTIPLIERS.pok}</span></div>
+                <div className="flex justify-between gap-2"><span>{th ? "สเตรท · ฟลัช · ไพ่รูป 3 ใบ" : "Straight · flush · 3 pictures"}</span><span className="font-mono text-white">×{POKDENG_MULTIPLIERS.straight}</span></div>
+                <div className="flex justify-between gap-2"><span>{th ? "สเตรทฟลัช" : "Straight flush"}</span><span className="font-mono text-white">×{POKDENG_MULTIPLIERS.straightFlush}</span></div>
+                <div className="flex justify-between gap-2"><span>{th ? "ตอง (เหมือนกัน 3 ใบ)" : "Three of a kind"}</span><span className="font-mono text-white">×{POKDENG_MULTIPLIERS.trips}</span></div>
+              </div>
+              <p className="mt-2 text-[9px] leading-relaxed text-white/35">
+                {th
+                  ? "ตัวคูณคูณกับกำไร 0.6 เท่า · ดีลเลอร์จั่ว 0–4 และหยุด 5–9 · ป็อกไม่จั่ว · เสมอคืนเงิน · เดิมพันหน่วยละ 5"
+                  : "Multipliers apply to the 0.6× win profit · dealer draws 0–4, stands 5–9 · naturals stand · ties push · 5-point stake units."}
+              </p>
+            </div>
+          </Card>
+
+          <ArcadeHistory
+            rows={history}
+            th={th}
+            detail={(row) => {
+              const d = row.detail as { player_value?: number; dealer_value?: number; result?: string } | null;
+              const net = Number(row.payout_value) - Number(row.stake_value);
+              return `${d?.player_value ?? "–"} : ${d?.dealer_value ?? "–"} · ${net >= 0 ? "+" : "−"}${fmt(Math.abs(net))}`;
+            }}
+          />
+        </>
+      }
+    />
+  );
+}

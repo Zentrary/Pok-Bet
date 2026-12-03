@@ -52,10 +52,11 @@ const RULES: Rule[] = [
   { pattern: /^\/games\/chicken$/, th: "ไก่ข้ามถนน", en: "Chicken road" },
   { pattern: /^\/games\/blackjack$/, th: "แบล็คแจ็ค", en: "Blackjack" },
   { pattern: /^\/games\/baccarat$/, th: "บาคาร่า", en: "Baccarat" },
-  // CHANGED: casino pack — roulette, Sic Bo and 7 Up 7 Down.
+  // CHANGED: casino pack — roulette, Sic Bo, 7 Up 7 Down and Pok Deng.
   { pattern: /^\/games\/roulette$/, th: "รูเล็ต", en: "Roulette" },
   { pattern: /^\/games\/sicbo$/, th: "สิกโบ", en: "Sic Bo" },
   { pattern: /^\/games\/updown$/, th: "เซเว่น อัป–ดาวน์", en: "7 Up 7 Down" },
+  { pattern: /^\/games\/pokdeng$/, th: "ป๊อกเด้ง", en: "Pok Deng" },
   { pattern: /^\/games\/lootbox$/, th: "กล่องสุ่ม", en: "Loot boxes" },
   { pattern: /^\/games\/lootbox\/[^/]+$/, th: "กล่องสุ่ม", en: "Loot box" },
 

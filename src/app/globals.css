@@ -523,9 +523,17 @@ h1, h2, h3, h4, .font-display {
 }
 .dice-tumble { animation: dice-tumble 180ms linear infinite; }
 
+/* --- Pok Deng / Video Poker: cards deal in from the shoe -------------------- */
+@keyframes pk-deal-in {
+  from { opacity: 0; transform: translateY(-18px) rotate(-5deg) scale(0.9); }
+  to { opacity: 1; transform: none; }
+}
+.pk-card { animation: pk-deal-in 0.42s cubic-bezier(0.2, 0.9, 0.3, 1.15) both; }
+
 @media (prefers-reduced-motion: reduce) {
   .crash-live, .crash-rise, .crash-bust, .crash-flash, .crash-flame, .crash-boom, .win-ring, .spark,
-  .crate-shake, .crate-open, .reveal-sweep, .tier-glow, .slot-pop, .table-grid, .float-soft, .dice-tumble {
+  .crate-shake, .crate-open, .reveal-sweep, .tier-glow, .slot-pop, .table-grid, .float-soft, .dice-tumble,
+  .pk-card {
     animation: none !important;
   }
   .table-grid { mask-image: none; -webkit-mask-image: none; }

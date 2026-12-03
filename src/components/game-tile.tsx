@@ -111,6 +111,14 @@ export function GameTile({ game, className }: { game: GameEntry; className?: str
         ? "ทายต่ำกว่า 7 สูงกว่า 7 หรือเซเว่นพอดี · เซเว่นจ่าย 5.7×"
         : "Call below 7, above 7 or exactly seven · seven pays 5.7×.",
     },
+    // CHANGED: casino pack, fourth cabinet.
+    pokdeng: {
+      tag: th ? "คาสิโน · ไพ่ 2 ใบ" : "CASINO · TWO CARDS",
+      title: th ? "ป๊อกเด้ง" : "Pok Deng",
+      blurb: th
+        ? "ป็อก 8/9 เด้ง คู่ ตอง สเตรท · ตัวคูณสูงสุด 15 เท่า"
+        : "Pok 8/9, deng, pairs, straights and trips · up to 15×.",
+    },
     // CHANGED: Dragon Slot and Fruit Reels labels were removed with their games.
     lootbox: {
       tag: th ? "พอยต์ · เปิดกล่องสุ่ม" : "POINTS · CASE OPENING",
