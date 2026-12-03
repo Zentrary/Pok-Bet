@@ -78,6 +78,26 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   ];
   const isLinkActive = (href: string) => (href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`));
 
+  /**
+   * A cabinet has to own the whole screen. Games that render their own chrome (the slot does)
+   * opt out of the site header/footer so nothing scrolls behind the reels: no page bounce, no
+   * losing the spin button off the bottom of a phone.
+   */
+  const kiosk = pathname === "/games/dragon-slot";
+  if (kiosk) {
+    return (
+      <div className="h-dvh w-full overflow-hidden bg-[#05060a]">
+        {maintenance.active && (
+          <div className="bg-amber-500 px-4 py-1.5 text-center text-[11px] font-semibold text-black">
+            {maintenance.message ||
+              (lang === "th" ? "ร้านปิดปรับปรุงชั่วคราว" : "Temporarily closed for maintenance")}
+          </div>
+        )}
+        {children}
+      </div>
+    );
+  }
+
   return (
     <div className="flex min-h-dvh flex-col">
       {maintenance.active && (
