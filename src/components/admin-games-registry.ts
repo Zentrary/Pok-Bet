@@ -560,6 +560,42 @@ export const GAMES: GameEntry[] = [
     },
   },
   {
+    id: "roulette",
+    category: "points",
+    keys: ["roulette_enabled", "roulette_max_stake"],
+    label: ["รูเล็ต", "Roulette"],
+    route: "/games/roulette",
+    icon: CircleDot,
+    fields: [
+      {
+        key: "roulette_enabled",
+        label: ["เกมรูเล็ต", "Roulette game"],
+        type: "toggle",
+        options: [
+          { value: "1", label: ["เปิดเกม", "Enabled"] },
+          { value: "0", label: ["ปิดเกม", "Disabled"] },
+        ],
+      },
+      {
+        key: "roulette_max_stake",
+        label: ["เดิมพันรวมสูงสุดต่อรอบ (พอยต์)", "Max total stake per spin (points)"],
+        type: "number",
+        min: 1,
+        max: 100000,
+        step: 100,
+        hint: ["รูเล็ตยุโรปศูนย์เดียว · เลขเดี่ยว 35:1", "European single-zero · straight up 35:1"],
+      },
+    ],
+    defaults: { roulette_enabled: "1", roulette_max_stake: "100000" },
+    validate: (values) => {
+      const stake = Number(values.roulette_max_stake);
+      if (!Number.isInteger(stake) || stake < 1 || stake > 100000) {
+        return { ok: false, message: ["เดิมพันสูงสุดต้องอยู่ระหว่าง 1–100,000", "Max stake must be between 1 and 100,000."] };
+      }
+      return { ok: true };
+    },
+  },
+  {
     id: "keno",
     category: "points",
     keys: ["keno_enabled", "keno_max_stake"],
