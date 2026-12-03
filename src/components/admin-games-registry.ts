@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowUpDown, Bird, Bomb, Castle, CircleDot, Club, Coins, Dices, Disc3, Gamepad2, Gauge, Gem, Hash, Layers, Repeat, Spade, TrendingUp, Zap } from "lucide-react";
+import { ArrowUpDown, Bird, Bomb, Castle, CircleDot, Club, Coins, Dices, Disc3, Fish, Gamepad2, Gauge, Gem, Hash, Layers, Repeat, Spade, Ticket, TrendingUp, Zap } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import type { SettingField } from "@/components/settings-form";
 
@@ -735,6 +735,78 @@ export const GAMES: GameEntry[] = [
       const stake = Number(values.videopoker_max_stake);
       if (!Number.isInteger(stake) || stake < 1 || stake > 100000) {
         return { ok: false, message: ["เดิมพันสูงสุดต้องอยู่ระหว่าง 1–100,000", "Max stake must be between 1 and 100,000."] };
+      }
+      return { ok: true };
+    },
+  },
+  {
+    id: "bingo",
+    category: "points",
+    keys: ["bingo_enabled", "bingo_max_stake"],
+    label: ["บิงโก 75", "Bingo 75"],
+    route: "/games/bingo",
+    icon: Ticket,
+    fields: [
+      {
+        key: "bingo_enabled",
+        label: ["เกมบิงโก 75", "Bingo 75 game"],
+        type: "toggle",
+        options: [
+          { value: "1", label: ["เปิดเกม", "Enabled"] },
+          { value: "0", label: ["ปิดเกม", "Disabled"] },
+        ],
+      },
+      {
+        key: "bingo_max_stake",
+        label: ["เดิมพันสูงสุดต่อการ์ด (พอยต์)", "Max stake per card (points)"],
+        type: "number",
+        min: 2,
+        max: 100000,
+        step: 2,
+        hint: ["เส้นใน 20 ลูกแรก 17× · สูงสุด 4 การ์ด", "Line within 20 balls 17× · up to 4 cards"],
+      },
+    ],
+    defaults: { bingo_enabled: "1", bingo_max_stake: "100000" },
+    validate: (values) => {
+      const stake = Number(values.bingo_max_stake);
+      if (!Number.isInteger(stake) || stake < 2 || stake > 100000) {
+        return { ok: false, message: ["เดิมพันสูงสุดต้องอยู่ระหว่าง 2–100,000", "Max stake must be between 2 and 100,000."] };
+      }
+      return { ok: true };
+    },
+  },
+  {
+    id: "fish",
+    category: "points",
+    keys: ["fish_enabled", "fish_max_stake"],
+    label: ["ยิงปลา", "Fish Hunter"],
+    route: "/games/fishing",
+    icon: Fish,
+    fields: [
+      {
+        key: "fish_enabled",
+        label: ["เกมยิงปลา", "Fish Hunter game"],
+        type: "toggle",
+        options: [
+          { value: "1", label: ["เปิดเกม", "Enabled"] },
+          { value: "0", label: ["ปิดเกม", "Disabled"] },
+        ],
+      },
+      {
+        key: "fish_max_stake",
+        label: ["ค่ากระสุนสูงสุดต่อนัด (พอยต์)", "Max shot cost (points)"],
+        type: "number",
+        min: 1,
+        max: 100000,
+        step: 1,
+        hint: ["8 ชนิดปลา · ตัวคูณสูงสุด 100× · RTP 96%", "8 species · up to 100× · 96% RTP"],
+      },
+    ],
+    defaults: { fish_enabled: "1", fish_max_stake: "100000" },
+    validate: (values) => {
+      const stake = Number(values.fish_max_stake);
+      if (!Number.isInteger(stake) || stake < 1 || stake > 100000) {
+        return { ok: false, message: ["ค่ากระสุนสูงสุดต้องอยู่ระหว่าง 1–100,000", "Max shot cost must be between 1 and 100,000."] };
       }
       return { ok: true };
     },

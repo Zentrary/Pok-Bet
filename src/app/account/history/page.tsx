@@ -43,6 +43,8 @@ const KINDS: { id: string; th: string; en: string }[] = [
   { id: "updown", th: "เซเว่น อัป–ดาวน์", en: "7 Up 7 Down" },
   { id: "pokdeng", th: "ป๊อกเด้ง", en: "Pok Deng" },
   { id: "videopoker", th: "วิดีโอโป๊กเกอร์", en: "Video Poker" },
+  { id: "bingo", th: "บิงโก 75", en: "Bingo 75" },
+  { id: "fish", th: "ยิงปลา", en: "Fish Hunter" },
   { id: "buyback", th: "ขายคืน", en: "Buyback" },
   { id: "shipping_fee", th: "ค่าจัดส่ง", en: "Shipping fee" },
   { id: "withdrawal_hold", th: "พักยอดรอถอน", en: "Withdrawal hold" },

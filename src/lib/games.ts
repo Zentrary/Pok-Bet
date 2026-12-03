@@ -77,6 +77,10 @@ export const games: GameEntry[] = [
   { id: "pokdeng", href: "/games/pokdeng", image: "/games/pokdeng.jpg", focus: "center 50%", accent: "cyan", category: "points" },
   // CHANGED: casino pack, fifth cabinet — Video Poker.
   { id: "videopoker", href: "/games/videopoker", image: "/games/videopoker.jpg", focus: "center 50%", accent: "violet", category: "points" },
+  // CHANGED: casino pack, sixth cabinet — Bingo 75.
+  { id: "bingo", href: "/games/bingo", image: "/games/bingo.jpg", focus: "center 50%", accent: "gold", category: "points" },
+  // CHANGED: casino pack, seventh cabinet — fish-shooting arcade.
+  { id: "fishing", href: "/games/fishing", image: "/games/fishing.jpg", focus: "center 50%", accent: "cyan", category: "points" },
   { id: "keno", href: "/games/keno", image: "/games/keno.jpg", focus: "center 50%", accent: "gold", category: "points" },
   { id: "hilo", href: "/games/hilo", image: "/games/hilo.jpg", focus: "center 50%", accent: "violet", category: "points" },
   { id: "tower", href: "/games/tower", image: "/games/tower.jpg", focus: "center 50%", accent: "cyan", category: "points" },

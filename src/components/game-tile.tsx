@@ -127,6 +127,22 @@ export function GameTile({ game, className }: { game: GameEntry; className?: str
         ? "เก็บไพ่แล้วจั่วใหม่ 1 ครั้ง · รอยัลฟลัชจ่าย 250×"
         : "Hold and draw once · royal flush pays 250×.",
     },
+    // CHANGED: casino pack, sixth cabinet.
+    bingo: {
+      tag: th ? "คาสิโน · บิงโก 75" : "CASINO · BINGO 75",
+      title: th ? "บิงโก 75" : "Bingo 75",
+      blurb: th
+        ? "ซื้อ 1–4 การ์ด จั่ว 40 ลูก · ครบเส้นเร็วสูงสุด 17×"
+        : "Buy 1–4 cards, draw 40 balls · fast lines up to 17×.",
+    },
+    // CHANGED: casino pack, seventh cabinet.
+    fishing: {
+      tag: th ? "คาสิโน · ยิงปลา" : "CASINO · FISH HUNTER",
+      title: th ? "ยิงปลา" : "Fish Hunter",
+      blurb: th
+        ? "ยิงปลา 8 ชนิด · ตัวคูณสูงสุด 100×"
+        : "Eight species · multipliers up to 100×.",
+    },
     // CHANGED: Dragon Slot and Fruit Reels labels were removed with their games.
     lootbox: {
       tag: th ? "พอยต์ · เปิดกล่องสุ่ม" : "POINTS · CASE OPENING",
