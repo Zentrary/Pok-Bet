@@ -11,7 +11,8 @@
     "test:roulette": "node --experimental-strip-types --test tests/roulette.test.mjs",
     "test:sicbo": "node --experimental-strip-types --test tests/sicbo.test.mjs",
     "test:updown": "node --experimental-strip-types --test tests/updown.test.mjs",
-    "test:pokdeng": "node --experimental-strip-types --test tests/pokdeng.test.mjs"
+    "test:pokdeng": "node --experimental-strip-types --test tests/pokdeng.test.mjs",
+    "test:videopoker": "node --experimental-strip-types --test tests/videopoker.test.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.119.2",

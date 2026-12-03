@@ -21,11 +21,12 @@ const GAME_SLUGS = [
   "chicken",
   "blackjack",
   "baccarat",
-  // CHANGED: casino pack — roulette, Sic Bo, 7 Up 7 Down and Pok Deng.
+  // CHANGED: casino pack — roulette, Sic Bo, 7 Up 7 Down, Pok Deng and Video Poker.
   "roulette",
   "sicbo",
   "updown",
   "pokdeng",
+  "videopoker",
   // CHANGED: both slot cabinets were removed at the owner's request.
 ];
 
