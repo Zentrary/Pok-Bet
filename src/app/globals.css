@@ -515,9 +515,17 @@ h1, h2, h3, h4, .font-display {
 }
 .float-soft { animation: float-soft 3.4s ease-in-out infinite; }
 
+/* --- casino dice: quick tumble while a roll is in flight --------------------- */
+@keyframes dice-tumble {
+  0% { transform: rotate(-7deg) scale(1.03); }
+  50% { transform: rotate(7deg) scale(0.97); }
+  100% { transform: rotate(-7deg) scale(1.03); }
+}
+.dice-tumble { animation: dice-tumble 180ms linear infinite; }
+
 @media (prefers-reduced-motion: reduce) {
   .crash-live, .crash-rise, .crash-bust, .crash-flash, .crash-flame, .crash-boom, .win-ring, .spark,
-  .crate-shake, .crate-open, .reveal-sweep, .tier-glow, .slot-pop, .table-grid, .float-soft {
+  .crate-shake, .crate-open, .reveal-sweep, .tier-glow, .slot-pop, .table-grid, .float-soft, .dice-tumble {
     animation: none !important;
   }
   .table-grid { mask-image: none; -webkit-mask-image: none; }

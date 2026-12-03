@@ -71,6 +71,8 @@ export const games: GameEntry[] = [
   { id: "roulette", href: "/games/roulette", image: "/games/roulette.jpg", focus: "center 50%", accent: "gold", category: "points" },
   // CHANGED: casino pack, second cabinet — three-dice Sic Bo.
   { id: "sicbo", href: "/games/sicbo", image: "/games/sicbo.jpg", focus: "center 50%", accent: "pink", category: "points" },
+  // CHANGED: casino pack, third cabinet — two-dice 7 Up 7 Down.
+  { id: "updown", href: "/games/updown", image: "/games/updown.jpg", focus: "center 50%", accent: "cyan", category: "points" },
   { id: "keno", href: "/games/keno", image: "/games/keno.jpg", focus: "center 50%", accent: "gold", category: "points" },
   { id: "hilo", href: "/games/hilo", image: "/games/hilo.jpg", focus: "center 50%", accent: "violet", category: "points" },
   { id: "tower", href: "/games/tower", image: "/games/tower.jpg", focus: "center 50%", accent: "cyan", category: "points" },

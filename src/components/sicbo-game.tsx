@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { Dices, Trash2, Undo2 } from "lucide-react";
 import { ArcadeHistory, ArcadeLayout, BalanceLine, ResultBanner, arcadeError, useArcadeWallet } from "@/components/arcade-ui";
+import { DiceFace } from "@/components/dice-face";
 import { useAuth, useToast } from "@/components/providers";
 import { Button, Card } from "@/components/ui";
 import { useDemoWallet, usePlayMode } from "@/lib/demo";
@@ -16,14 +17,6 @@ import { useRoundHistory, type RoundRow } from "@/lib/use-game-config";
 import { cn, fmt, uid } from "@/lib/utils";
 
 const CHIPS = [10, 25, 50, 100, 250, 500];
-const PIPS: Record<number, number[]> = {
-  1: [4],
-  2: [0, 8],
-  3: [0, 4, 8],
-  4: [0, 2, 6, 8],
-  5: [0, 2, 4, 6, 8],
-  6: [0, 2, 3, 5, 6, 8],
-};
 
 type BetMap = Record<string, number>;
 type BetLogEntry = { key: string; amount: number };
@@ -35,27 +28,6 @@ type SicBoPayload = {
   payout_points: number;
   balance?: number;
 };
-
-function DiceFace({ value, rolling }: { value: number; rolling: boolean }) {
-  return (
-    <div
-      className={cn(
-        "grid h-20 w-20 grid-cols-3 grid-rows-3 gap-1 rounded-2xl border border-white/60 bg-gradient-to-br from-white via-[#f4f0e6] to-[#d8d2c4] p-2.5 shadow-[0_14px_35px_-12px_rgba(0,0,0,0.7)] sm:h-24 sm:w-24",
-        rolling && "sicbo-dice-rolling",
-      )}
-    >
-      {Array.from({ length: 9 }, (_, i) => (
-        <span
-          key={i}
-          className={cn(
-            "h-full w-full rounded-full",
-            PIPS[value]?.includes(i) ? "bg-[#18140d] shadow-[inset_0_1px_2px_rgba(0,0,0,0.6)]" : "bg-transparent",
-          )}
-        />
-      ))}
-    </div>
-  );
-}
 
 function BetSpot({
   label,
@@ -344,9 +316,6 @@ export function SicBoGame() {
       stage={
         <div className="relative flex min-h-[32rem] flex-col items-center justify-center overflow-hidden px-4 py-8 sm:px-8">
           <div className="pointer-events-none absolute inset-0" style={{ background: "radial-gradient(circle at 50% 28%, #f5c24b14, transparent 55%)" }} />
-          <style>{`@keyframes sicbo-dice { 0% { transform: rotate(-7deg) scale(1.03); } 50% { transform: rotate(7deg) scale(0.97); } 100% { transform: rotate(-7deg) scale(1.03); } }
-            .sicbo-dice-rolling { animation: sicbo-dice 0.18s linear infinite; }
-            @media (prefers-reduced-motion: reduce) { .sicbo-dice-rolling { animation: none; } }`}</style>
           <ResultBanner won={banner ? banner.won : null} text={banner?.text ?? ""} sub={banner?.sub} />
 
           <div className="flex items-center gap-3 sm:gap-4">

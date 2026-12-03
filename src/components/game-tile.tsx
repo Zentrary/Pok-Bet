@@ -103,6 +103,14 @@ export function GameTile({ game, className }: { game: GameEntry; className?: str
         ? "เล็ก/ใหญ่ ผลรวม ตอง คู่ คอมโบ · ตองเฉพาะหน้าจ่าย 180:1"
         : "Big/small, totals, triples, doubles and combos · specific triple 180:1.",
     },
+    // CHANGED: casino pack, third cabinet.
+    updown: {
+      tag: th ? "คาสิโน · ลูกเต๋า 2 ลูก" : "CASINO · TWO DICE",
+      title: th ? "เซเว่น อัป–ดาวน์" : "7 Up 7 Down",
+      blurb: th
+        ? "ทายต่ำกว่า 7 สูงกว่า 7 หรือเซเว่นพอดี · เซเว่นจ่าย 5.7×"
+        : "Call below 7, above 7 or exactly seven · seven pays 5.7×.",
+    },
     // CHANGED: Dragon Slot and Fruit Reels labels were removed with their games.
     lootbox: {
       tag: th ? "พอยต์ · เปิดกล่องสุ่ม" : "POINTS · CASE OPENING",
