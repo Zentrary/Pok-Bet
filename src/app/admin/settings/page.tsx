@@ -24,6 +24,15 @@ const editable: SettingField[] = [
   },
   { key: "promptpay_id", label: ["PromptPay (เบอร์/เลขบัตร)", "PromptPay ID"], type: "text" },
   { key: "promptpay_name", label: ["ชื่อบัญชี PromptPay", "PromptPay name"], type: "text" },
+  {
+    key: "truemoney_receiver_phone",
+    label: ["TrueMoney — เบอร์รับอังเปา", "TrueMoney — receiver phone"],
+    type: "text",
+    hint: [
+      "ตัวเลข 10 หลัก ขึ้นต้นด้วย 0 · เว้นว่าง = ใช้ค่าจากเซิร์ฟเวอร์",
+      "10 digits starting with 0 · empty = use the server fallback",
+    ],
+  },
   { key: "exchange_rate_baht_per_point", label: ["บาทต่อ 1 พอยต์", "THB per point"], type: "number" },
   { key: "min_topup_thb", label: ["เติมขั้นต่ำ (บาท)", "Min top-up (THB)"], type: "number" },
   { key: "max_topup_thb", label: ["เติมสูงสุด (บาท)", "Max top-up (THB)"], type: "number" },
@@ -59,6 +68,20 @@ const editable: SettingField[] = [
   },
 ];
 
+function validateSettings(values: Record<string, string>): { ok: true } | { ok: false; message: [string, string] } {
+  const phone = (values.truemoney_receiver_phone ?? "").trim();
+  if (phone && !/^0\d{9}$/.test(phone)) {
+    return {
+      ok: false,
+      message: [
+        "เบอร์รับเงิน TrueMoney ต้องเป็นตัวเลข 10 หลักและขึ้นต้นด้วย 0",
+        "TrueMoney receiver phone must be 10 digits starting with 0",
+      ],
+    };
+  }
+  return { ok: true };
+}
+
 export default function AdminSettings() {
   const { t, lang } = useI18n();
 
@@ -67,9 +90,9 @@ export default function AdminSettings() {
     const keysOf = (predicate: (f: SettingField) => boolean) => editable.filter(predicate).map((f) => f.key);
     return [
       { id: "images", label: ["รูปภาพ", "Images"], keys: keysOf((f) => f.type === "image") },
-      { id: "money", label: ["การเงิน · เติม/ถอน", "Money · top-up and withdrawal"], keys: keysOf((f) => /_thb$|_points$|exchange_rate|topup|withdrawal|promptpay_/.test(f.key)) },
+      { id: "money", label: ["การเงิน · เติม/ถอน", "Money · top-up and withdrawal"], keys: keysOf((f) => /_thb$|_points$|exchange_rate|topup|withdrawal|promptpay_|truemoney_/.test(f.key)) },
       // images are their own section above — the store section must not repeat them
-      { id: "store", label: ["ข้อมูลร้าน · ช่องทางติดต่อ", "Store profile and contact"], keys: keysOf((f) => f.type !== "image" && !/_thb$|_points$|exchange_rate|topup|withdrawal|promptpay_/.test(f.key)) },
+      { id: "store", label: ["ข้อมูลร้าน · ช่องทางติดต่อ", "Store profile and contact"], keys: keysOf((f) => f.type !== "image" && !/_thb$|_points$|exchange_rate|topup|withdrawal|promptpay_|truemoney_/.test(f.key)) },
     ];
   }, []);
 
@@ -83,7 +106,7 @@ export default function AdminSettings() {
           </p>
         </div>
       </div>
-      <SettingsForm fields={editable} sections={sections} />
+      <SettingsForm fields={editable} sections={sections} validate={validateSettings} />
       {/* Item 3: Discord notification webhooks (multiple, routed by event) */}
       <Card className="mt-6 p-5">
         <DiscordWebhooks />

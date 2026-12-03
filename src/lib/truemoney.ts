@@ -114,3 +114,14 @@ export function providerSuccessAmount(payload: AngpaoProviderPayload | null): st
   if (!payload || payload.success !== true || payload.code !== "SUCCESS") return null;
   return parseBahtAmount(payload.data?.amount);
 }
+
+/**
+ * Resolve the merchant wallet from the admin setting first, then the optional
+ * deployment fallback. Empty/invalid values never reach the Angpao service.
+ */
+export function resolveReceiverPhone(setting: unknown, envFallback?: string): string | null {
+  const fromSetting = typeof setting === "string" ? setting.trim() : "";
+  const fromEnv = typeof envFallback === "string" ? envFallback.trim() : "";
+  const phone = fromSetting || fromEnv;
+  return /^0\d{9}$/.test(phone) ? phone : null;
+}

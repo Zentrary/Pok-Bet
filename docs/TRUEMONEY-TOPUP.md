@@ -68,6 +68,12 @@ Copy `.env.example` to `.env.local` and fill in:
 Set the same values in Vercel → Project → Settings → Environment Variables.
 Do not commit `.env.local`.
 
+The receiving wallet is managed at **Admin → Settings → TrueMoney — receiver
+phone** and stored in `tcg_settings`. Saving a non-empty value there overrides
+the optional `TRUEMONEY_RECEIVER_PHONE` fallback without a redeploy. The value
+is admin-only in Postgres; the route reads it with the server-side service role
+and never exposes it to browser code.
+
 ## 4. Runtime flow
 
 1. Authenticated customer submits an official voucher URL or bare code.

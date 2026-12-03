@@ -5,6 +5,7 @@ import {
   normalizeVoucher,
   parseBahtAmount,
   providerSuccessAmount,
+  resolveReceiverPhone,
 } from "../src/lib/truemoney.ts";
 
 test("voucher normalization accepts only the official gift host", () => {
@@ -75,4 +76,13 @@ test("provider success requires SUCCESS and a valid amount", () => {
     providerSuccessAmount({ success: false, code: "SUCCESS", data: { amount: "10.00" } }),
     null,
   );
+});
+
+test("receiver phone prefers the admin setting and supports an env fallback", () => {
+  assert.equal(resolveReceiverPhone("0812345678", "0899999999"), "0812345678");
+  assert.equal(resolveReceiverPhone("", "0899999999"), "0899999999");
+  assert.equal(resolveReceiverPhone(null, "0899999999"), "0899999999");
+  assert.equal(resolveReceiverPhone("081234567", "0899999999"), null);
+  assert.equal(resolveReceiverPhone("0812345678", "not-a-phone"), "0812345678");
+  assert.equal(resolveReceiverPhone("", ""), null);
 });

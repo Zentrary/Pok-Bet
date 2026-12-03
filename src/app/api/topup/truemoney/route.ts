@@ -1,5 +1,5 @@
 import { getSupabaseAdmin, userIdFromBearer } from "@/lib/supabase-admin";
-import { normalizeVoucher, angpaoApiEndpoint } from "@/lib/truemoney";
+import { normalizeVoucher, angpaoApiEndpoint, resolveReceiverPhone } from "@/lib/truemoney";
 import { fingerprintVoucher, redeemAngpao } from "@/lib/truemoney-server";
 
 export const runtime = "nodejs";
@@ -126,9 +126,8 @@ export async function POST(request: Request): Promise<Response> {
     }
 
     const baseUrl = process.env.TRUEMONEY_ANGPAO_API_URL?.trim() ?? "";
-    const phone = process.env.TRUEMONEY_RECEIVER_PHONE?.trim() ?? "";
     const apiKey = process.env.TRUEMONEY_ANGPAO_API_KEY?.trim() ?? "";
-    if (!angpaoApiEndpoint(baseUrl) || !/^0\d{9}$/.test(phone) || apiKey.length < 32) {
+    if (!angpaoApiEndpoint(baseUrl) || apiKey.length < 32) {
       return json(
         {
           ok: false,
@@ -139,12 +138,33 @@ export async function POST(request: Request): Promise<Response> {
       );
     }
 
+    const admin = getSupabaseAdmin();
+    // The merchant wallet is editable in Admin → Settings. The env value is
+    // only a deployment fallback and is never exposed to browser code.
+    const { data: phoneSetting } = await admin
+      .from("tcg_settings")
+      .select("value")
+      .eq("key", "truemoney_receiver_phone")
+      .maybeSingle();
+    const phone = resolveReceiverPhone(
+      phoneSetting?.value,
+      process.env.TRUEMONEY_RECEIVER_PHONE,
+    );
+    if (!phone) {
+      return json(
+        {
+          ok: false,
+          code: "TOPUP_NOT_CONFIGURED",
+          message: "ยังไม่ได้ตั้งเบอร์รับเงิน TrueMoney ในหลังบ้าน",
+        },
+        503,
+      );
+    }
+
     const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY ?? "";
     const configuredSecret = process.env.TRUEMONEY_VOUCHER_SECRET?.trim() ?? "";
     const fingerprintSecret = configuredSecret.length >= 16 ? configuredSecret : serviceKey;
     const fingerprint = fingerprintVoucher(voucher, fingerprintSecret);
-
-    const admin = getSupabaseAdmin();
     const { data: beginData, error: beginErrorResult } = await admin.rpc(
       "tcg_angpao_begin_claim",
       { p_user: userId, p_fingerprint: fingerprint },
