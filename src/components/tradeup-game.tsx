@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, ShieldQuestion, Sparkles, X, Zap } from "lucide-react";
 import { CardImage } from "@/components/card-image";
+import { ResultBanner, ResultSummary } from "@/components/result-banner";
 import { StakeBuilder, EMPTY_STAKE, ConfigWarning, type StakeValue } from "@/components/stake-builder";
 import { PlayModeToggle } from "@/components/play-mode-toggle";
 import { randomDemoCard, usePlayMode } from "@/lib/demo";
@@ -313,6 +314,11 @@ export function TradeUpGame() {
     next: code === targetTier,
     top: nextTierOf(code) === null,
   }));
+  const resultMessage = result && (phase === "revealing" || phase === "done") ? {
+    won: result.won,
+    text: result.won ? (th ? "อัปเกรดสำเร็จ" : "Trade-up successful") : (th ? "อัปเกรดไม่สำเร็จ" : "Trade-up unsuccessful"),
+    sub: result.won ? undefined : (th ? "การ์ดที่ส่งถูกใช้ไปในรอบนี้" : "Submitted cards were used this round"),
+  } : null;
 
   return (
     <div className="relative mx-auto w-full px-3 py-4 sm:px-4">
@@ -406,6 +412,7 @@ export function TradeUpGame() {
                   {th ? `เดิมพันเกินเพดานระดับเป้าหมาย ${fmt(tierCap)}` : `Stake is over the target tier ceiling of ${fmt(tierCap)}`}
                 </p>
               )}
+              <ResultSummary result={resultMessage} className="mt-2 lg:hidden" />
               <Button
                 className="mt-2 w-full"
                 variant="gold"
@@ -477,6 +484,7 @@ export function TradeUpGame() {
                 : `Card value ${fmt(stake.stakeValue)} is over the ${fmt(tierCap)} ceiling — use fewer cards`}
             </p>
           )}
+          <ResultSummary result={resultMessage} className="mt-2 lg:hidden" />
           <Button
             className="mt-2 w-full"
             variant="gold"
@@ -660,6 +668,7 @@ export function TradeUpGame() {
 
                 {phase !== "forging" && (
                   <div className="reveal-sweep-host relative w-full max-w-sm">
+                    <ResultBanner won={resultMessage?.won ?? null} text={resultMessage?.text ?? ""} sub={resultMessage?.sub} />
                     {result.won && result.card ? (
                       <div className="relative flex flex-col items-center">
                         <span className="win-ring absolute left-1/2 top-24 h-40 w-40" aria-hidden />
@@ -701,12 +710,6 @@ export function TradeUpGame() {
                         <div className="crash-bust flex h-24 w-24 items-center justify-center rounded-2xl border border-red-400/30 bg-red-500/10">
                           <X className="h-10 w-10 text-red-300" />
                         </div>
-                        <p className="mt-4 font-display text-base font-bold text-white/80">
-                          {th ? "ไม่สำเร็จ" : "No upgrade"}
-                        </p>
-                        <p className="mt-1 text-xs text-white/55">
-                          {th ? "การ์ดถูกใช้ไปในรอบนี้" : "The cards went into the forge"}
-                        </p>
                       </div>
                     )}
                     {phase === "done" && (

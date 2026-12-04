@@ -15,6 +15,8 @@
     "test:videopoker": "node --experimental-strip-types --test tests/videopoker.test.mjs",
     "test:bingo": "node --experimental-strip-types --test tests/bingo.test.mjs",
     "test:fishing": "node --experimental-strip-types --test tests/fishing.test.mjs",
+    "test:game-display": "tsx --test tests/game-display.test.tsx",
+    "test:game-layout": "node --test tests/game-layout.browser.test.mjs",
     "test:guide": "node --experimental-strip-types --test tests/game-guide.test.mjs",
     "test:economy": "node --experimental-strip-types --test tests/casino-economy.test.mjs"
   },
@@ -37,6 +39,7 @@
     "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
+    "playwright": "1.65.2",
     "tailwindcss": "4.3.3",
     "tsx": "^4.23.15",
     "typescript": "^5"

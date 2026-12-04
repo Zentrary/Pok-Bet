@@ -16,7 +16,7 @@ export function PlayModeToggle({ th, hideBalance = false, disabled = false }: { 
   const demo = mode === "demo";
 
   return (
-    <div className="relative mt-3 flex flex-wrap items-center gap-2">
+    <div className="relative mt-3 flex flex-wrap items-center gap-2 max-[560px]:w-full">
       <div
         className="grid w-60 max-w-full grid-cols-2 gap-1 rounded-xl border border-white/[0.08] bg-black/30 p-1"
         role="tablist"
@@ -58,10 +58,16 @@ export function PlayModeToggle({ th, hideBalance = false, disabled = false }: { 
 
       {/* CHANGED: card-only games can hide the unrelated demo points wallet. */}
       {demo && !hideBalance && (
-        <>
-          <span className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300/25 bg-amber-300/[0.07] px-2.5 py-1.5 text-[11px] tabular-nums text-amber-100/80">
-            <Coins className="h-3.5 w-3.5 text-gold" />
-            {th ? "ยอดเดโม่" : "Demo balance"} <span className="font-display font-extrabold text-gold">{fmt(balance)}</span>
+        <div className="flex min-w-0 max-w-full items-center gap-2 max-[560px]:basis-full min-[560px]:flex-1">
+          <span
+            className="inline-flex min-w-0 items-center gap-1.5 rounded-lg border border-amber-300/25 bg-amber-300/[0.07] px-2.5 py-1.5 text-[11px] tabular-nums text-amber-100/80 max-sm:gap-1 max-sm:px-1.5"
+            title={`${th ? "ยอดเดโม่" : "Demo balance"}: ${fmt(balance)}`}
+          >
+            <Coins className="h-3.5 w-3.5 shrink-0 text-gold" />
+            <span className="sr-only">{th ? "ยอดเดโม่" : "Demo balance"}: </span>
+            <span aria-hidden className="hidden shrink-0 sm:inline">{th ? "ยอดเดโม่" : "Demo balance"}</span>
+            <span aria-hidden className="shrink-0 sm:hidden">{th ? "เดโม่" : "Demo"}</span>
+            <span className="truncate font-display font-extrabold text-gold">{fmt(balance)}</span>
           </span>
           <button
             type="button"
@@ -69,11 +75,11 @@ export function PlayModeToggle({ th, hideBalance = false, disabled = false }: { 
               sfx.click();
               refill();
             }}
-            className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-[11px] font-semibold text-white/65 transition hover:bg-white/[0.08] hover:text-white"
+            className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-[11px] font-semibold text-white/65 transition hover:bg-white/[0.08] hover:text-white"
           >
             <RotateCcw className="h-3 w-3" /> {th ? `เติม ${fmt(DEMO_START_BALANCE)}` : `Refill ${fmt(DEMO_START_BALANCE)}`}
           </button>
-        </>
+        </div>
       )}
     </div>
   );

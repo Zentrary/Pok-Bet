@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { ArcadeHistory, ArcadeLayout, BalanceLine, ResultBanner, Seg, arcadeError, useArcadeWallet } from "@/components/arcade-ui";
+import { ArcadeHistory, ArcadeLayout, BalanceLine, ResultBanner, ResultSummary, Seg, arcadeError, useArcadeWallet } from "@/components/arcade-ui";
 import { useAuth, useToast } from "@/components/providers";
 import { StakeAmountInput } from "@/components/stake-amount-input";
 import { ConfigWarning } from "@/components/stake-builder";
@@ -335,7 +335,7 @@ export function BaccaratGame() {
                 "radial-gradient(ellipse 90% 65% at 50% 0%, rgba(16,120,80,0.30), transparent 60%), radial-gradient(circle at 50% 115%, rgba(245,194,75,0.10), transparent 55%), linear-gradient(180deg, rgba(6,40,28,0.55), rgba(4,20,14,0.2))",
             }}
           />
-          <ResultBanner won={banner ? banner.won : null} text={banner?.text ?? ""} sub={banner?.sub} />
+          <ResultBanner mobileLast won={banner ? banner.won : null} text={banner?.text ?? ""} sub={banner?.sub} />
           <style>{`@keyframes bacc-deal { from { opacity: 0; transform: translateY(-16px) rotate(-4deg) scale(0.92); } to { opacity: 1; transform: none; } } .bacc-deal { animation: bacc-deal 0.34s cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }`}</style>
 
           <div className="relative mt-9 flex items-stretch gap-2 sm:mt-0 sm:gap-4">
@@ -377,6 +377,7 @@ export function BaccaratGame() {
         <>
           <Card className="flex flex-col gap-3 p-4">
             <BalanceLine balance={balance} demo={demo} th={th} />
+            <ResultSummary result={banner} className="lg:hidden" />
             <StakeAmountInput value={pointsText} onChange={setPointsText} th={th} max={maxStake} disabled={busy} />
             <div>
               <div className="mb-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-white/40">

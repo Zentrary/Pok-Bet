@@ -25,7 +25,8 @@ import { CardImage } from "@/components/card-image";
 import { PlayModeToggle } from "@/components/play-mode-toggle";
 import { StakeAmountInput } from "@/components/stake-amount-input";
 import { useDemoWallet, usePlayMode } from "@/lib/demo";
-import { UpgradeDial, type DialOutcome } from "@/components/upgrade-dial";
+import { UpgradeDial, upgradeResultMessage, type DialOutcome } from "@/components/upgrade-dial";
+import { ResultSummary } from "@/components/result-banner";
 import { sfx } from "@/lib/sound";
 import { PriceFilterBar, type PriceRange, type PriceSort } from "@/components/price-filter-bar";
 import { FilterDrawer } from "@/components/filter-drawer";
@@ -818,8 +819,7 @@ export function CardUpgradeGame() {
     // balance mid-spin and give the result away before the needle lands.
   };
 
-  // The needle landing is the result — no result panel and no "upgrade failed / cards consumed"
-  // message any more. The board just zeroes itself and the history card records the round.
+  // Reveal the outcome only after the needle lands; the board later resets as before.
   const settleAttempt = useCallback(() => {
     setPending(null);
     setRoundSettled(true);
@@ -1454,6 +1454,10 @@ export function CardUpgradeGame() {
       {/* CHANGED: one board-wide action stays in view on mobile and desktop, including safe areas. */}
       <div className="sticky bottom-0 z-40 -mx-3 mt-3 shrink-0 border-t border-white/[0.07] bg-[#0c0e14]/95 px-3 pt-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-sm sm:-mx-4 sm:px-4 lg:mx-0 lg:border-0 lg:bg-transparent lg:px-0 lg:pb-0">
         <div className="mx-auto w-full lg:max-w-[340px]">
+          <ResultSummary
+            result={roundSettled && dialOutcome ? upgradeResultMessage(dialOutcome.success, dialOutcome.multiplier, th) : null}
+            className="mb-2 lg:hidden"
+          />
           <Button
             className="w-full"
             variant="gold"

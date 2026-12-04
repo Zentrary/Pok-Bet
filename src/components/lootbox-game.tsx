@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, Coins, FlaskConical, Gift, PackageOpen, Sparkles } from "lucide-react";
-import { ArcadeHistory, ResultBanner, arcadeError, useArcadeWallet } from "@/components/arcade-ui";
+import { ArcadeHistory, ResultBanner, ResultSummary, arcadeError, useArcadeWallet } from "@/components/arcade-ui";
 import { PlayModeToggle } from "@/components/play-mode-toggle";
 import { useAuth, useToast } from "@/components/providers";
 import { ConfigWarning } from "@/components/stake-builder";
@@ -490,9 +490,8 @@ export function LootboxGame({ slug, initialName }: { slug: string; initialName?:
               className="pointer-events-none absolute inset-0"
               style={{ background: "radial-gradient(circle at 50% 0%, rgba(124,92,255,0.16), transparent 55%), radial-gradient(circle at 50% 120%, rgba(245,194,75,0.08), transparent 55%)" }}
             />
-            {/* a batch already shows every box and its own summary line — the floating banner
-                would just sit on top of the first reel */}
-            <ResultBanner won={lanes.length > 1 ? null : banner ? banner.won : null} text={banner?.text ?? ""} sub={banner?.sub} />
+            {/* For a batch, put the result beside its summary below the reels. */}
+            <ResultBanner className="px-3 pt-3" won={lanes.length > 1 ? null : banner ? banner.won : null} text={banner?.text ?? ""} sub={banner?.sub} />
 
             {/* CHANGED (Round 73): one full-width reel per box, stacked top to bottom and labelled
                 "กล่องที่ N" — no more half-size side-by-side lanes, so a 5-box batch reads exactly
@@ -590,6 +589,7 @@ export function LootboxGame({ slug, initialName }: { slug: string; initialName?:
                 opening 5 boxes at once shows all five drops instead of only the last spin. */}
             {batch.length > 1 && (
               <div className="relative border-t border-white/[0.06] px-4 py-3">
+                <ResultBanner won={banner?.won ?? null} text={banner?.text ?? ""} sub={banner?.sub} />
                 <div className="flex flex-wrap items-center gap-1.5">
                   {batch.map((item, i) => {
                     const info = rarityInfo(item.rarity);
@@ -636,6 +636,7 @@ export function LootboxGame({ slug, initialName }: { slug: string; initialName?:
                 </span>
                 <span className="font-mono text-sm font-bold tabular-nums text-white">{balance === null ? "…" : fmt(balance)}</span>
               </div>
+              <ResultSummary result={banner} className="lg:hidden" />
               {(demo || profile) && config.lootbox_enabled && !configLoading && (
                 <>
                   <div className="flex items-center justify-between gap-2">

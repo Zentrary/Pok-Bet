@@ -69,6 +69,10 @@ npm run dev                  # http://localhost:3000
 | `npm run build` | สร้าง production build |
 | `npm run start` | รัน production build |
 | `npm run lint` | ตรวจ ESLint |
+| `npm run test:game-display` | ตรวจคอมโพเนนต์แสดงผลและพิกัดเกม |
+| `npm run test:game-layout` | ตรวจผลเกมและเลย์เอาต์บนเบราว์เซอร์ |
+
+สำหรับเทสต์เลย์เอาต์ ให้ติดตั้ง Chromium ด้วย `npx playwright install chromium` แล้วเปิด `npm run dev` ก่อนรัน `npm run test:game-layout` (ตั้ง `TEST_BASE_URL` ได้หากใช้พอร์ตอื่น) เทสต์ใช้โหมดเดโม่และจำลอง Supabase REST/auth โดยไม่ทำรายการเงินจริง
 
 บัญชีแอดมินสำหรับเข้าระบบหลังบ้านดูได้ใน [คู่มือแอดมิน](docs/ADMIN-GUIDE.md)
 

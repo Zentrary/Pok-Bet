@@ -48,6 +48,8 @@ test("the brand always leads and the page name always follows", () => {
   assert.equal(tabTitleFor("/games/crash", "th"), "TCGBet | แครช");
   assert.equal(pageTitleFor("/", "th"), "แพลตฟอร์มเปิดซองการ์ดออนไลน์");
   assert.equal(pageTitleFor("/", "en"), "Online card-pack platform");
+  assert.equal(tabTitleFor("/account/game-guide", "en"), "TCGBet | Game guide");
+  assert.equal(tabTitleFor("/account/game-guide", "th"), "TCGBet | คู่มือเกม");
   // never the old "Crash | TCGBet" shape, never a dangling separator
   for (const route of appRoutes()) {
     const title = tabTitleFor(route, "th");

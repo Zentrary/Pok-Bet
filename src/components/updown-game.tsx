@@ -305,7 +305,7 @@ export function UpDownGame() {
       stage={
         <div className="relative flex min-h-[32rem] flex-col items-center justify-center overflow-hidden px-4 py-8 sm:px-8">
           <div className="pointer-events-none absolute inset-0" style={{ background: "radial-gradient(circle at 50% 28%, #38bdf814, transparent 55%)" }} />
-          <ResultBanner won={banner ? banner.won : null} text={banner?.text ?? ""} sub={banner?.sub} />
+          <ResultBanner mobileLast won={banner ? banner.won : null} text={banner?.text ?? ""} sub={banner?.sub} />
 
           <div className="flex items-center gap-4 sm:gap-6">
             {dice.map((value, index) => (
@@ -486,6 +486,7 @@ export function UpDownGame() {
       }
       mobileBar={
         <MobilePlayBar
+          result={banner}
           label={removeMode ? (th ? "แตะช่องเพื่อถอนชิป" : "Tap a spot to remove") : th ? "เดิมพันรวม" : "Total stake"}
           value={`${fmt(total)} · ${fmt(activeChip)}`}
           actionLabel={rolling ? (th ? "กำลังทอย…" : "Rolling…") : result !== null && total > 0 ? (th ? "ทอยอีกครั้ง" : "Roll again") : th ? "ทอยลูกเต๋า" : "Roll dice"}

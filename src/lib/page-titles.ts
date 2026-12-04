@@ -71,6 +71,7 @@ const RULES: Rule[] = [
   { pattern: /^\/register$/, th: "สมัครสมาชิก", en: "Create account" },
 
   { pattern: /^\/account$/, th: "บัญชีของฉัน", en: "My account" },
+  { pattern: /^\/account\/game-guide$/, th: "คู่มือเกม", en: "Game guide" },
   { pattern: /^\/account\/vault$/, th: "คลังการ์ด", en: "My vault" },
   { pattern: /^\/account\/history$/, th: "ประวัติการเล่น", en: "Play history" },
   { pattern: /^\/account\/pokedex$/, th: "ความคืบหน้าคอลเลกชัน", en: "Collection progress" },

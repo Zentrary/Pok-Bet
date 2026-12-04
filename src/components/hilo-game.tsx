@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { ArrowDown, ArrowUp, HandCoins } from "lucide-react";
-import { ArcadeHistory, ArcadeLayout, BalanceLine, ResultBanner, arcadeError, useArcadeWallet } from "@/components/arcade-ui";
+import { RankCard, RANKS } from "@/components/hilo-card";
+import { ArcadeHistory, ArcadeLayout, BalanceLine, ResultBanner, ResultSummary, arcadeError, useArcadeWallet } from "@/components/arcade-ui";
 import { useAuth, useToast } from "@/components/providers";
 import { StakeAmountInput } from "@/components/stake-amount-input";
 import { ConfigWarning } from "@/components/stake-builder";
@@ -26,9 +27,6 @@ import { cn, fmt, uid } from "@/lib/utils";
  * tcg_arcade_rounds (rank kept in the secret state, chain in public progress).
  * The demo runs the identical maths locally.
  */
-
-const RANKS = ["2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K", "A"];
-const SUITS = ["♠", "♥", "♦", "♣"];
 
 type Progress = { rank: number; streak: number; multiplier: number; history: number[]; suits?: number[]; bust?: boolean };
 type View = {
@@ -66,54 +64,6 @@ function suitAt(p: Progress, i: number) {
 function appendCard(p: Progress, card: { rank: number; suit: number }): Progress {
   const suits = p.suits ?? p.history.map((r, i) => legacySuit(r, i));
   return { ...p, rank: card.rank, history: [...p.history, card.rank], suits: [...suits, card.suit] };
-}
-
-function RankCard({ rank, suit: suitIndex, bust, small }: { rank: number; suit: number; bust?: boolean; small?: boolean }) {
-  const suit = SUITS[suitIndex % 4];
-  const red = suit === "♥" || suit === "♦";
-  const hp = (rank + 2) * 10;
-  const hot = rank >= 11;
-  const warm = rank >= 8 && rank < 11;
-  return (
-    <div
-      className={cn(
-        "relative flex flex-col justify-between overflow-hidden rounded-xl border bg-gradient-to-br from-[#fdfcf8] to-[#d9d4e8] text-[#241f3a] shadow-[0_14px_30px_-12px_rgba(0,0,0,0.7)]",
-        hot ? "border-gold" : warm ? "border-violet/70" : "border-white/40",
-        small ? "h-16 w-11 p-1.5" : "h-44 w-32 p-3 sm:h-52 sm:w-40 sm:p-4",
-        bust && "outline outline-2 outline-red-400",
-      )}
-      style={{ animation: small ? undefined : "hilo-deal 0.45s cubic-bezier(0.2, 0.9, 0.3, 1.2)" }}
-    >
-      <div className="flex items-start justify-between">
-        <div className={cn("font-display font-black leading-none", small ? "text-sm" : "text-3xl sm:text-4xl", red ? "text-red-500" : "text-[#241f3a]")}>
-          {RANKS[rank]}
-          <div className={small ? "text-[10px]" : "text-lg"}>{suit}</div>
-        </div>
-        {!small && (
-          <div className="rounded-md bg-[#241f3a] px-1.5 py-0.5 font-mono text-[10px] font-bold text-gold">
-            HP {hp}
-          </div>
-        )}
-      </div>
-      <div className={cn("self-center", small ? "text-base" : "text-6xl sm:text-7xl", red ? "text-red-400" : "text-[#3a3358]")}>
-        {suit}
-      </div>
-      {!small && (
-        <div>
-          <div className="flex justify-between font-mono text-[9px] font-bold text-[#241f3a]/60">
-            <span>HP</span>
-            <span>{hp}/150</span>
-          </div>
-          <div className="mt-0.5 h-1.5 overflow-hidden rounded-full bg-[#241f3a]/15">
-            <div
-              className={cn("h-full rounded-full", hp >= 130 ? "bg-gold" : hp >= 90 ? "bg-violet" : "bg-emerald-500")}
-              style={{ width: `${(hp / 150) * 100}%` }}
-            />
-          </div>
-        </div>
-      )}
-    </div>
-  );
 }
 
 export function HiloGame() {
@@ -379,14 +329,13 @@ export function HiloGame() {
             className="pointer-events-none absolute inset-0"
             style={{ background: "radial-gradient(circle at 50% 40%, #7c5cff14, transparent 58%)" }}
           />
-          <ResultBanner won={banner ? banner.won : null} text={banner?.text ?? ""} sub={banner?.sub} />
-          <style>{`@keyframes hilo-deal { from { opacity: 0; transform: rotateY(70deg) translateY(10px); } to { opacity: 1; transform: none; } }`}</style>
+          <style>{`@keyframes hilo-deal { from { opacity: 0; transform: rotateY(70deg) translateY(10px); } to { opacity: 1; transform: none; } } @media (prefers-reduced-motion: reduce) { .hilo-card-deal { animation: none !important; } }`}</style>
 
           {progress ? (
             <div key={`${progress.history.length}-${rank}`} className="flex flex-col items-center">
               <RankCard rank={rank} suit={suitAt(progress, Math.max(0, progress.history.length - 1))} bust={status === "busted"} />
               <div className="mt-3 font-mono text-xs text-white/45">
-                {RANKS[rank]} · HP {(rank + 2) * 10}
+                {RANKS[rank]}
                 {status === "busted" && <span className="text-red-300"> · {th ? "ใบที่ทำแตก" : "the bust card"}</span>}
               </div>
               {notice && status === "alive" && (
@@ -400,6 +349,9 @@ export function HiloGame() {
               {th ? "ยังไม่มีไพ่\nเริ่มรอบเพื่อจั่ว" : "No card yet — start a round"}
             </div>
           )}
+
+          {/* Keep the outcome next to the card and near the guess buttons on phones. */}
+          <ResultBanner className="mt-4 mb-0" won={banner ? banner.won : null} text={banner?.text ?? ""} sub={banner?.sub} />
 
           {status === "alive" && (
             <div className="mt-6 grid w-full max-w-md grid-cols-2 gap-2.5">
@@ -461,6 +413,7 @@ export function HiloGame() {
         <>
           <Card className="flex flex-col gap-3 p-4">
             <BalanceLine balance={balance} demo={demo} th={th} />
+            <ResultSummary result={banner} className="lg:hidden" />
             {status === "alive" ? (
               <>
                 <div className="rounded-xl border border-white/[0.07] bg-black/25 px-3 py-2.5 text-sm text-white/60">

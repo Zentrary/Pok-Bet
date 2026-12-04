@@ -1,7 +1,8 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
-import { useId, useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { Crosshair, Sparkles, Waves } from "lucide-react";
 import { ArcadeHistory, ArcadeLayout, BalanceLine, MobilePlayBar, ResultBanner, arcadeError, useArcadeWallet } from "@/components/arcade-ui";
 import { useAuth, useToast } from "@/components/providers";
@@ -18,6 +19,14 @@ import {
   type FishRarity,
   type FishSpecies,
 } from "@/lib/fishing";
+import {
+  AQUARIUM_CANNON_Y as CANNON_Y,
+  AQUARIUM_HEIGHT as H,
+  AQUARIUM_WIDTH as W,
+  aquariumCannonAngle,
+  aquariumPointFromPointer,
+  nearestAquariumFish,
+} from "@/lib/fishing-display";
 import { useDemoWallet, usePlayMode } from "@/lib/demo";
 import { useI18n } from "@/lib/i18n";
 import { sfx } from "@/lib/sound";
@@ -43,20 +52,15 @@ type Shot = {
   key: number;
   x: number;
   y: number;
-  speciesId: string;
   resolved: boolean;
   hit?: boolean;
-  payout?: number;
-  multiplier?: number;
 };
 
 type PendingShot = { idem: string; speciesId: string; stake: number };
 
 type SessionStats = { shots: number; hits: number; wagered: number; returned: number };
 
-const W = 960;
-const H = 540;
-const POPULATION = 12;
+const POPULATION = 10;
 const RARITY_COLOR: Record<FishRarity, string> = {
   common: "#a7b0c0",
   uncommon: "#34d399",
@@ -87,16 +91,20 @@ function makeFish(key: number, speciesId?: string, x?: number): AquariumFish {
 }
 
 function initialFish(): AquariumFish[] {
-  // One of every species on first paint, then the weighted cosmetic spawner.
-  const order = ["sardine", "clown", "puffer", "turtle", "ray", "shark", "whale", "dragon", "sardine", "clown", "puffer", "turtle"];
+  // Start with one of each species, spread out to keep targets and labels legible.
+  const order = ["sardine", "clown", "puffer", "turtle", "ray", "shark", "whale", "dragon", "sardine", "clown"];
+  const positions = [
+    [100, 90], [330, 110], [580, 85], [790, 190], [170, 235],
+    [470, 235], [700, 335], [350, 360], [95, 365], [870, 75],
+  ];
   return order.map((id, index) => {
     const species = FISH_BY_ID[id];
     const dir: 1 | -1 = index % 2 === 0 ? 1 : -1;
-    const baseY = 70 + ((index * 61) % 300);
+    const [x, baseY] = positions[index];
     return {
       key: index + 1,
       speciesId: id,
-      x: 90 + ((index * 157) % 780),
+      x,
       y: baseY,
       baseY,
       dir,
@@ -117,110 +125,6 @@ function advanceFish(fish: AquariumFish[], dt: number, now: number, reduced: boo
     next.push({ ...item, x, y });
   }
   return next;
-}
-
-function FishArt({ species }: { species: FishSpecies }) {
-  const rawId = useId();
-  const gid = `fg${rawId.replace(/:/g, "")}`;
-  const body = `url(#${gid})`;
-  const common = {
-    stroke: "rgba(0,0,0,0.22)",
-    strokeWidth: 1.2,
-    strokeLinejoin: "round" as const,
-  };
-
-  return (
-    <svg viewBox="0 0 120 70" className="h-full w-full overflow-visible" aria-hidden>
-      <defs>
-        <linearGradient id={gid} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor={species.color} />
-          <stop offset="100%" stopColor={species.accent} />
-        </linearGradient>
-      </defs>
-      {species.id === "ray" ? (
-        <>
-          <path d="M18 36 Q48 2 108 27 L114 35 L103 43 Q51 70 18 38 Z" fill={body} {...common} />
-          <path d="M20 37 Q2 42 0 60" fill="none" stroke={species.accent} strokeWidth="3" strokeLinecap="round" />
-          <path d="M44 20 Q58 35 45 51" fill="none" stroke="#ffffff55" strokeWidth="2" />
-          <circle cx="91" cy="29" r="3.2" fill="#081018" />
-          <circle cx="92" cy="28" r="1" fill="white" />
-        </>
-      ) : species.id === "turtle" ? (
-        <>
-          <ellipse cx="30" cy="20" rx="16" ry="8" fill={body} transform="rotate(-28 30 20)" {...common} />
-          <ellipse cx="31" cy="51" rx="16" ry="8" fill={body} transform="rotate(28 31 51)" {...common} />
-          <ellipse cx="84" cy="18" rx="15" ry="7" fill={body} transform="rotate(26 84 18)" {...common} />
-          <ellipse cx="84" cy="53" rx="15" ry="7" fill={body} transform="rotate(-26 84 53)" {...common} />
-          <ellipse cx="59" cy="35" rx="40" ry="27" fill={body} {...common} />
-          <ellipse cx="59" cy="35" rx="31" ry="20" fill="none" stroke="#bbf7d088" strokeWidth="2" strokeDasharray="5 4" />
-          <circle cx="103" cy="35" r="12" fill={body} {...common} />
-          <circle cx="107" cy="31" r="2.8" fill="#081018" />
-          <path d="M18 35 L4 23 Q8 36 4 49 Z" fill={body} {...common} />
-        </>
-      ) : (
-        <>
-          <path d={species.id === "puffer" ? "M25 35 L5 19 Q10 35 5 52 Z" : "M25 35 L3 10 Q10 35 3 61 Z"} fill={body} {...common} />
-          <ellipse
-            cx={species.id === "shark" || species.id === "whale" || species.id === "dragon" ? 62 : 60}
-            cy="35"
-            rx={species.id === "puffer" ? 34 : species.id === "sardine" ? 47 : species.id === "shark" || species.id === "dragon" ? 48 : 42}
-            ry={species.id === "puffer" ? 29 : species.id === "sardine" ? 16 : species.id === "whale" ? 27 : 24}
-            fill={body}
-            {...common}
-          />
-          {species.id === "shark" && (
-            <>
-              <path d="M50 13 L65 0 L74 15 Z" fill={body} {...common} />
-              <path d="M52 55 L67 68 L76 53 Z" fill={body} {...common} />
-              <path d="M76 44 L85 49 L92 43 L98 49 L105 43" fill="none" stroke="white" strokeWidth="2" />
-            </>
-          )}
-          {species.id === "clown" && (
-            <>
-              <path d="M42 13 Q34 35 42 57" fill="none" stroke="#fff7ed" strokeWidth="7" />
-              <path d="M70 12 Q62 35 70 58" fill="none" stroke="#fff7ed" strokeWidth="6" />
-            </>
-          )}
-          {species.id === "puffer" && (
-            <>
-              {Array.from({ length: 10 }, (_, i) => {
-                const angle = (i / 10) * Math.PI * 2;
-                const x1 = 60 + Math.cos(angle) * 31;
-                const y1 = 35 + Math.sin(angle) * 27;
-                const x2 = 60 + Math.cos(angle) * 40;
-                const y2 = 35 + Math.sin(angle) * 36;
-                return <line key={i} x1={x1} y1={y1} x2={x2} y2={y2} stroke={species.accent} strokeWidth="2.5" strokeLinecap="round" />;
-              })}
-              <circle cx="49" cy="28" r="3" fill="#713f1266" />
-              <circle cx="70" cy="45" r="3.5" fill="#713f1266" />
-            </>
-          )}
-          {species.id === "whale" && (
-            <>
-              <path d="M49 14 Q44 2 54 0 Q61 8 59 15" fill="none" stroke="#bae6fd" strokeWidth="3" strokeLinecap="round" />
-              <path d="M52 56 L66 68 L76 54 Z" fill={body} {...common} />
-              <path d="M36 44 Q62 58 90 44" fill="none" stroke="#fff3bf88" strokeWidth="2" />
-            </>
-          )}
-          {species.id === "dragon" && (
-            <>
-              <path d="M75 13 L81 0 L88 14 M51 13 L60 1 L67 15" fill={body} {...common} />
-              <path d="M44 52 Q58 69 76 53 M31 45 Q45 62 55 49" fill="none" stroke={species.accent} strokeWidth="5" strokeLinecap="round" />
-              <path d="M96 39 Q111 43 114 54 M95 44 Q108 38 115 29" fill="none" stroke="#fb7185" strokeWidth="2.5" strokeLinecap="round" />
-              <path d="M44 18 L53 8 L59 20 L71 8 L78 19" fill={species.accent} opacity="0.85" />
-            </>
-          )}
-          {species.id === "sardine" && <path d="M29 31 Q61 25 97 31" fill="none" stroke="#e0f2fe" strokeWidth="3" opacity="0.8" />}
-          <path d={species.id === "whale" ? "M54 56 L61 66 L73 55 Z" : "M51 55 L61 66 L73 53 Z"} fill={body} opacity="0.85" />
-          <circle cx={species.id === "shark" || species.id === "dragon" ? 94 : 89} cy={species.id === "sardine" ? 29 : 27} r={species.id === "whale" ? 3.8 : 3.2} fill="#071019" />
-          <circle cx={species.id === "shark" || species.id === "dragon" ? 95 : 90} cy={species.id === "sardine" ? 28 : 26} r="1.1" fill="white" />
-          {species.id !== "shark" && species.id !== "dragon" && (
-            <path d={`M${species.id === "puffer" ? 91 : 96} 41 Q101 45 106 40`} fill="none" stroke="#082f4988" strokeWidth="1.8" strokeLinecap="round" />
-          )}
-        </>
-      )}
-    </svg>
-  );
 }
 
 function AquariumFishButton({
@@ -245,24 +149,36 @@ function AquariumFishButton({
       disabled={disabled}
       onClick={() => onFire(fish)}
       className={cn(
-        "group absolute cursor-crosshair rounded-full outline-none transition-[filter,opacity] duration-200",
-        "hover:brightness-125 focus-visible:ring-2 focus-visible:ring-cyan-200 disabled:cursor-default disabled:brightness-75",
+        "group absolute z-10 min-h-11 cursor-crosshair rounded-full outline-none transition-[filter,opacity] duration-200",
+        "hover:brightness-125 focus-visible:ring-2 focus-visible:ring-cyan-200 disabled:cursor-default",
         fish.caught && "pointer-events-none opacity-0",
       )}
       style={{
         left: `${(fish.x / W) * 100}%`,
         top: `${(fish.y / H) * 100}%`,
-        width: `${(species.size / W) * 100}%`,
-        transform: `translate(-50%, -50%) scaleX(${fish.dir})`,
+        width: `max(56px, ${(species.size * 1.25 / W) * 100}%)`,
+        transform: "translate(-50%, -50%)",
       }}
     >
-      <span className="block aspect-[120/70] w-full drop-shadow-[0_8px_10px_rgba(0,0,0,0.45)]">
-        <FishArt species={species} />
+      <span className="flex aspect-[120/70] min-h-11 w-full items-center justify-center" style={{ transform: `scaleX(${fish.dir})` }}>
+        <Image
+          src={`/games/fish/${species.id}.webp`}
+          alt=""
+          width={512}
+          height={300}
+          unoptimized
+          draggable={false}
+          className={cn(
+            "fish-swim h-full w-full object-contain drop-shadow-[0_5px_5px_rgba(1,22,30,0.45)]",
+            species.rarity === "legendary" && "drop-shadow-[0_0_8px_rgba(131,245,219,0.45)]",
+          )}
+        />
       </span>
       <span
-        className="pointer-events-none absolute left-1/2 top-[-1.15rem] whitespace-nowrap rounded-full border bg-[#04121ddd] px-1.5 py-0.5 font-mono text-[8px] font-black leading-none opacity-80 shadow-sm transition group-hover:opacity-100"
-        style={{ borderColor: `${RARITY_COLOR[species.rarity]}66`, color: RARITY_COLOR[species.rarity], transform: `translateX(-50%) scaleX(${fish.dir})` }}
+        className="pointer-events-none absolute left-1/2 top-[-0.8rem] -translate-x-1/2 whitespace-nowrap rounded-full border bg-[#061c26] px-2 py-1 font-mono text-[9px] font-bold leading-none text-white shadow-md sm:text-[10px]"
+        style={{ borderColor: `${RARITY_COLOR[species.rarity]}99` }}
       >
+        <span className="mr-1 inline-block h-1.5 w-1.5 rounded-full align-middle" style={{ backgroundColor: RARITY_COLOR[species.rarity] }} />
         {species.multiplier}× · {catchPct}%
       </span>
     </button>
@@ -290,12 +206,27 @@ export function FishingGame() {
   const [session, setSession] = useState<SessionStats>({ shots: 0, hits: 0, wagered: 0, returned: 0 });
   const [reduced, setReduced] = useState(false);
   const [retryPending, setRetryPending] = useState(false);
+  const [waterSize, setWaterSize] = useState({ width: W, height: H });
 
+  const waterRef = useRef<HTMLDivElement>(null);
   const fishesRef = useRef<AquariumFish[]>([]);
   const keyRef = useRef(100);
   const firingRef = useRef(false);
   const pendingRef = useRef<PendingShot | null>(null);
   const cleanupRef = useRef<number[]>([]);
+
+  // Coordinates are normalised to W × H; the rendered water can be taller or
+  // narrower. Use its actual dimensions for aiming on every screen size.
+  useEffect(() => {
+    const water = waterRef.current;
+    if (!water) return;
+    const observer = new ResizeObserver(([entry]) => {
+      const { width, height } = entry.contentRect;
+      if (width > 0 && height > 0) setWaterSize({ width, height });
+    });
+    observer.observe(water);
+    return () => observer.disconnect();
+  }, []);
 
   useEffect(() => {
     const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -320,7 +251,10 @@ export function FishingGame() {
         painted = now;
         let next = advanceFish(fishesRef.current, dt, now, reduced);
         if (next.length < POPULATION && now >= nextSpawn) {
-          next = [...next, makeFish(keyRef.current++)];
+          // With motion reduced fish do not swim in from outside the screen.
+          // Spawn replacements inside the water so targets never run out.
+          const spawnX = reduced ? 90 + Math.random() * (W - 180) : undefined;
+          next = [...next, makeFish(keyRef.current++, undefined, spawnX)];
           nextSpawn = now + 450 + Math.random() * 700;
         }
         fishesRef.current = next;
@@ -380,9 +314,7 @@ export function FishingGame() {
   const finishShot = (species: FishSpecies, shotStake: number, hit: boolean, payout: number, targetKey: number, serverBalance?: number) => {
     pendingRef.current = null;
     setRetryPending(false);
-    setShot((current) =>
-      current ? { ...current, resolved: true, hit, payout, multiplier: hit ? species.multiplier : 0 } : current,
-    );
+    setShot((current) => (current ? { ...current, resolved: true, hit } : current));
     if (hit) {
       sfx.catch();
       fishesRef.current = fishesRef.current.map((fish) =>
@@ -433,7 +365,7 @@ export function FishingGame() {
     setBusy(true);
     setBanner(null);
     setAim({ x: target.x, y: target.y });
-    setShot({ key: Date.now(), x: target.x, y: target.y, speciesId: species.id, resolved: false });
+    setShot({ key: Date.now(), x: target.x, y: target.y, resolved: false });
     sfx.shot();
 
     if (demo) {
@@ -503,24 +435,14 @@ export function FishingGame() {
   const onPointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
     if (firingRef.current) return;
     const rect = event.currentTarget.getBoundingClientRect();
-    setAim({
-      x: ((event.clientX - rect.left) / rect.width) * W,
-      y: ((event.clientY - rect.top) / rect.height) * H,
-    });
+    setAim(aquariumPointFromPointer({ x: event.clientX, y: event.clientY }, rect));
   };
 
-  const cannonAngle = (Math.atan2(aim.y - 500, aim.x - W / 2) * 180) / Math.PI + 90;
-  const shotSpecies = shot ? FISH_BY_ID[shot.speciesId] : null;
+  const cannonAngle = aquariumCannonAngle(aim, waterSize);
   const canShoot = canPlay && !busy;
   const fireNearest = () => {
     if (!canShoot) return;
-    const candidates = fishesRef.current.filter((fish) => !fish.caught);
-    const target = candidates.reduce<AquariumFish | null>((closest, fish) => {
-      if (!closest) return fish;
-      const currentDistance = (fish.x - aim.x) ** 2 + (fish.y - aim.y) ** 2;
-      const closestDistance = (closest.x - aim.x) ** 2 + (closest.y - aim.y) ** 2;
-      return currentDistance < closestDistance ? fish : closest;
-    }, null);
+    const target = nearestAquariumFish(fishesRef.current, aim, waterSize);
     if (target) void fire(target);
   };
 
@@ -532,143 +454,139 @@ export function FishingGame() {
           ? "แตะปลาเพื่อเลือกเป้า · ผลจับสุ่มตามเปอร์เซ็นต์ของปลา ไม่ใช่ข้อผิดพลาดจากการแตะ"
           : "Tap a fish to choose a target · catches are random at the fish’s shown odds, not pointer errors"
       }
+      fillStage
       stage={
-        <div
-          className="relative h-[430px] w-full overflow-hidden sm:h-[520px] lg:h-[570px]"
-          onPointerMove={onPointerMove}
-          style={{
-            background:
-              "linear-gradient(180deg, rgba(3,32,56,0.28) 0%, rgba(2,20,39,0.55) 55%, rgba(1,8,20,0.9) 100%), url('/games/fishing-reef.jpg') center/cover no-repeat, linear-gradient(180deg,#075985,#082f49 60%,#020617)",
-          }}
-        >
-          <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_50%_-10%,rgba(125,211,252,0.3),transparent_58%)]" />
-          <div className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-[#d6b25e22] to-transparent" />
-          <div className="pointer-events-none absolute inset-0 opacity-50">
-            {Array.from({ length: 14 }, (_, i) => (
-              <span
-                key={i}
-                className="fish-bubble absolute rounded-full border border-cyan-100/30 bg-cyan-100/10"
-                style={{
-                  left: `${(i * 71) % 100}%`,
-                  bottom: `${(i * 37) % 70}%`,
-                  width: `${4 + (i % 4) * 3}px`,
-                  height: `${4 + (i % 4) * 3}px`,
-                  animationDelay: `${(i % 7) * 0.7}s`,
-                  animationDuration: `${6 + (i % 5)}s`,
-                }}
+        <div className="relative flex min-h-[430px] w-full flex-col overflow-hidden bg-[#061e27] sm:min-h-[520px] lg:min-h-[570px]" data-aquarium-stage>
+          {/* A dedicated status rail keeps the result away from fish and the cannon. */}
+          <div className="relative z-20 flex min-h-[108px] items-center justify-between gap-2 border-b border-cyan-100/15 bg-[#061e27] px-3 py-2 sm:min-h-[68px] sm:px-4">
+            <div className="flex min-w-0 flex-1 items-center gap-2.5">
+              <span className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-cyan-200/25 bg-cyan-300/10 text-cyan-200 min-[361px]:flex">
+                <Crosshair className="h-4 w-4" />
+              </span>
+              <div>
+                <div className="text-xs font-bold text-cyan-50">{th ? "แตะปลาเพื่อยิง" : "Tap a fish to fire"}</div>
+                <div className="mt-0.5 text-[11px] text-cyan-100/80">
+                  <span className="font-mono font-bold text-white">{fmt(stake)}</span> {th ? "พอยต์/นัด" : "points per shot"}
+                </div>
+              </div>
+            </div>
+            {banner ? (
+              <ResultBanner compact className="w-auto max-w-[68%] min-[361px]:max-w-[60%] sm:max-w-[48%]" won={banner.won} text={banner.text} sub={banner.sub} />
+            ) : (
+              <div className="max-w-[48%] shrink-0 text-right text-[10px] font-semibold text-cyan-100/70">{th ? "เลือกเป้าหมายในทะเล" : "Choose a target"}</div>
+            )}
+          </div>
+
+          <div
+            ref={waterRef}
+            data-aquarium-water
+            className="relative min-h-[360px] w-full flex-1 overflow-hidden"
+            onPointerMove={onPointerMove}
+            style={{
+              background:
+                "linear-gradient(180deg, rgba(0,28,38,0.06), rgba(0,22,30,0.16)), url('/games/fish/reef.webp') center/cover no-repeat, #064552",
+            }}
+          >
+            <div className="fish-water-light pointer-events-none absolute inset-0" aria-hidden />
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-[#021820]/45 to-transparent" aria-hidden />
+            <div className="pointer-events-none absolute inset-0 opacity-60" aria-hidden>
+              {Array.from({ length: 14 }, (_, i) => (
+                <span
+                  key={i}
+                  className="fish-bubble absolute rounded-full border border-cyan-100/40 bg-cyan-100/10"
+                  style={{
+                    left: `${(i * 71) % 100}%`,
+                    bottom: `${(i * 37) % 70}%`,
+                    width: `${3 + (i % 4) * 3}px`,
+                    height: `${3 + (i % 4) * 3}px`,
+                    animationDelay: `${(i % 7) * 0.7}s`,
+                    animationDuration: `${7 + (i % 5)}s`,
+                  }}
+                />
+              ))}
+            </div>
+
+            {fishes.map((fish) => (
+              <AquariumFishButton
+                key={fish.key}
+                fish={fish}
+                species={speciesFor(fish.speciesId)}
+                th={th}
+                disabled={!canShoot}
+                onFire={fire}
               />
             ))}
-          </div>
 
-          <div className="pointer-events-none absolute left-3 top-3 z-10 flex items-center gap-2 rounded-full border border-cyan-100/15 bg-[#02142699] px-3 py-1.5 text-[10px] font-semibold text-cyan-50/70 backdrop-blur-sm sm:left-4 sm:top-4">
-            <Crosshair className="h-3.5 w-3.5 text-cyan-300" />
-            {th ? "แตะปลาเพื่อยิง" : "Tap a fish to fire"}
-            <span className="text-white/25">·</span>
-            <span className="font-mono text-cyan-200">{fmt(stake)}</span>
-            <span>{th ? "พอยต์/นัด" : "per shot"}</span>
-          </div>
-
-          <ResultBanner won={banner ? banner.won : null} text={banner?.text ?? ""} sub={banner?.sub} />
-
-          {fishes.map((fish) => (
-            <AquariumFishButton
-              key={fish.key}
-              fish={fish}
-              species={speciesFor(fish.speciesId)}
-              th={th}
-              disabled={!canShoot}
-              onFire={fire}
-            />
-          ))}
-
-          {shot && (
-            <svg className="pointer-events-none absolute inset-0 z-20 h-full w-full" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden>
-              <line
-                key={`line-${shot.key}`}
-                x1={W / 2}
-                y1={493}
-                x2={shot.x}
-                y2={shot.y}
-                stroke={shot.resolved ? (shot.hit ? "#fde68a" : "#94a3b8") : "#a5f3fc"}
-                strokeWidth="3"
-                strokeLinecap="round"
-                className="fish-shot-line"
-              />
-              <circle
-                key={`net-${shot.key}`}
-                cx={shot.x}
-                cy={shot.y}
-                r="38"
-                fill="none"
-                stroke={shot.resolved ? (shot.hit ? "#fbbf24" : "#94a3b8") : "#cffafe"}
-                strokeWidth="3"
-                strokeDasharray="6 5"
-                className={shot.resolved ? "fish-net-open" : "fish-net"}
-              />
-            </svg>
-          )}
-
-          {shot?.resolved && (
-            <div
-              className="pointer-events-none absolute z-30 -translate-x-1/2 -translate-y-1/2 text-center"
-              style={{ left: `${(shot.x / W) * 100}%`, top: `${(shot.y / H) * 100}%` }}
-            >
-              {shot.hit && (
-                <div className="relative">
-                  {Array.from({ length: 10 }, (_, i) => {
+            {shot && (
+              <>
+                <svg className="pointer-events-none absolute inset-0 z-20 h-full w-full" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden>
+                  <line
+                    key={`line-${shot.key}`}
+                    x1={W / 2}
+                    y1={CANNON_Y}
+                    x2={shot.x}
+                    y2={shot.y}
+                    stroke={shot.resolved ? (shot.hit ? "#fde68a" : "#cbd5e1") : "#a5f3fc"}
+                    strokeWidth="3"
+                    vectorEffect="non-scaling-stroke"
+                    strokeLinecap="round"
+                    className="fish-shot-line"
+                  />
+                </svg>
+                <div
+                  className="pointer-events-none absolute z-20 -translate-x-1/2 -translate-y-1/2"
+                  style={{ left: `${(shot.x / W) * 100}%`, top: `${(shot.y / H) * 100}%` }}
+                  aria-hidden
+                >
+                  <span
+                    key={`net-${shot.key}`}
+                    className={cn(
+                      "block h-16 w-16 rounded-full border-2 border-dashed shadow-[0_0_20px_rgba(165,243,252,0.5)]",
+                      shot.resolved ? "fish-net-open" : "fish-net",
+                      shot.resolved && shot.hit ? "border-amber-200" : "border-cyan-100",
+                    )}
+                  />
+                  {shot.resolved && shot.hit && Array.from({ length: 10 }, (_, i) => {
                     const angle = (i / 10) * Math.PI * 2;
                     return (
                       <span
                         key={i}
-                        className="spark absolute left-1/2 top-1/2 h-2.5 w-2.5"
-                        style={{ "--dx": `${Math.cos(angle) * 70}px`, "--dy": `${Math.sin(angle) * 70}px` } as CSSProperties}
+                        className="spark absolute left-1/2 top-1/2 h-2 w-2"
+                        style={{ "--dx": `${Math.cos(angle) * 55}px`, "--dy": `${Math.sin(angle) * 55}px` } as CSSProperties}
                       />
                     );
                   })}
                 </div>
-              )}
-              <div
-                className={cn(
-                  "fish-result-pop whitespace-nowrap font-display text-lg font-black drop-shadow-[0_3px_8px_#000] sm:text-2xl",
-                  shot.hit ? "text-amber-200" : "text-slate-200",
-                )}
-              >
-                {shot.hit ? `+${fmt(shot.payout ?? 0)}` : `${th ? "พลาด" : "MISS"} · ${shotSpecies ? shotSpecies.chanceBp / 100 : ""}%`}
+              </>
+            )}
+
+            <div className="pointer-events-none absolute left-1/2 top-[93%] z-10 h-[76px] w-[76px] -translate-x-1/2 -translate-y-[69%]" aria-hidden>
+              <div className="absolute inset-0 origin-[50%_69%] transition-transform duration-100" style={{ transform: `rotate(${cannonAngle}deg)` }}>
+                <svg viewBox="0 0 80 80" className="h-full w-full drop-shadow-[0_5px_8px_rgba(0,0,0,0.65)]">
+                  <defs>
+                    <linearGradient id="cannon-metal" x1="0" y1="0" x2="1" y2="0">
+                      <stop offset="0%" stopColor="#163f4d" />
+                      <stop offset="46%" stopColor="#b2d4d4" />
+                      <stop offset="70%" stopColor="#527c85" />
+                      <stop offset="100%" stopColor="#102e3c" />
+                    </linearGradient>
+                  </defs>
+                  <path d="M28 51 L33 13 Q40 5 47 13 L52 51 Z" fill="url(#cannon-metal)" stroke="#082631" strokeWidth="2" />
+                  <path d="M33 24 H47 M31 42 H49" stroke="#b9e5e5" strokeOpacity="0.55" strokeWidth="2" />
+                  <ellipse cx="40" cy="13" rx="7" ry="4" fill="#082631" stroke="#8be9e8" strokeWidth="1.5" />
+                  <circle cx="40" cy="55" r="19" fill="url(#cannon-metal)" stroke="#082631" strokeWidth="2" />
+                  <circle cx="40" cy="55" r="11" fill="#093846" stroke="#a8e0dc" strokeWidth="1.5" />
+                  <circle cx="40" cy="55" r="6" fill="#32c9c6" stroke="#d4ffff" strokeWidth="1.5" />
+                </svg>
               </div>
-              {shot.hit && shotSpecies && (
-                <div className="mt-0.5 text-[10px] font-bold text-white drop-shadow-[0_2px_4px_#000]">
-                  {fishName(shotSpecies, th)} · {shot.multiplier}×
-                </div>
-              )}
             </div>
-          )}
 
-          <div className="pointer-events-none absolute bottom-2 left-1/2 z-10 h-[76px] w-[76px] -translate-x-1/2">
-            <div
-              className="absolute inset-0 origin-[50%_78%] transition-transform duration-100"
-              style={{ transform: `rotate(${cannonAngle}deg)` }}
-            >
-              <svg viewBox="0 0 80 80" className="h-full w-full drop-shadow-[0_5px_8px_rgba(0,0,0,0.6)]" aria-hidden>
-                <defs>
-                  <linearGradient id="cannon-metal" x1="0" y1="0" x2="1" y2="0">
-                    <stop offset="0%" stopColor="#334155" />
-                    <stop offset="50%" stopColor="#94a3b8" />
-                    <stop offset="100%" stopColor="#1e293b" />
-                  </linearGradient>
-                </defs>
-                <path d="M32 50 L34 13 Q40 3 46 13 L48 50 Z" fill="url(#cannon-metal)" stroke="#0f172a" strokeWidth="2" />
-                <ellipse cx="40" cy="13" rx="7" ry="4" fill="#0f172a" stroke="#67e8f9" strokeWidth="1.5" />
-                <circle cx="40" cy="55" r="18" fill="url(#cannon-metal)" stroke="#0f172a" strokeWidth="2" />
-                <circle cx="40" cy="55" r="7" fill="#0e7490" stroke="#a5f3fc" strokeWidth="1.5" />
-              </svg>
-            </div>
+            {!config.fish_enabled && (
+              <div className="absolute inset-0 z-40 flex items-center justify-center bg-black/80 text-sm font-bold text-white">
+                {th ? "เกมปิดชั่วคราว" : "Game temporarily closed"}
+              </div>
+            )}
           </div>
-
-          {!config.fish_enabled && (
-            <div className="absolute inset-0 z-40 flex items-center justify-center bg-black/70 text-sm font-bold text-white">
-              {th ? "เกมปิดชั่วคราว" : "Game temporarily closed"}
-            </div>
-          )}
         </div>
       }
       panel={
@@ -710,13 +628,13 @@ export function FishingGame() {
                     <span className="min-w-0 flex-1 truncate text-white/70">{fishName(fish, th)}</span>
                     <span className="hidden text-[9px] text-white/30 sm:inline">{fishRarityLabel(fish.rarity, th)}</span>
                     <span className="w-10 text-right font-mono text-white/45">{fish.chanceBp / 100}%</span>
-                    <span className="w-9 text-right font-mono font-black" style={{ color: RARITY_COLOR[fish.rarity] }}>{fish.multiplier}×</span>
+                    <span className="min-w-9 shrink-0 text-right font-mono font-black" style={{ color: RARITY_COLOR[fish.rarity] }}>{fish.multiplier}×</span>
                   </div>
                 ))}
               </div>
             </div>
 
-            <div className="grid grid-cols-3 gap-1.5 rounded-xl border border-white/[0.07] bg-black/25 p-2.5 text-center">
+            <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,2fr)] gap-1.5 rounded-xl border border-white/[0.07] bg-black/25 p-2.5 text-center">
               <div>
                 <div className="font-mono text-sm font-black text-white">{session.shots}</div>
                 <div className="text-[9px] uppercase tracking-wide text-white/35">{th ? "นัด" : "Shots"}</div>
@@ -726,7 +644,7 @@ export function FishingGame() {
                 <div className="text-[9px] uppercase tracking-wide text-white/35">{th ? "จับได้" : "Catches"}</div>
               </div>
               <div>
-                <div className={cn("font-mono text-sm font-black", netSession >= 0 ? "text-emerald-300" : "text-red-300")}>
+                <div className={cn("break-all font-mono text-sm font-black max-[360px]:text-xs", netSession >= 0 ? "text-emerald-300" : "text-red-300")}>
                   {netSession >= 0 ? "+" : "−"}{fmt(Math.abs(netSession))}
                 </div>
                 <div className="text-[9px] uppercase tracking-wide text-white/35">{th ? "สุทธิรอบนี้" : "Session net"}</div>
@@ -756,7 +674,10 @@ export function FishingGame() {
               {th ? "ผลการจับทุกนัดตัดสินบนเซิร์ฟเวอร์" : "Every catch is decided server-side"}
             </div>
           </Card>
-
+        </>
+      }
+      below={
+        <div className="lg:ml-auto lg:w-[360px]">
           <ArcadeHistory
             rows={history}
             th={th}
@@ -767,10 +688,11 @@ export function FishingGame() {
               return `${species ? fishName(species, th) : th ? "ยิงปลา" : "Fish shot"}${detail?.hit ? ` · ${detail.multiplier ?? 0}×` : th ? " · พลาด" : " · miss"} · ${net >= 0 ? "+" : "−"}${fmt(Math.abs(net))}`;
             }}
           />
-        </>
+        </div>
       }
       mobileBar={
         <MobilePlayBar
+          result={banner}
           label={shot ? (th ? "กระสุนนัดล่าสุด" : "Last shot") : th ? "ค่ากระสุน" : "Shot cost"}
           value={fmt(stake)}
           actionLabel={busy ? (th ? "กำลังยิง…" : "Firing…") : th ? "ยิงปลาใกล้เป้า" : "Fire at nearest fish"}

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Bird, Flame, Footprints, HandCoins } from "lucide-react";
-import { ArcadeHistory, ArcadeLayout, BalanceLine, ResultBanner, Seg, arcadeError, useArcadeWallet } from "@/components/arcade-ui";
+import { ArcadeHistory, ArcadeLayout, BalanceLine, ResultBanner, ResultSummary, Seg, arcadeError, useArcadeWallet } from "@/components/arcade-ui";
 import { useAuth, useToast } from "@/components/providers";
 import { StakeAmountInput } from "@/components/stake-amount-input";
 import { ConfigWarning } from "@/components/stake-builder";
@@ -311,6 +311,7 @@ export function ChickenGame() {
   };
 
   const settled = status === "busted" || status === "cashed";
+  const resultLane = status === "busted" ? progress?.hit_lane : status === "cashed" && step === STEPS ? chickenLane : undefined;
 
   return (
     <ArcadeLayout
@@ -322,7 +323,7 @@ export function ChickenGame() {
             className="pointer-events-none absolute inset-0"
             style={{ background: "radial-gradient(circle at 20% 100%, #f5c24b0d, transparent 55%)" }}
           />
-          <ResultBanner won={banner ? banner.won : null} text={banner?.text ?? ""} sub={banner?.sub} />
+          <ResultBanner className="landscape-phone-order-last" won={banner ? banner.won : null} text={banner?.text ?? ""} sub={banner?.sub} />
 
           <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-white/40">
@@ -335,95 +336,104 @@ export function ChickenGame() {
             </div>
           </div>
 
-          <div ref={scrollRef} className="overflow-x-auto pb-2 [scrollbar-width:thin]">
-            <div className="flex min-w-max gap-1.5">
-              {/* start nest */}
-              <div className="flex w-14 shrink-0 flex-col gap-1.5">
-                <div className="h-8 text-center font-mono text-[10px] leading-8 text-white/30">START</div>
-                <div
-                  className={cn(
-                    "flex flex-1 items-center justify-center rounded-xl border",
-                    status === "alive" && step === 0
-                      ? "border-gold/50 bg-gold/10"
-                      : "border-white/[0.07] bg-white/[0.03]",
-                  )}
-                  style={{ minHeight: `${lanes * 44 + (lanes - 1) * 6}px` }}
-                >
-                  {/* Round 56: the chicken sits in its nest from page load — the bare
-                      bird icon only ever shows once the round has moved on. */}
-                  {step === 0 && status !== "busted" && status !== "cashed" ? (
-                    <ChickenToken stepKey={step} large />
-                  ) : (
-                    <Bird className="h-5 w-5 text-white/20" />
-                  )}
-                </div>
-              </div>
-
-              {Array.from({ length: STEPS }, (_, c) => {
-                const done = c < step;
-                const isNext = status === "alive" && c === step;
-                const isHitCol = progress?.hit_step === c;
-                return (
-                  <div key={c} className="flex w-[3.4rem] shrink-0 flex-col gap-1.5">
-                    <div
-                      className={cn(
-                        "rounded-md px-1 py-1 text-center font-mono text-[10px] tabular-nums leading-tight",
-                        isNext ? "bg-cyan-300/15 font-bold text-cyan-200" : "text-white/35",
-                      )}
-                    >
-                      <div>{c + 1}</div>
-                      <div>×{multAt(c + 1, lanes).toFixed(2)}</div>
-                    </div>
-                    {Array.from({ length: lanes }, (_, l) => {
-                      const chosen = done && progress?.path[c] === l;
-                      const killerHere = revealedKillers?.[c] === l;
-                      const isHit = isHitCol && progress?.hit_lane === l;
-                      const chickenHere = status === "alive" && step > 0 && c === step - 1 && l === chickenLane;
-                      const contents = isHit ? (
-                        <RoastedChickenToken />
-                      ) : chickenHere ? (
-                        <ChickenToken stepKey={step} />
-                      ) : killerHere && settled ? (
-                        <Flame className="h-4 w-4" />
-                      ) : chosen ? (
-                        <Footprints className="h-4 w-4" />
-                      ) : isNext ? (
-                        <span className="text-white/45">?</span>
-                      ) : (
-                        <span className="text-white/15">·</span>
-                      );
-                      const cls = isHit
-                        ? "border-red-400 bg-red-500/30 text-red-100"
-                        : chickenHere
-                          ? "border-gold/60 bg-gold/[0.08] text-gold"
-                          : killerHere && settled
-                            ? "border-red-300/25 bg-red-500/[0.10] text-red-300/80"
-                            : chosen
-                              ? "border-emerald-300/40 bg-emerald-400/[0.13] text-emerald-300"
-                              : isNext
-                                ? "border-white/[0.14] bg-white/[0.05] text-white/70 hover:border-cyan-300/60 hover:bg-cyan-300/15 hover:text-white cursor-pointer"
-                                : "border-white/[0.05] bg-white/[0.02] text-white/25";
-                      return isNext ? (
-                        <button
-                          key={l}
-                          type="button"
-                          disabled={busy}
-                          onClick={() => stepInto(l)}
-                          className={cn("flex h-11 items-center justify-center rounded-xl border font-mono text-sm transition", cls)}
-                        >
-                          {contents}
-                        </button>
-                      ) : (
-                        <div key={l} className={cn("flex h-11 items-center justify-center rounded-xl border font-mono text-sm", cls)}>
-                          {contents}
-                        </div>
-                      );
-                    })}
+          <div className="flex items-start gap-2">
+            <div ref={scrollRef} className="min-w-0 flex-1 overflow-x-auto pb-2 [scrollbar-width:thin]">
+              <div className="flex min-w-max gap-1.5">
+                {/* start nest */}
+                <div className="flex w-14 shrink-0 flex-col gap-1.5">
+                  <div className="h-8 text-center font-mono text-[10px] leading-8 text-white/30">START</div>
+                  <div
+                    className={cn(
+                      "flex flex-1 items-center justify-center rounded-xl border",
+                      status === "alive" && step === 0
+                        ? "border-gold/50 bg-gold/10"
+                        : "border-white/[0.07] bg-white/[0.03]",
+                    )}
+                    style={{ minHeight: `${lanes * 44 + (lanes - 1) * 6}px` }}
+                  >
+                    {/* Round 56: the chicken sits in its nest from page load — the bare
+                        bird icon only ever shows once the round has moved on. */}
+                    {step === 0 && status !== "busted" && status !== "cashed" ? (
+                      <ChickenToken stepKey={step} large />
+                    ) : (
+                      <Bird className="h-5 w-5 text-white/20" />
+                    )}
                   </div>
-                );
-              })}
+                </div>
+
+                {Array.from({ length: STEPS }, (_, c) => {
+                  const done = c < step;
+                  const isNext = status === "alive" && c === step;
+                  const isHitCol = progress?.hit_step === c;
+                  return (
+                    <div key={c} className="flex w-[3.4rem] shrink-0 flex-col gap-1.5">
+                      <div
+                        className={cn(
+                          "rounded-md px-1 py-1 text-center font-mono text-[10px] tabular-nums leading-tight",
+                          isNext ? "bg-cyan-300/15 font-bold text-cyan-200" : "text-white/35",
+                        )}
+                      >
+                        <div>{c + 1}</div>
+                        <div>×{multAt(c + 1, lanes).toFixed(2)}</div>
+                      </div>
+                      {Array.from({ length: lanes }, (_, l) => {
+                        const chosen = done && progress?.path[c] === l;
+                        const killerHere = revealedKillers?.[c] === l;
+                        const isHit = isHitCol && progress?.hit_lane === l;
+                        const chickenHere = status === "alive" && step > 0 && c === step - 1 && l === chickenLane;
+                        const contents = isHit ? (
+                          <RoastedChickenToken />
+                        ) : chickenHere ? (
+                          <ChickenToken stepKey={step} />
+                        ) : killerHere && settled ? (
+                          <Flame className="h-4 w-4" />
+                        ) : chosen ? (
+                          <Footprints className="h-4 w-4" />
+                        ) : isNext ? (
+                          <span className="text-white/45">?</span>
+                        ) : (
+                          <span className="text-white/15">·</span>
+                        );
+                        const cls = isHit
+                          ? "border-red-400 bg-red-500/30 text-red-100"
+                          : chickenHere
+                            ? "border-gold/60 bg-gold/[0.08] text-gold"
+                            : killerHere && settled
+                              ? "border-red-300/25 bg-red-500/[0.10] text-red-300/80"
+                              : chosen
+                                ? "border-emerald-300/40 bg-emerald-400/[0.13] text-emerald-300"
+                                : isNext
+                                  ? "border-white/[0.14] bg-white/[0.05] text-white/70 hover:border-cyan-300/60 hover:bg-cyan-300/15 hover:text-white cursor-pointer"
+                                  : "border-white/[0.05] bg-white/[0.02] text-white/25";
+                        return isNext ? (
+                          <button
+                            key={l}
+                            type="button"
+                            disabled={busy}
+                            onClick={() => stepInto(l)}
+                            className={cn("flex h-11 items-center justify-center rounded-xl border font-mono text-sm transition", cls)}
+                          >
+                            {contents}
+                          </button>
+                        ) : (
+                          <div key={l} className={cn("flex h-11 items-center justify-center rounded-xl border font-mono text-sm", cls)}>
+                            {contents}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  );
+                })}
+              </div>
             </div>
+            {/* On a short landscape screen, align the outcome with the lane just tapped. */}
+            {banner && resultLane !== undefined && (
+              <div className="landscape-phone-result w-40 shrink-0" style={{ marginTop: `${38 + resultLane * 50}px` }}>
+                <ResultSummary result={banner} className="w-full" />
+              </div>
+            )}
           </div>
+          <ResultSummary result={banner} className="mt-3 lg:hidden landscape-phone-hidden" />
 
           <div className="mt-4 grid grid-cols-3 gap-2 text-center">
             {[
@@ -448,6 +458,7 @@ export function ChickenGame() {
         <>
           <Card className="flex flex-col gap-3 p-4">
             <BalanceLine balance={balance} demo={demo} th={th} />
+            <ResultSummary result={banner} className="lg:hidden" />
             {status === "alive" ? (
               <>
                 <div className="rounded-xl border border-white/[0.07] bg-black/25 px-3 py-2.5 text-sm text-white/60">

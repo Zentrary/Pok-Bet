@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { HandCoins, Layers, Play, Plus, Spade } from "lucide-react";
-import { ArcadeHistory, ArcadeLayout, BalanceLine, ResultBanner, arcadeError, useArcadeWallet } from "@/components/arcade-ui";
+import { ArcadeHistory, ArcadeLayout, BalanceLine, ResultBanner, ResultSummary, arcadeError, useArcadeWallet } from "@/components/arcade-ui";
 import { useAuth, useToast } from "@/components/providers";
 import { StakeAmountInput } from "@/components/stake-amount-input";
 import { ConfigWarning } from "@/components/stake-builder";
@@ -584,7 +584,7 @@ export function BlackjackGame() {
             }}
           />
           <div className="pointer-events-none absolute left-1/2 top-[46%] h-72 w-[130%] -translate-x-1/2 -translate-y-1/2 rounded-[100%] border border-emerald-200/[0.07]" />
-          <ResultBanner won={banner ? banner.won : null} text={banner?.text ?? ""} sub={banner?.sub} />
+          <ResultBanner mobileLast won={banner ? banner.won : null} text={banner?.text ?? ""} sub={banner?.sub} />
           <style>{`@keyframes bj-deal { from { opacity: 0; transform: translate(26px, -12px) rotate(3deg) scale(0.96); } to { opacity: 1; transform: none; } }`}</style>
 
           {/* dealer — centred on the felt, deck shoe tucked at the right edge */}
@@ -662,12 +662,15 @@ export function BlackjackGame() {
             </div>
           )}
           {showFinal && hand?.result && (
-            <p className="mt-auto pt-6 text-center font-display text-lg font-extrabold text-white/85">
-              {resultText(hand.result)}
-              <span className="ml-2 font-mono text-sm font-bold text-white/45">
-                {playerValue} vs {hand.dealer_value ?? "?"}
-              </span>
-            </p>
+            <div className="mt-auto pt-6">
+              <ResultSummary result={banner} className="short-phone-result mb-2" />
+              <p className="text-center font-display text-lg font-extrabold text-white/85">
+                {resultText(hand.result)}
+                <span className="ml-2 font-mono text-sm font-bold text-white/45">
+                  {playerValue} vs {hand.dealer_value ?? "?"}
+                </span>
+              </p>
+            </div>
           )}
         </div>
       }
@@ -675,6 +678,7 @@ export function BlackjackGame() {
         <>
           <Card className="flex flex-col gap-3 p-4">
             <BalanceLine balance={balance} demo={demo} th={th} />
+            <ResultSummary result={banner} className="lg:hidden" />
             {status === "alive" ? (
               <div className="rounded-xl border border-white/[0.07] bg-black/25 px-3 py-2.5 text-sm text-white/60">
                 {th ? "เดิมพันมือนี้" : "Hand stake"}: <span className="font-mono font-bold text-white">{fmt(stakeTotal)}</span>
