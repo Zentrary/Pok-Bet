@@ -3,7 +3,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useDeferredEffect } from "@/lib/use-deferred-effect";
 import { useEffect, useRef, useState } from "react";
-import { Banknote, ChevronRight, Coins, History, Layers, LayoutDashboard, LogOut, Mail, Menu, Shield, UserRound, Volume2, VolumeX, Wallet, X } from "lucide-react";
+import { Banknote, BookOpen, ChevronRight, Coins, History, Layers, LayoutDashboard, LogOut, Mail, Menu, Shield, UserRound, Volume2, VolumeX, Wallet, X } from "lucide-react";
 import { FacebookIcon, InstagramIcon, TikTokIcon } from "@/components/social-icons";
 import { useAuth } from "@/components/providers";
 import { supabase } from "@/lib/supabase";
@@ -208,6 +208,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                         <div className="px-3.5 pb-1.5 pt-1 text-[11px] text-white/35">@{profile.username}</div>
                         {[
                           { href: "/account/profile", label: lang === "th" ? "โปรไฟล์ของฉัน" : "My profile", icon: UserRound },
+                          { href: "/account/game-guide", label: lang === "th" ? "คู่มือเกม" : "Game guide", icon: BookOpen },
                           { href: "/account/topup", label: t("wallet.topup"), icon: Wallet },
                           { href: "/account/withdraw", label: t("wallet.withdraw"), icon: Banknote },
                           { href: "/account/vault", label: t("nav.vault"), icon: Layers },
@@ -317,6 +318,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <div className="grid grid-cols-2 gap-1.5">
                   {[
                     { href: "/account/profile", label: lang === "th" ? "โปรไฟล์ของฉัน" : "My profile", icon: UserRound },
+                    { href: "/account/game-guide", label: lang === "th" ? "คู่มือเกม" : "Game guide", icon: BookOpen },
                     { href: "/account", label: t("nav.wallet"), icon: Coins },
                     { href: "/account/topup", label: t("wallet.topup"), icon: Wallet },
                     { href: "/account/withdraw", label: t("wallet.withdraw"), icon: Banknote },

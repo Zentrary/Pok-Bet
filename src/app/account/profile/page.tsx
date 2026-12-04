@@ -2,7 +2,7 @@
 import { useDeferredEffect } from "@/lib/use-deferred-effect";
 import { useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { ArrowLeft, BookOpen, Coins, ImagePlus, Link2, Phone, Save, ShieldCheck, Trash2, Upload, UserRound } from "lucide-react";
+import { ArrowLeft, Coins, ImagePlus, Link2, Phone, Save, ShieldCheck, Trash2, Upload, UserRound } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { useAuth, useToast } from "@/components/providers";
 import { useI18n } from "@/lib/i18n";
@@ -149,14 +149,6 @@ export default function ProfilePage() {
     <div className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6 sm:py-10">
       <Link href="/account" className="mb-5 inline-flex items-center gap-1.5 text-xs text-white/45 transition hover:text-white">
         <ArrowLeft className="h-3.5 w-3.5" /> {label("กลับหน้าบัญชี", "Back to account")}
-      </Link>
-
-      <Link href="/account/game-guide" className="mb-5 flex min-h-[4.5rem] items-center justify-between gap-4 rounded-2xl border border-gold/20 bg-[linear-gradient(100deg,rgba(245,158,11,0.10),rgba(124,92,255,0.08))] px-4 py-3 transition hover:border-gold/40 hover:bg-gold/[0.12] sm:px-5">
-        <span className="flex min-w-0 items-center gap-3">
-          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-gold/20 bg-gold/10 text-gold"><BookOpen className="h-5 w-5" /></span>
-          <span className="min-w-0"><span className="block font-display text-sm font-bold text-white">{label("คู่มือการเล่นเกม", "Game guide")}</span><span className="mt-0.5 block text-xs text-white/45">{label("วิธีเริ่มเล่นเกมทั้งหมดแบบสั้น ๆ", "Quick-start tips for all games")}</span></span>
-        </span>
-        <span className="shrink-0 text-xs font-bold text-gold">{label("เปิดอ่าน →", "Read →")}</span>
       </Link>
 
       <div className="grid items-start gap-4 lg:grid-cols-[330px_1fr] lg:gap-5">
