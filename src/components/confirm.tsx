@@ -70,14 +70,14 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
       {children}
       {pending && (
         <div
-          className="fixed inset-0 z-[110] flex items-end justify-center bg-black/70 p-0 backdrop-blur-md sm:items-center sm:p-6"
+          className="mobile-safe-overlay fixed inset-0 z-[110] flex items-end justify-center bg-black/70 p-0 backdrop-blur-md sm:items-center sm:p-6"
           role="dialog"
           aria-modal="true"
           aria-label={pending.title}
           onClick={() => close(false)}
         >
           <div
-            className="animate-up glass max-h-[92dvh] w-full max-w-md overflow-y-auto overscroll-contain touch-pan-y touch-pinch-zoom rounded-t-3xl border border-white/12 shadow-[0_40px_120px_-40px_rgba(0,0,0,0.9)] sm:rounded-3xl"
+            className="mobile-dialog-panel animate-up glass max-h-[92dvh] w-full max-w-md overflow-y-auto overscroll-contain touch-pan-y touch-pinch-zoom rounded-t-3xl border border-white/12 shadow-[0_40px_120px_-40px_rgba(0,0,0,0.9)] sm:max-h-[min(92dvh,calc(100dvh-3rem))] sm:rounded-3xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start gap-3 p-5 pb-0 sm:p-6 sm:pb-0">

@@ -373,35 +373,38 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <main className="flex-1">{children}</main>
 
       <footer className="mt-16 border-t border-white/8 bg-black/40">
-        <div className="mx-auto grid max-w-7xl gap-8 px-4 py-10 sm:px-6 md:grid-cols-4">
-          <div className="min-w-0">
+        <div className="mx-auto grid max-w-7xl grid-cols-2 gap-x-5 gap-y-7 px-4 py-8 sm:px-6 md:grid-cols-4 md:gap-8 md:py-10">
+          <div className="col-span-2 min-w-0 md:col-span-1">
             <div className="font-display text-lg font-extrabold">
               TCG<span className="gold-text">Bet</span>
             </div>
+            <p className="mt-2 text-xs leading-relaxed text-white/55 md:hidden">
+              {lang === "th" ? "พื้นที่สำหรับคนรักการ์ดและการสะสม" : "A place for card lovers and collectors."}
+            </p>
           </div>
-          <div className="text-sm">
-            <div className="mb-2 font-semibold text-white/80">{lang === "th" ? "แพลตฟอร์ม" : "Platform"}</div>
-            <ul className="space-y-1.5 text-white/45">
-              <li><Link href="/packs" className="hover:text-white">{t("nav.packs")}</Link></li>
-              <li><Link href="/games" className="hover:text-white">{t("nav.games")}</Link></li>
-              <li><Link href="/account/vault" className="hover:text-white">{t("nav.vault")}</Link></li>
-              <li><Link href="/account/pokedex" className="hover:text-white">{t("pokedex.title")}</Link></li>
-              <li><Link href="/leaderboard" className="hover:text-white">{t("nav.leaderboard")}</Link></li>
+          <div className="min-w-0 text-sm">
+            <div className="mb-2 font-semibold text-white/90 md:text-white/80">{lang === "th" ? "แพลตฟอร์ม" : "Platform"}</div>
+            <ul className="space-y-1.5 text-white/65 md:text-white/45">
+              <li><Link href="/packs" className="inline-flex min-h-9 items-center leading-snug hover:text-white md:inline md:min-h-0 md:leading-5">{t("nav.packs")}</Link></li>
+              <li><Link href="/games" className="inline-flex min-h-9 items-center leading-snug hover:text-white md:inline md:min-h-0 md:leading-5">{t("nav.games")}</Link></li>
+              <li><Link href="/account/vault" className="inline-flex min-h-9 items-center leading-snug hover:text-white md:inline md:min-h-0 md:leading-5">{t("nav.vault")}</Link></li>
+              <li><Link href="/account/pokedex" className="inline-flex min-h-9 items-center leading-snug hover:text-white md:inline md:min-h-0 md:leading-5">{t("pokedex.title")}</Link></li>
+              <li><Link href="/leaderboard" className="inline-flex min-h-9 items-center leading-snug hover:text-white md:inline md:min-h-0 md:leading-5">{t("nav.leaderboard")}</Link></li>
             </ul>
           </div>
-          <div className="text-sm">
-            <div className="mb-2 font-semibold text-white/80">{lang === "th" ? "ช่วยเหลือ" : "Support"}</div>
-            <ul className="space-y-1.5 text-white/45">
-              <li><Link href="/help" className="hover:text-white">FAQ</Link></li>
-              <li><Link href="/legal" className="hover:text-white">{lang === "th" ? "กติกา & เงื่อนไข" : "Terms & odds"}</Link></li>
-              <li><Link href="/status" className="hover:text-white">{lang === "th" ? "สถานะระบบ" : "System status"}</Link></li>
+          <div className="min-w-0 text-sm">
+            <div className="mb-2 font-semibold text-white/90 md:text-white/80">{lang === "th" ? "ช่วยเหลือ" : "Support"}</div>
+            <ul className="space-y-1.5 text-white/65 md:text-white/45">
+              <li><Link href="/help" className="inline-flex min-h-9 items-center leading-snug hover:text-white md:inline md:min-h-0 md:leading-5">FAQ</Link></li>
+              <li><Link href="/legal" className="inline-flex min-h-9 items-center leading-snug hover:text-white md:inline md:min-h-0 md:leading-5">{lang === "th" ? "กติกา & เงื่อนไข" : "Terms & odds"}</Link></li>
+              <li><Link href="/status" className="inline-flex min-h-9 items-center leading-snug hover:text-white md:inline md:min-h-0 md:leading-5">{lang === "th" ? "สถานะระบบ" : "System status"}</Link></li>
               {contacts.length > 0 && (
                 <li className="flex flex-wrap items-center gap-x-3 gap-y-1.5 pt-1.5">
                   {contacts.map((c) => {
                     const href = c.key === "email" ? `mailto:${c.url}` : c.url.startsWith("http") ? c.url : `https://${c.url}`;
                     const Icon = c.key === "facebook" ? FacebookIcon : c.key === "instagram" ? InstagramIcon : c.key === "tiktok" ? TikTokIcon : Mail;
                     return (
-                      <a key={c.key} href={href} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1 hover:text-white" aria-label={c.label}>
+                      <a key={c.key} href={href} target="_blank" rel="noopener noreferrer" className="flex min-h-9 items-center gap-1 hover:text-white md:min-h-0" aria-label={c.label}>
                         <Icon className="h-3.5 w-3.5" /> <span className="text-xs">{c.label}</span>
                       </a>
                     );
@@ -410,16 +413,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               )}
             </ul>
           </div>
-          <div className="min-w-0 text-sm text-white/45">
-            <div className="mb-2 font-semibold text-white/80">{lang === "th" ? "ความโปร่งใส" : "Transparency"}</div>
+          <div className="col-span-2 min-w-0 rounded-2xl border border-white/8 bg-white/[0.03] p-4 text-sm text-white/65 md:col-span-1 md:text-white/45 md:rounded-none md:border-0 md:bg-transparent md:p-0">
+            <div className="mb-2 font-semibold text-white/90 md:text-white/80">{lang === "th" ? "ความโปร่งใส" : "Transparency"}</div>
             <p className="break-words leading-relaxed">
               {lang === "th"
-                ? "ทุกการสุ่มทำงานบนเซิร์ฟเวอร์ ตรวจสอบย้อนหลังได้ และแสดงอัตราดรอปทุกซอง"
-                : "Every roll runs server-side with auditable seeds and published drop rates."}
+                ? "การสุ่มจริงทำงานบนเซิร์ฟเวอร์ ตรวจสอบย้อนหลังได้ และแสดงอัตราดรอปทุกซอง"
+                : "Real rolls run server-side with auditable seeds and published drop rates."}
             </p>
           </div>
         </div>
-        <div className="border-t border-white/6 py-4 text-center text-xs text-white/30">
+        <div className="border-t border-white/6 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-4 text-center text-xs leading-relaxed text-white/45 md:text-white/30 md:px-0 md:py-4 md:leading-4">
           © 2026 TCGBet · {lang === "th" ? "สงวนลิขสิทธิ์ · เล่นอย่างมีสติ · 18+" : "All rights reserved · Play responsibly · 18+"}
         </div>
       </footer>

@@ -98,8 +98,8 @@ export function AvatarCropModal({
   const k = img ? Math.max(STAGE / img.width, STAGE / img.height) * zoom : 1;
 
   return (
-    <div className="fixed inset-0 z-[120] flex items-start justify-center overflow-y-auto overscroll-contain touch-pan-y touch-pinch-zoom bg-black/80 p-4 backdrop-blur-md" role="dialog" aria-modal="true">
-      <div className="animate-up my-auto w-full max-w-sm rounded-3xl border border-white/12 bg-[#0c0e14] p-5 shadow-[0_40px_120px_-40px_rgba(0,0,0,0.95)]">
+    <div className="mobile-safe-overlay fixed inset-0 z-[120] flex items-start justify-center overflow-y-auto overscroll-contain touch-pan-y touch-pinch-zoom bg-black/80 p-4 backdrop-blur-md" role="dialog" aria-modal="true">
+      <div className="mobile-dialog-panel animate-up my-auto w-full max-w-sm rounded-3xl border border-white/12 bg-[#0c0e14] p-5 shadow-[0_40px_120px_-40px_rgba(0,0,0,0.95)]">
         <div className="flex items-center justify-between">
           <h3 className="font-display text-base font-bold text-white">{th ? "จัดกรอบรูปโปรไฟล์" : "Crop profile photo"}</h3>
           <button onClick={onCancel} aria-label="close" className="flex h-8 w-8 items-center justify-center rounded-full bg-white/5 text-white/50 hover:text-white">

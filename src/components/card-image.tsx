@@ -37,6 +37,7 @@ export function CardImage({
   className,
   sizes,
   fallbackSrc,
+  loading = "lazy",
 }: {
   src?: string | null;
   alt: string;
@@ -44,6 +45,8 @@ export function CardImage({
   sizes?: string;
   /** tried after the generated size/locale variants (e.g. high-res scan) */
   fallbackSrc?: string | null;
+  /** Visible overlay art should not depend on a scroll event to start loading. */
+  loading?: "lazy" | "eager";
 }) {
   const candidates = useMemo(() => imageCandidates(src, fallbackSrc), [src, fallbackSrc]);
   const [idx, setIdx] = useState(0);
@@ -58,7 +61,7 @@ export function CardImage({
         <img
           src={current}
           alt={alt}
-          loading="lazy"
+          loading={loading}
           decoding="async"
           sizes={sizes}
           onLoad={() => setLoaded(true)}

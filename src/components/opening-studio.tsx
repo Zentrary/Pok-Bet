@@ -1,14 +1,16 @@
 "use client";
 import { useDeferredEffect } from "@/lib/use-deferred-effect";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { ChevronLeft, ChevronRight, Coins, Layers, Loader2, Maximize2, Volume2, VolumeX, X } from "lucide-react";
-import { supabase, type OpenResult, type PullCard } from "@/lib/supabase";
+import { ChevronLeft, ChevronRight, Coins, FlaskConical, Layers, Loader2, Maximize2, Volume2, VolumeX, X } from "lucide-react";
+import { supabase, type OpenResult } from "@/lib/supabase";
+import { simulateDemoPulls, type DemoOpeningCard, type OpeningCard, type PackDemoTier, type PackPoolCard, type PaidOpeningCard } from "@/lib/pack-demo";
+import { fetchPackPool } from "@/lib/pack-pool";
 import { useAuth, useToast } from "@/components/providers";
 import { useConfirm } from "@/components/confirm";
 import { useI18n } from "@/lib/i18n";
 import { cn, fmt, uid } from "@/lib/utils";
 import { sfx, isSoundEnabled, setSoundEnabled, unlockAudio } from "@/lib/sound";
-import { Button, useBodyScrollLock } from "@/components/ui";
+import { Button, ViewportPortal, useBodyScrollLock } from "@/components/ui";
 import { CardImage } from "@/components/card-image";
 import { RevealDeck } from "@/components/reveal-deck";
 import { PackCover } from "@/components/pack-cover";
@@ -17,6 +19,9 @@ import { CardBack, DEFAULT_CARD_BACK, useCardBackImage } from "@/components/card
 
 
 type Phase = "pack" | "opening" | "reveal" | "summary";
+type StudioResult =
+  | { mode: "real"; data: OpenResult; pulls: PaidOpeningCard[] }
+  | { mode: "demo"; pulls: DemoOpeningCard[] };
 
 /** foil shards that fly off when the pack tears (dx/dy/rot consumed by the .rip-shard keyframes) */
 const RIP_SHARDS: { left: string; top: string; w: string; h: string; dx: string; dy: string; rot: string; bg: string; delay: string }[] = [
@@ -37,6 +42,8 @@ const RIP_SHARDS: { left: string; top: string; w: string; h: string; dx: string;
 export function OpeningStudio({
   pack,
   quantity,
+  mode,
+  tiers,
   onClose,
   onFinished,
 }: {
@@ -49,25 +56,29 @@ export function OpeningStudio({
     set_logo?: string | null;
     set_symbol?: string | null;
     cards_per_pack?: number;
+    min_rare_plus?: number;
   };
   quantity: number;
+  mode: "real" | "demo";
+  tiers: PackDemoTier[];
   onClose: () => void;
   onFinished: (balance: number) => void;
 }) {
   const { t, lang } = useI18n();
+  const demo = mode === "demo";
   const { refresh } = useAuth();
   const { push } = useToast();
   const confirm = useConfirm();
   const [phase, setPhase] = useState<Phase>("pack");
   const [drag, setDrag] = useState(0);
   const [tilt, setTilt] = useState({ x: 0, y: 0 });
-  const [result, setResult] = useState<OpenResult | null>(null);
+  const [result, setResult] = useState<StudioResult | null>(null);
   const [flipped, setFlipped] = useState<Record<string, boolean>>({});
   const [busy, setBusy] = useState(false);
   const [sold, setSold] = useState(false);
   // Resale fee (admin setting) so the "sell back" button shows the real payout.
   const [fee, setFee] = useState<{ percent: number; enabled: boolean }>({ percent: 0, enabled: false });
-  const [jackpot, setJackpot] = useState<PullCard | null>(null);
+  const [jackpot, setJackpot] = useState<OpeningCard | null>(null);
   const [sound, setSound] = useState(true);
   const [ripping, setRipping] = useState(false);
   const [art, setArt] = useState({ done: 0, total: 0 });
@@ -76,12 +87,22 @@ export function OpeningStudio({
   const [cursor, setCursor] = useState(0);
   const [auto, setAuto] = useState(false);
   const [speed, setSpeed] = useState(2);
-  const [zoom, setZoom] = useState<PullCard | null>(null);
+  const [zoom, setZoom] = useState<OpeningCard | null>(null);
   // CHANGED: the full-screen studio stays locked even before and after card zoom.
   useBodyScrollLock(true);
   const cardBack = useCardBackImage();
   const started = useRef(false);
   const dragRef = useRef(0);
+  const demoPool = useRef<PackPoolCard[] | null>(null);
+  const tearTimer = useRef<number | undefined>(undefined);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      window.clearTimeout(tearTimer.current);
+    };
+  }, []);
 
   /** quantity is chosen on the purchase screen — the studio always opens exactly that many (server accepts 1–50) */
   const qtyClamped = Math.max(1, Math.min(50, quantity));
@@ -96,36 +117,56 @@ export function OpeningStudio({
     setBusy(true);
     let ok = false;
     try {
-      let data: unknown = null;
-      let error: { message: string } | null = null;
-      try {
-        const res = await supabase.rpc("tcg_open_pack", {
-          p_pack_id: pack.id,
-          p_quantity: qtyClamped,
-          p_idem: uid(),
-        });
-        data = res.data;
-        error = res.error;
-      } catch (e) {
-        error = { message: e instanceof Error ? e.message : "NETWORK_ERROR" };
+      let res: StudioResult;
+      if (mode === "demo") {
+        // Read the public pool only. No open, settlement, buyback or wallet RPC
+        // is called, and these display cards have no vault IDs or prices.
+        const pool = demoPool.current ?? await fetchPackPool(pack.id);
+        if (!mounted.current) return;
+        const pulls = simulateDemoPulls(pool, tiers, qtyClamped, pack.cards_per_pack ?? 10, pack.min_rare_plus ?? 0);
+        if (!pulls.length) {
+          setOpenError(lang === "th" ? "ไม่มีการ์ดให้ทดลองเปิดในซองนี้" : "There are no cards available to preview in this pack.");
+          sfx.error();
+          return;
+        }
+        demoPool.current = pool;
+        res = { mode: "demo", pulls };
+      } else {
+        let data: unknown = null;
+        let error: { message: string } | null = null;
+        try {
+          const response = await supabase.rpc("tcg_open_pack", {
+            p_pack_id: pack.id,
+            p_quantity: qtyClamped,
+            p_idem: uid(),
+          });
+          data = response.data;
+          error = response.error;
+        } catch (e) {
+          error = { message: e instanceof Error ? e.message : "NETWORK_ERROR" };
+        }
+        if (error) {
+          if (!mounted.current) return;
+          const msg = error.message.includes("INSUFFICIENT_POINTS")
+            ? t("pack.insufficient")
+            : error.message.includes("DAILY_LIMIT")
+              ? lang === "th" ? "ถึงลิมิตการเปิดต่อวันแล้ว" : "Daily limit reached"
+              : error.message.includes("INVALID_QUANTITY")
+                ? lang === "th" ? "จำนวนซองไม่ถูกต้อง — เปิดได้ 1–50 ซองต่อครั้ง" : "Invalid quantity — open 1–50 packs at a time"
+                : error.message.includes("PACK_NOT_AVAILABLE")
+                  ? t("pack.paused")
+                  : error.message.replace(/_/g, " ").toLowerCase();
+          setOpenError(msg);
+          sfx.error();
+          return;
+        }
+        const paid = data as OpenResult;
+        res = { mode: "real", data: paid, pulls: paid.pulls.map((card) => ({ ...card, mode: "real", reveal_id: card.vault_item_id })) };
+        // A paid request may complete after navigation; still refresh its balance.
+        onFinished(paid.balance);
+        if (!mounted.current) return;
       }
-      if (error) {
-        const msg = error.message.includes("INSUFFICIENT_POINTS")
-          ? t("pack.insufficient")
-          : error.message.includes("DAILY_LIMIT")
-            ? lang === "th" ? "ถึงลิมิตการเปิดต่อวันแล้ว" : "Daily limit reached"
-            : error.message.includes("INVALID_QUANTITY")
-              ? lang === "th" ? "จำนวนซองไม่ถูกต้อง — เปิดได้ 1–50 ซองต่อครั้ง" : "Invalid quantity — open 1–50 packs at a time"
-              : error.message.includes("PACK_NOT_AVAILABLE")
-                ? t("pack.paused")
-                : error.message.replace(/_/g, " ").toLowerCase();
-        setOpenError(msg);
-        sfx.error();
-        return;
-      }
-      const res = data as OpenResult;
       setResult(res);
-      onFinished(res.balance);
       setArt({ done: 0, total: res.pulls.length });
       setCursor(0);
       setAuto(false);
@@ -134,8 +175,9 @@ export function OpeningStudio({
       // DB now has a real image; the hi-res scan streams in while each card flips
       await preloadImages(
         [cardBack || DEFAULT_CARD_BACK, ...res.pulls.map((c) => c.image_small || c.image_large || "")],
-        { timeout: 6000, onProgress: (done, total) => setArt({ done, total }) },
+        { timeout: 6000, onProgress: (done, total) => { if (mounted.current) setArt({ done, total }); } },
       );
+      if (!mounted.current) return;
       ok = true;
       setBusy(false);
       setRipping(false);
@@ -143,10 +185,12 @@ export function OpeningStudio({
       sfx.open();
     } catch {
       // anything unexpected during open/preload must NEVER leave the tear button stuck
-      setOpenError(lang === "th" ? "เกิดข้อผิดพลาด — กดฉีกซองอีกครั้งได้เลย" : "Something went wrong — tear again");
-      sfx.error();
+      if (mounted.current) {
+        setOpenError(lang === "th" ? "เกิดข้อผิดพลาด — กดฉีกซองอีกครั้งได้เลย" : "Something went wrong — tear again");
+        sfx.error();
+      }
     } finally {
-      if (!ok) {
+      if (!ok && mounted.current) {
         started.current = false;
         setBusy(false);
         setRipping(false);
@@ -155,17 +199,7 @@ export function OpeningStudio({
         setPhase("pack");
       }
     }
-  }, [pack.id, qtyClamped, t, lang, onFinished, cardBack]);
-
-  // the tear button must ALWAYS be pressable when we're back on the pack screen —
-  // self-heal any state that somehow got stuck mid-flight
-  useDeferredEffect(() => {
-    if (phase === "pack" && (busy || ripping)) {
-      setBusy(false);
-      setRipping(false);
-      started.current = false;
-    }
-  }, [phase, busy, ripping]);
+  }, [mode, pack.id, pack.cards_per_pack, pack.min_rare_plus, qtyClamped, tiers, t, lang, onFinished, cardBack]);
 
   const tear = useCallback(() => {
     if (busy || ripping) return;
@@ -180,7 +214,7 @@ export function OpeningStudio({
     } catch {
       /* ignore */
     }
-    window.setTimeout(() => void runOpen(), 480);
+    tearTimer.current = window.setTimeout(() => void runOpen(), 480);
   }, [busy, ripping, runOpen]);
 
   const onPointer = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -250,8 +284,8 @@ export function OpeningStudio({
     }
   };
 
-  const pulls = useMemo<PullCard[]>(() => result?.pulls ?? [], [result]);
-  const revealedCount = useMemo(() => pulls.filter((p) => flipped[p.vault_item_id]).length, [pulls, flipped]);
+  const pulls = useMemo<OpeningCard[]>(() => result?.pulls ?? [], [result]);
+  const revealedCount = useMemo(() => pulls.filter((p) => flipped[p.reveal_id]).length, [pulls, flipped]);
 
   useEffect(() => {
     if (phase === "reveal" && pulls.length > 0 && revealedCount === pulls.length) {
@@ -261,14 +295,14 @@ export function OpeningStudio({
   }, [phase, revealedCount, pulls.length]);
 
   const flip = useCallback(
-    (card: PullCard) => {
-      if (flipped[card.vault_item_id]) return;
-      setFlipped((f) => ({ ...f, [card.vault_item_id]: true }));
+    (card: OpeningCard) => {
+      if (flipped[card.reveal_id]) return;
+      setFlipped((f) => ({ ...f, [card.reveal_id]: true }));
       sfx.flip();
-      window.setTimeout(() => sfx.reveal(card.tier), 140);
+      window.setTimeout(() => { if (mounted.current) sfx.reveal(card.tier); }, 140);
       if (card.tier === "secret" || card.tier === "illustration") {
         setJackpot(card);
-        window.setTimeout(() => setJackpot(null), 2600);
+        window.setTimeout(() => { if (mounted.current) setJackpot(null); }, 2600);
         try {
           navigator.vibrate?.(24);
         } catch {
@@ -300,7 +334,7 @@ export function OpeningStudio({
     if (phase !== "reveal" || !auto) return;
     const card = pulls[cursor];
     if (!card) return;
-    if (!flipped[card.vault_item_id]) {
+    if (!flipped[card.reveal_id]) {
       const id = window.setTimeout(() => flip(card), 260);
       return () => window.clearTimeout(id);
     }
@@ -313,29 +347,30 @@ export function OpeningStudio({
 
   const skipAll = useCallback(() => {
     setAuto(false);
-    setFlipped(Object.fromEntries(pulls.map((c) => [c.vault_item_id, true])));
+    setFlipped(Object.fromEntries(pulls.map((c) => [c.reveal_id, true])));
     setPhase("summary");
   }, [pulls]);
 
-  const totalValue = pulls.reduce((s, p) => s + (p.buyback_points ?? 0), 0);
+  const totalValue = result?.mode === "real" ? result.pulls.reduce((s, p) => s + (p.buyback_points ?? 0), 0) : 0;
   const feePercent = fee.enabled ? Math.min(50, Math.max(0, fee.percent)) : 0;
   const feeAmount = Math.floor((totalValue * feePercent) / 100);
   const netValue = totalValue - feeAmount;
 
   useEffect(() => {
+    if (mode !== "real") return;
     void Promise.resolve()
       .then(() => supabase.rpc("tcg_buyback_fee_percent"))
       .then(({ data }) => {
         const row = data as { percent?: number; enabled?: boolean } | null;
         if (row) setFee({ percent: Number(row.percent ?? 0), enabled: row.enabled !== false });
       });
-  }, []);
+  }, [mode]);
 
   const sellAll = async () => {
-    if (!pulls.length) return;
+    if (busy || sold || result?.mode !== "real" || !result.pulls.length) return;
     setBusy(true);
     const { data, error } = await supabase.rpc("tcg_buyback_cards", {
-      p_vault_ids: pulls.map((p) => p.vault_item_id),
+      p_vault_ids: result.pulls.map((p) => p.vault_item_id),
       p_idem: uid(),
     });
     setBusy(false);
@@ -354,54 +389,77 @@ export function OpeningStudio({
   };
 
   const keep = async () => {
+    if (result?.mode !== "real") return;
     await refresh();
     onClose();
   };
 
+  const resetOpening = () => {
+    started.current = false;
+    setOpenError(null);
+    setAuto(false);
+    setCursor(0);
+    setResult(null);
+    setFlipped({});
+    setSold(false);
+    setDrag(0);
+    dragRef.current = 0;
+    setJackpot(null);
+    setZoom(null);
+    setPhase("pack");
+  };
+
   return (
-    <div className="fixed inset-0 z-[95] flex items-center justify-center bg-[#04050a]/95 backdrop-blur-md">
+    <ViewportPortal>
+    <div className="mobile-safe-overlay fixed inset-0 z-[95] flex items-center justify-center bg-[#04050a]/95 backdrop-blur-md" role="dialog" aria-modal="true" aria-label={demo ? (lang === "th" ? "ทดลองเปิดซอง" : "Demo pack opening") : (lang === "th" ? "เปิดซอง" : "Pack opening")} data-opening-mode={mode} data-opening-phase={phase}>
       
-      <div className="absolute inset-x-0 top-0 z-20 flex items-center justify-between px-4 py-3">
-        <div className="flex items-center gap-2 text-xs text-white/50">
-          <Layers className="h-3.5 w-3.5 text-gold" />
-          {lang === "th" ? pack.name : pack.name_en || pack.name} · {qtyClamped} {lang === "th" ? "ซอง" : "packs"}
+      <div className="absolute inset-x-0 top-0 z-20 flex items-center justify-between gap-2 px-4 pb-3 pt-[max(0.75rem,env(safe-area-inset-top))]">
+        <div className="flex min-w-0 items-center gap-2 text-xs text-white/50">
+          {demo ? (
+            <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-gold/30 bg-gold/10 px-2 py-1 font-bold text-gold">
+              <FlaskConical className="h-3 w-3" /> {lang === "th" ? "ทดลอง" : "DEMO"}
+            </span>
+          ) : <Layers className="h-3.5 w-3.5 shrink-0 text-gold" />}
+          <span className="truncate">{lang === "th" ? pack.name : pack.name_en || pack.name} · {qtyClamped} {lang === "th" ? "ซอง" : qtyClamped === 1 ? "pack" : "packs"}</span>
         </div>
-        <div className="flex items-center gap-2">
-          <button
-            onClick={() => {
-              const v = !sound;
-              setSound(v);
-              setSoundEnabled(v);
-              if (v) {
-                unlockAudio();
-                sfx.coin();
-              }
-            }}
-            className="flex h-9 w-9 items-center justify-center rounded-full bg-white/10 text-white/70 hover:text-white"
-            aria-label="sound"
-          >
-            {sound ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
-          </button>
-          {result ? (
+        <div className="flex shrink-0 items-center gap-2">
+          {!(demo && phase === "summary") && (
+            <button
+              onClick={() => {
+                const v = !sound;
+                setSound(v);
+                setSoundEnabled(v);
+                if (v) {
+                  unlockAudio();
+                  sfx.coin();
+                }
+              }}
+              className="flex h-9 w-9 items-center justify-center rounded-full bg-white/10 text-white/70 hover:text-white"
+              aria-label="sound"
+            >
+              {sound ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
+            </button>
+          )}
+          {(demo ? phase !== "summary" : Boolean(result)) ? (
             <button onClick={onClose} className="flex h-9 w-9 items-center justify-center rounded-full bg-white/10 text-white/70 hover:text-white" aria-label="close">
               <X className="h-4 w-4" />
             </button>
-          ) : (
-            // purchase is confirmed before entering — no way back to the buy screen mid-open
+          ) : !demo ? (
+            // A real purchase is confirmed before entering; it cannot be cancelled mid-open.
             <span className="h-9 w-9" aria-hidden />
-          )}
+          ) : null}
         </div>
       </div>
-
       
-      {jackpot && (
+      {jackpot && phase === "reveal" && (
         <div className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center">
           <div className="animate-burst absolute h-[70vmin] w-[70vmin] rounded-full bg-[radial-gradient(circle,#f5c24b66,transparent_62%)]" />
           <div className="animate-up relative rounded-3xl border border-gold/40 bg-black/70 px-8 py-6 text-center backdrop-blur">
-            <div className="font-display text-3xl font-extrabold gold-text sm:text-4xl">{t("open.bigwin")}</div>
+            <div className="font-display text-3xl font-extrabold gold-text sm:text-4xl">{demo ? (lang === "th" ? "การ์ดพิเศษ · ทดลอง" : "Special card · Demo") : t("open.bigwin")}</div>
             <div className="mt-1 text-lg font-semibold text-white">{jackpot.name}</div>
             <div className="mt-1 text-sm text-white/60">
-              {lang === "th" ? jackpot.tier_name_th : jackpot.tier_name_en} · {fmt(jackpot.buyback_points)} {t("common.points")}
+              {lang === "th" ? jackpot.tier_name_th : jackpot.tier_name_en}
+              {jackpot.mode === "real" && <> · {fmt(jackpot.buyback_points)} {t("common.points")}</>}
             </div>
           </div>
         </div>
@@ -413,7 +471,7 @@ export function OpeningStudio({
           <div className="absolute -inset-10 rounded-full bg-violet/20 blur-3xl" />
           <div
             className="relative w-full touch-none select-none"
-            style={{ perspective: "1200px" }}
+            style={{ perspective: "1200px", maxWidth: "min(100%, max(70px, calc(71.43dvh - 9rem)))" }}
             onPointerMove={onPointer}
             onPointerLeave={() => setTilt({ x: 0, y: 0 })}
           >
@@ -520,7 +578,9 @@ export function OpeningStudio({
             </div>
 
             <p className="mt-3 text-center text-[11px] text-white/35">
-              {lang === "th" ? "ลากแถบไปทางขวาเพื่อฉีกซอง — เปิดได้ไม่จำกัดตามพอยต์ของคุณ" : "Drag the slider right to tear — open as many as your points allow"}
+              {demo
+                ? (lang === "th" ? "ลากเพื่อทดลองฉีกซอง · การ์ดไม่เข้าคลัง" : "Drag to try opening · cards are not awarded")
+                : (lang === "th" ? "ลากแถบไปทางขวาเพื่อฉีกซอง" : "Drag the slider right to tear the pack")}
             </p>
             {openError && (
               <div className="mt-3 rounded-xl border border-red-400/30 bg-red-500/10 px-3 py-2 text-center text-[12px] font-medium text-red-200">
@@ -533,20 +593,23 @@ export function OpeningStudio({
 
       {zoom && (
         <div
-          className="absolute inset-0 z-[60] flex items-center justify-center bg-black/90 p-5 backdrop-blur-md"
+          className="mobile-safe-overlay absolute inset-0 z-[60] flex items-center justify-center bg-black/90 p-5 backdrop-blur-md"
           onClick={() => setZoom(null)}
+          onKeyDown={(event) => { if (event.key === "Escape") { event.stopPropagation(); setZoom(null); } }}
           role="dialog"
           aria-modal="true"
+          aria-label={lang === "th" ? `การ์ด ${zoom.name}` : `Card ${zoom.name}`}
         >
           <button
             type="button"
+            autoFocus
             onClick={() => setZoom(null)}
             aria-label={lang === "th" ? "ปิด" : "Close"}
             className="absolute right-4 top-4 flex h-9 w-9 items-center justify-center rounded-full bg-white/10 text-white/80 hover:bg-white/20"
           >
             <X className="h-4 w-4" />
           </button>
-          <div className="animate-up max-h-[92dvh] w-[min(88vw,430px)] overflow-y-auto overscroll-contain touch-pan-y touch-pinch-zoom" onClick={(e) => e.stopPropagation()}>
+          <div className="mobile-dialog-panel animate-up max-h-[92dvh] w-[min(88vw,430px)] overflow-y-auto overscroll-contain touch-pan-y touch-pinch-zoom" onClick={(e) => e.stopPropagation()}>
             <div
               className={cn(
                 "relative overflow-hidden rounded-2xl",
@@ -560,13 +623,15 @@ export function OpeningStudio({
                 src={zoom.image_large || zoom.image_small}
                 fallbackSrc={zoom.image_small}
                 alt={zoom.name}
+                loading="eager"
                 className="rounded-2xl"
               />
             </div>
             <div className="mt-4 text-center">
               <div className="font-display text-lg font-bold text-white">{zoom.name}</div>
               <div className="mt-1 text-xs font-semibold" style={{ color: zoom.tier_color }}>
-                {lang === "th" ? zoom.tier_name_th : zoom.tier_name_en} · {fmt(zoom.buyback_points)} {t("common.points")}
+                {lang === "th" ? zoom.tier_name_th : zoom.tier_name_en}
+                {zoom.mode === "real" && <> · {fmt(zoom.buyback_points)} {t("common.points")}</>}
               </div>
               <div className="mt-3 inline-flex items-center rounded-full bg-white/10 px-3 py-1 text-[10px] text-white/60">
                 {lang === "th" ? "แตะพื้นที่ว่างเพื่อปิด" : "Tap anywhere to close"}
@@ -718,27 +783,31 @@ export function OpeningStudio({
         <div className="relative z-10 flex w-full max-w-3xl justify-center px-4 py-[max(1rem,env(safe-area-inset-top))]">
           {/* The scroll container clips to its own rounded frame so the scrollbar
               can never paint outside the card (it used to float over the backdrop). */}
-          <div className="glass max-h-[min(86dvh,40rem)] w-full overflow-hidden rounded-3xl">
-            <div className="no-scrollbar max-h-[min(86dvh,40rem)] overflow-y-auto overscroll-contain touch-pan-y touch-pinch-zoom rounded-3xl p-5 sm:p-7">
+          <div className="glass max-h-[min(calc(100dvh-9rem),40rem)] w-full overflow-hidden rounded-3xl">
+            <div className="no-scrollbar max-h-[min(calc(100dvh-9rem),40rem)] overflow-y-auto overscroll-contain touch-pan-y touch-pinch-zoom rounded-3xl p-5 sm:p-7">
             <div className="text-center">
-              <div className="text-[11px] uppercase tracking-[0.2em] text-white/40">{t("open.summary")}</div>
+              <div className="text-[11px] uppercase tracking-[0.2em] text-white/40">{result.mode === "demo" ? (lang === "th" ? "สรุปการทดลองเปิดซอง" : "Demo opening summary") : t("open.summary")}</div>
               <div className="mt-1 font-display text-2xl font-extrabold">
                 {pulls.length} {lang === "th" ? "ใบ" : "cards"}
               </div>
-              <div className="mt-1 flex items-center justify-center gap-3 text-sm text-white/60">
-                <span>
-                  {lang === "th" ? "มูลค่าขายคืน" : "Buyback value"}: <span className="font-semibold text-gold">{fmt(netValue)} {t("common.points")}</span>
-                {feePercent > 0 && (
-                  <span className="ml-1 text-[11px] text-white/35">
-                    ({lang === "th" ? "หัก" : "after"} {feePercent}% {lang === "th" ? "ค่าธรรมเนียม" : "fee"} -{fmt(feeAmount)})
+              {result.mode === "demo" ? (
+                <p className="mt-2 text-xs leading-relaxed text-amber-100/75">
+                  {lang === "th" ? "ผลทดลองเท่านั้น · การ์ดไม่ได้เข้าคลังหรือเป็นรางวัล" : "Demo only · These cards are not awarded or added to your vault."}
+                </p>
+              ) : (
+                <div className="mt-1 flex flex-wrap items-center justify-center gap-3 text-sm text-white/60">
+                  <span>
+                    {lang === "th" ? "มูลค่าขายคืน" : "Buyback value"}: <span className="font-semibold text-gold">{fmt(netValue)} {t("common.points")}</span>
+                    {feePercent > 0 && (
+                      <span className="ml-1 text-[11px] text-white/35">
+                        ({lang === "th" ? "หัก" : "after"} {feePercent}% {lang === "th" ? "ค่าธรรมเนียม" : "fee"} -{fmt(feeAmount)})
+                      </span>
+                    )}
                   </span>
-                )}
-                </span>
-                <span className="text-white/20">|</span>
-                <span>
-                  {lang === "th" ? "คงเหลือ" : "Balance"}: <span className="font-semibold text-white">{fmt(result.balance)}</span>
-                </span>
-              </div>
+                  <span className="text-white/20">|</span>
+                  <span>{lang === "th" ? "คงเหลือ" : "Balance"}: <span className="font-semibold text-white">{fmt(result.data.balance)}</span></span>
+                </div>
+              )}
             </div>
 
             <p className="mt-4 text-center text-[11px] text-white/35">
@@ -747,7 +816,7 @@ export function OpeningStudio({
             <div className="mt-3 grid grid-cols-4 gap-2 sm:grid-cols-6">
               {pulls.map((c, i) => (
                 <button
-                  key={c.vault_item_id}
+                  key={c.reveal_id}
                   type="button"
                   onClick={() => setZoom(c)}
                   aria-label={lang === "th" ? `ดูการ์ด ${c.name}` : `View ${c.name}`}
@@ -763,7 +832,7 @@ export function OpeningStudio({
                     animation: `float-up 420ms cubic-bezier(.2,.8,.2,1) ${Math.min(i * 18, 600)}ms both`,
                   }}
                 >
-                  <CardImage src={c.image_small} alt={c.name} className="rounded-lg" />
+                  <CardImage src={c.image_small || c.image_large} alt={c.name} loading={i < 12 ? "eager" : "lazy"} className="rounded-lg" />
                   {(c.tier === "secret" || c.tier === "illustration") && (
                     <span className="pointer-events-none absolute right-1 top-1 rounded-full bg-black/70 px-1.5 py-[1px] text-[9px] font-black text-gold">
                       {c.tier === "secret" ? "SECRET" : "ILLUS"}
@@ -776,47 +845,45 @@ export function OpeningStudio({
               ))}
             </div>
 
-            <div className="mt-5 grid gap-2 sm:grid-cols-3">
-              <Button variant="ghost" onClick={keep} disabled={busy}>
-                {t("open.keep")}
-              </Button>
-              <Button variant="gold" onClick={sellAll} loading={busy} disabled={sold}>
-                <Coins className="h-4 w-4" />
-                {sold ? t("open.sold") : `${t("open.sell")} (+${fmt(netValue)})`}
-              </Button>
-              <Button
-                onClick={async () => {
-                  // every open is a purchase — re-confirm before spending again
-                  const ok = await confirm({
-                    title: lang === "th" ? "เปิดอีกครั้ง?" : "Open again?",
-                    body:
-                      lang === "th"
+            {result.mode === "demo" ? (
+              <div className="mt-5 grid gap-2 sm:grid-cols-2" data-summary-actions>
+                <Button variant="ghost" onClick={onClose}>{lang === "th" ? "ออก" : "Exit"}</Button>
+                <Button onClick={resetOpening}>{lang === "th" ? "เปิดอีกครั้ง" : "Open again"}</Button>
+              </div>
+            ) : (
+              <div className="mt-5 grid gap-2 sm:grid-cols-3" data-summary-actions>
+                <Button variant="ghost" onClick={keep} disabled={busy}>
+                  {t("open.keep")}
+                </Button>
+                <Button variant="gold" onClick={sellAll} loading={busy} disabled={busy || sold}>
+                  <Coins className="h-4 w-4" />
+                  {sold ? t("open.sold") : `${t("open.sell")} (+${fmt(netValue)})`}
+                </Button>
+                <Button
+                  onClick={async () => {
+                    // Every real open is a purchase — re-confirm before spending again.
+                    const ok = await confirm({
+                      title: lang === "th" ? "เปิดอีกครั้ง?" : "Open again?",
+                      body: lang === "th"
                         ? `การเปิดครั้งใหม่จะหัก ${fmt(pack.price_points * qtyClamped)} พอยต์ทันที`
                         : `A new open spends ${fmt(pack.price_points * qtyClamped)} points immediately.`,
-                    confirmText: lang === "th" ? "ยืนยันการซื้อ" : "Confirm purchase",
-                    cancelText: lang === "th" ? "ยกเลิก" : "Cancel",
-                    tone: "gold",
-                  });
-                  if (!ok) return;
-                  started.current = false;
-                  setOpenError(null);
-                  setAuto(false);
-                  setCursor(0);
-                  setResult(null);
-                  setFlipped({});
-                  setSold(false);
-                  setDrag(0);
-                  setPhase("pack");
-                }}
-                disabled={busy}
-              >
-                {t("open.again")}
-              </Button>
+                      confirmText: lang === "th" ? "ยืนยันการซื้อ" : "Confirm purchase",
+                      cancelText: lang === "th" ? "ยกเลิก" : "Cancel",
+                      tone: "gold",
+                    });
+                    if (ok) resetOpening();
+                  }}
+                  disabled={busy}
+                >
+                  {t("open.again")}
+                </Button>
               </div>
+            )}
             </div>
           </div>
         </div>
       )}
     </div>
+    </ViewportPortal>
   );
 }

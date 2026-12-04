@@ -861,8 +861,8 @@ export function CardUpgradeGame() {
     <div className="mx-auto flex w-full flex-col px-3 py-3 sm:px-4 lg:h-[calc(100dvh-4rem)] lg:overflow-hidden">
       {/* One-time age gate: asked when entering the game, then remembered per account. */}
       {showAgeGate && (
-        <div className="fixed inset-0 z-[93] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="age-gate-title">
-          <div className="animate-up max-h-[92dvh] w-full max-w-sm overflow-y-auto overscroll-contain touch-pan-y touch-pinch-zoom rounded-2xl border border-white/12 bg-[#13161f] p-5 shadow-[0_40px_120px_-40px_rgba(0,0,0,0.95)]">
+        <div className="mobile-safe-overlay fixed inset-0 z-[93] flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="age-gate-title">
+          <div className="mobile-dialog-panel animate-up max-h-[min(92dvh,calc(100dvh-2rem))] w-full max-w-sm overflow-y-auto overscroll-contain touch-pan-y touch-pinch-zoom rounded-2xl border border-white/12 bg-[#13161f] p-5 shadow-[0_40px_120px_-40px_rgba(0,0,0,0.95)]">
             <div className="flex items-center gap-2.5">
               <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-gold/25 bg-gold/10 text-gold">
                 <ShieldQuestion className="h-4 w-4" />

@@ -70,6 +70,26 @@ h1, h2, h3, h4, .font-display {
   backdrop-filter: blur(14px);
 }
 
+/* Mobile WebKit can leave unpainted tiles when fixed, blurred overlays and
+   animated/scrolling panels are composited as the browser chrome changes size.
+   Keep these layers opaque and untransformed on touch/narrow screens; desktop
+   retains the original glass and entrance animation. */
+@media (max-width: 767px), (pointer: coarse) {
+  .mobile-safe-overlay {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .mobile-safe-overlay .glass {
+    background-color: #141720;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .mobile-safe-overlay .mobile-dialog-panel {
+    animation: none;
+    transform: none;
+  }
+}
+
 .hairline { border: 1px solid #ffffff12; }
 
 .gold-text {

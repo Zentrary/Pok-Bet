@@ -5,7 +5,7 @@ import { CardImage } from "@/components/card-image";
 import { CardBack } from "@/components/card-back";
 import { preloadImages } from "@/lib/preload";
 import { cn, fmt } from "@/lib/utils";
-import type { PullCard } from "@/lib/supabase";
+import type { OpeningCard } from "@/lib/pack-demo";
 
 function tierFx(tier: string) {
   if (tier === "secret") return "fx-frame fx-secret";
@@ -30,16 +30,16 @@ export function RevealDeck({
   onFlip,
   onNext,
 }: {
-  pulls: PullCard[];
+  pulls: OpeningCard[];
   lang: string;
   cursor: number;
   isRevealed: (id: string) => boolean;
-  onFlip: (card: PullCard) => void;
+  onFlip: (card: OpeningCard) => void;
   onNext: () => void;
 }) {
-  const card = pulls[Math.min(cursor, pulls.length - 1)] as PullCard | undefined;
+  const card = pulls[Math.min(cursor, pulls.length - 1)] as OpeningCard | undefined;
   const [flipping, setFlipping] = useState(false);
-  const open = card ? isRevealed(card.vault_item_id) : false;
+  const open = card ? isRevealed(card.reveal_id) : false;
 
   // warm the next few faces so the flip never lands on a blank card
   useEffect(() => {
@@ -49,9 +49,9 @@ export function RevealDeck({
 
   // A new card always starts face-down. Reset during render (React's documented
   // "adjust state when a prop changes" pattern) instead of an effect that renders twice.
-  const [flippedFor, setFlippedFor] = useState(card?.vault_item_id ?? null);
-  if (flippedFor !== (card?.vault_item_id ?? null)) {
-    setFlippedFor(card?.vault_item_id ?? null);
+  const [flippedFor, setFlippedFor] = useState(card?.reveal_id ?? null);
+  if (flippedFor !== (card?.reveal_id ?? null)) {
+    setFlippedFor(card?.reveal_id ?? null);
     if (flipping) setFlipping(false);
   }
 
@@ -66,7 +66,7 @@ export function RevealDeck({
     onNext();
   };
 
-  const revealed = useMemo(() => pulls.filter((p) => isRevealed(p.vault_item_id)), [pulls, isRevealed]);
+  const revealed = useMemo(() => pulls.filter((p) => isRevealed(p.reveal_id)), [pulls, isRevealed]);
   const behind = pulls.slice(cursor + 1, cursor + 3);
   const aura = card?.tier_color ?? "#7c5cff";
   const rare = card ? ["secret", "illustration", "ultra"].includes(card.tier) : false;
@@ -85,12 +85,13 @@ export function RevealDeck({
 
         {behind.map((b, i) => (
           <div
-            key={b.vault_item_id}
+            key={b.reveal_id}
             className="absolute w-[58vw] max-w-[250px] opacity-45 transition-all duration-500"
             style={{
               transform: `translateY(${34 + i * 16}px) scale(${0.94 - i * 0.05}) rotate(${(i + 1) * 2.4}deg)`,
               zIndex: 5 - i,
               filter: "blur(0.4px)",
+              maxWidth: "min(250px, max(60px, calc(71.43dvh - 10rem)))",
             }}
           >
             <div className="aspect-[5/7] w-full">
@@ -101,12 +102,12 @@ export function RevealDeck({
 
         {card && (
           <button
-            key={card.vault_item_id}
+            key={card.reveal_id}
             type="button"
             onClick={tap}
             aria-label={open ? (lang === "th" ? "ใบถัดไป" : "Next card") : card.name}
             className="group relative z-20 w-[72vw] max-w-[300px] cursor-pointer [transform-style:preserve-3d] transition-transform duration-300 active:scale-[0.99]"
-            style={{ animation: "card-rise 420ms cubic-bezier(.2,.8,.2,1) both" }}
+            style={{ animation: "card-rise 420ms cubic-bezier(.2,.8,.2,1) both", maxWidth: "min(300px, max(60px, calc(71.43dvh - 10rem)))" }}
           >
             <div
               className="relative aspect-[5/7] w-full [transform-style:preserve-3d]"
@@ -145,6 +146,7 @@ export function RevealDeck({
                   src={card.image_large || card.image_small}
                   fallbackSrc={card.image_small}
                   alt={card.name}
+                  loading="eager"
                   className="rounded-2xl"
                 />
                 {card.tier !== "common" && <div className="pointer-events-none absolute inset-0 holo-shine opacity-25" />}
@@ -166,9 +168,11 @@ export function RevealDeck({
                       {lang === "th" ? card.tier_name_th : card.tier_name_en}
                     </span>
                   </span>
-                  <span className="shrink-0 rounded-full bg-black/60 px-2 py-0.5 text-[10px] font-bold text-gold">
-                    {fmt(card.buyback_points)}
-                  </span>
+                  {card.mode === "real" && (
+                    <span className="shrink-0 rounded-full bg-black/60 px-2 py-0.5 text-[10px] font-bold text-gold">
+                      {fmt(card.buyback_points)}
+                    </span>
+                  )}
                 </div>
               </div>
             </div>
@@ -187,7 +191,7 @@ export function RevealDeck({
         <div className="flex max-w-full items-center gap-1 overflow-x-auto px-1 pb-1">
           {revealed.slice(-12).map((c) => (
             <div
-              key={c.vault_item_id}
+              key={c.reveal_id}
               className={cn("relative h-12 w-[33px] shrink-0 overflow-hidden rounded-[5px] border", tierFx(c.tier))}
               style={{ borderColor: `${c.tier_color}77`, animation: "float-up 300ms cubic-bezier(.2,.8,.2,1) both" }}
             >

@@ -6,8 +6,8 @@ import { sfx } from "@/lib/sound";
 import { fmt } from "@/lib/utils";
 
 /**
- * The real/demo switch shown on every game page (hub games only — pack
- * opening never offer it). Demo is a full simulation against a pretend balance; see
+ * The real/demo switch shown on game pages. Pack opening uses its own separate
+ * free-preview switch instead of a pretend balance. Game demo is simulated against a pretend balance; see
  * `src/lib/demo.tsx`.
  */
 export function PlayModeToggle({ th, hideBalance = false, disabled = false }: { th: boolean; hideBalance?: boolean; disabled?: boolean }) {
