@@ -2,7 +2,9 @@
 
 import { useState } from "react";
 import { Flame, Rocket } from "lucide-react";
-import { ArcadeHistory, ArcadeLayout, BalanceLine, Card, ResultSummary, useArcadeWallet, type ArcadeHistoryRow } from "@/components/arcade-ui";
+import { ArcadeHistory, ArcadeLayout, BalanceLine, useArcadeWallet, type ArcadeHistoryRow } from "@/components/arcade-ui";
+import { ResultSummary } from "@/components/result-banner";
+import { Card } from "@/components/ui";
 import { StakeAmountInput } from "@/components/stake-amount-input";
 import { useI18n } from "@/lib/i18n";
 import { sfx } from "@/lib/sound";
