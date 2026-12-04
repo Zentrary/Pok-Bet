@@ -1,13 +1,14 @@
 "use client";
 
 import { useState } from "react";
+import { ArrowDownLeft, ArrowDownRight, ArrowUp, ArrowUpLeft, ArrowUpRight, ShieldAlert } from "lucide-react";
 import { ArcadeHistory, ArcadeLayout, BalanceLine, Card, ResultSummary, useArcadeWallet, type ArcadeHistoryRow } from "@/components/arcade-ui";
 import { StakeAmountInput } from "@/components/stake-amount-input";
 import { useI18n } from "@/lib/i18n";
 import { sfx } from "@/lib/sound";
 import { fmt } from "@/lib/utils";
 
-const ZONES = ["↖️", "⬆️", "↗️", "↙️", "↘️"];
+const ZONES = [ArrowUpLeft, ArrowUp, ArrowUpRight, ArrowDownLeft, ArrowDownRight];
 
 export function PenaltyGame() {
   const { lang } = useI18n();
@@ -73,17 +74,17 @@ export function PenaltyGame() {
             {playing ? (th ? `ตัวคูณปัจจุบัน: ×${mult}` : `Current: ×${mult}`) : (th ? "พร้อมยิงจุดโทษ" : "Ready")}
           </div>
           <div className="grid w-full max-w-sm grid-cols-3 gap-2 rounded-xl border-2 border-white/25 bg-black/40 p-4">
-            {ZONES.map((z, i) => (
+            {ZONES.map((Icon, i) => (
               <button
                 key={i}
                 type="button"
                 disabled={!playing}
                 onClick={() => shoot(i)}
-                className={`flex h-16 items-center justify-center rounded-lg border text-2xl transition ${
-                  keeper === i ? "border-red-400 bg-red-500/20" : "border-white/10 bg-white/5 hover:border-emerald-400/60 hover:bg-emerald-500/15"
+                className={`flex h-16 items-center justify-center rounded-lg border text-white/80 transition ${
+                  keeper === i ? "border-red-400 bg-red-500/20 text-red-300" : "border-white/10 bg-white/5 hover:border-emerald-400/60 hover:bg-emerald-500/15"
                 } disabled:opacity-40`}
               >
-                {keeper === i ? "🧤" : z}
+                {keeper === i ? <ShieldAlert className="h-6 w-6" /> : <Icon className="h-6 w-6" />}
               </button>
             ))}
           </div>

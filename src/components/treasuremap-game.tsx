@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { Flag } from "lucide-react";
 import { ArcadeHistory, ArcadeLayout, BalanceLine, Card, ResultSummary, useArcadeWallet, type ArcadeHistoryRow } from "@/components/arcade-ui";
 import { StakeAmountInput } from "@/components/stake-amount-input";
 import { useI18n } from "@/lib/i18n";
@@ -70,7 +71,7 @@ export function TreasureMapGame() {
                   i < step ? "border-amber-400 bg-amber-400/20 text-amber-300" : "border-white/10 bg-white/5 text-white/35"
                 }`}
               >
-                {i < step ? "🏴‍☠️" : `${i + 1}`}
+                {i < step ? <Flag className="h-5 w-5" /> : `${i + 1}`}
               </div>
             ))}
           </div>

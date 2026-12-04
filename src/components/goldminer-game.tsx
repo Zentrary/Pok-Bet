@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { Coins, Gem, Hexagon, Mountain, Pickaxe } from "lucide-react";
 import { ArcadeHistory, ArcadeLayout, BalanceLine, Card, ResultSummary, useArcadeWallet, type ArcadeHistoryRow } from "@/components/arcade-ui";
 import { StakeAmountInput } from "@/components/stake-amount-input";
 import { useI18n } from "@/lib/i18n";
@@ -8,11 +9,18 @@ import { sfx } from "@/lib/sound";
 import { fmt } from "@/lib/utils";
 
 const ORES = [
-  { emoji: "🪨", label: "0×", mult: 0 },
-  { emoji: "🪙", label: "1.5×", mult: 1.5 },
-  { emoji: "🥇", label: "3×", mult: 3 },
-  { emoji: "💎", label: "10×", mult: 10 },
-];
+  { id: "rock", label: "0×", mult: 0 },
+  { id: "coin", label: "1.5×", mult: 1.5 },
+  { id: "gold", label: "3×", mult: 3 },
+  { id: "gem", label: "10×", mult: 10 },
+] as const;
+
+function OreIcon({ id }: { id: string }) {
+  if (id === "gem") return <Gem className="h-14 w-14 text-cyan-300" />;
+  if (id === "gold") return <Coins className="h-14 w-14 text-amber-300" />;
+  if (id === "coin") return <Coins className="h-12 w-12 text-yellow-200" />;
+  return <Hexagon className="h-12 w-12 text-stone-400" />;
+}
 
 export function GoldMinerGame() {
   const { lang } = useI18n();
@@ -45,7 +53,7 @@ export function GoldMinerGame() {
 
     if (payout > 0) {
       sfx.win();
-      setBanner({ won: true, text: th ? `ขุดได้ ${res.emoji} ${res.label} · +${fmt(payout)} พอยต์` : `Mined ${res.label} · +${fmt(payout)}` });
+      setBanner({ won: true, text: th ? `ขุดได้ ${res.label} · +${fmt(payout)} พอยต์` : `Mined ${res.label} · +${fmt(payout)}` });
     } else {
       sfx.lose();
       setBanner({ won: false, text: th ? `เจอหิน! -${fmt(stake)} พอยต์` : `Rock! -${fmt(stake)}` });
@@ -60,7 +68,7 @@ export function GoldMinerGame() {
       sub=""
       stage={
         <div className="flex min-h-[340px] flex-col items-center justify-center rounded-2xl border border-white/10 bg-gradient-to-b from-amber-950/40 to-stone-950 p-6">
-          <div className="text-6xl">{busy ? "⛏️" : found ? found.emoji : "🏔️"}</div>
+          {busy ? <Pickaxe className="h-14 w-14 animate-bounce text-amber-300" /> : found ? <OreIcon id={found.id} /> : <Mountain className="h-14 w-14 text-amber-400/50" />}
         </div>
       }
       panel={

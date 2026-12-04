@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { Cherry, Clover, Coins, Crown, Gem } from "lucide-react";
 import { ArcadeHistory, ArcadeLayout, BalanceLine, Card, ResultSummary, useArcadeWallet, type ArcadeHistoryRow } from "@/components/arcade-ui";
 import { StakeAmountInput } from "@/components/stake-amount-input";
 import { useI18n } from "@/lib/i18n";
@@ -8,12 +9,20 @@ import { sfx } from "@/lib/sound";
 import { fmt } from "@/lib/utils";
 
 const SYMBOLS = [
-  { icon: "💎", mult: 25 },
-  { icon: "👑", mult: 10 },
-  { icon: "🍀", mult: 5 },
-  { icon: "🍒", mult: 2.5 },
-  { icon: "🪙", mult: 1.5 },
-];
+  { icon: "gem", mult: 25 },
+  { icon: "crown", mult: 10 },
+  { icon: "clover", mult: 5 },
+  { icon: "cherry", mult: 2.5 },
+  { icon: "coin", mult: 1.5 },
+] as const;
+
+function ScratchIcon({ name }: { name: string }) {
+  if (name === "gem") return <Gem className="h-8 w-8 text-cyan-300" />;
+  if (name === "crown") return <Crown className="h-8 w-8 text-amber-300" />;
+  if (name === "clover") return <Clover className="h-8 w-8 text-emerald-400" />;
+  if (name === "cherry") return <Cherry className="h-8 w-8 text-rose-400" />;
+  return <Coins className="h-8 w-8 text-yellow-300" />;
+}
 
 export function ScratchGame() {
   const { lang } = useI18n();
@@ -41,11 +50,11 @@ export function ScratchGame() {
     const roll = Math.random();
     let mult = 0;
     let winSym = "";
-    if (roll < 0.02) { mult = 25; winSym = "💎"; }
-    else if (roll < 0.06) { mult = 10; winSym = "👑"; }
-    else if (roll < 0.14) { mult = 5; winSym = "🍀"; }
-    else if (roll < 0.28) { mult = 2.5; winSym = "🍒"; }
-    else if (roll < 0.45) { mult = 1.5; winSym = "🪙"; }
+    if (roll < 0.02) { mult = 25; winSym = "gem"; }
+    else if (roll < 0.06) { mult = 10; winSym = "crown"; }
+    else if (roll < 0.14) { mult = 5; winSym = "clover"; }
+    else if (roll < 0.28) { mult = 2.5; winSym = "cherry"; }
+    else if (roll < 0.45) { mult = 1.5; winSym = "coin"; }
 
     const cells: string[] = [];
     if (mult > 0) {
@@ -119,7 +128,7 @@ export function ScratchGame() {
                       : "border-white/10 bg-white/[0.03] opacity-50"
                 }`}
               >
-                {revealed[i] ? sym : "?"}
+                {revealed[i] ? <ScratchIcon name={sym} /> : "?"}
               </button>
             ))}
           </div>

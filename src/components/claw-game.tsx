@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { Anchor, Gift } from "lucide-react";
 import { ArcadeHistory, ArcadeLayout, BalanceLine, Card, ResultSummary, useArcadeWallet, type ArcadeHistoryRow } from "@/components/arcade-ui";
 import { StakeAmountInput } from "@/components/stake-amount-input";
 import { useI18n } from "@/lib/i18n";
@@ -8,11 +9,11 @@ import { sfx } from "@/lib/sound";
 import { fmt } from "@/lib/utils";
 
 const CAPSULES = [
-  { label: "0×", mult: 0, emoji: "💨" },
-  { label: "1.5×", mult: 1.5, emoji: "🔵" },
-  { label: "3×", mult: 3, emoji: "🟢" },
-  { label: "8×", mult: 8, emoji: "🟣" },
-  { label: "25×", mult: 25, emoji: "🟡" },
+  { label: "0×", mult: 0, color: "text-white/40" },
+  { label: "1.5×", mult: 1.5, color: "text-sky-300" },
+  { label: "3×", mult: 3, color: "text-emerald-300" },
+  { label: "8×", mult: 8, color: "text-fuchsia-300" },
+  { label: "25×", mult: 25, color: "text-amber-300" },
 ];
 
 export function ClawGame() {
@@ -47,7 +48,7 @@ export function ClawGame() {
 
     if (payout > 0) {
       sfx.win();
-      setBanner({ won: true, text: th ? `คีบได้ ${res.emoji} ${res.label} · +${fmt(payout)} พอยต์` : `Caught ${res.label} · +${fmt(payout)}` });
+      setBanner({ won: true, text: th ? `คีบได้ ${res.label} · +${fmt(payout)} พอยต์` : `Caught ${res.label} · +${fmt(payout)}` });
     } else {
       sfx.lose();
       setBanner({ won: false, text: th ? `พลาดเป้า! -${fmt(stake)} พอยต์` : `Missed! -${fmt(stake)}` });
@@ -68,10 +69,13 @@ export function ClawGame() {
               style={{ left: `${pos}%`, transform: `translate(-50%, ${dropping ? "110px" : "0px"})` }}
             >
               <div className="mx-auto h-10 w-0.5 bg-white/40" />
-              <div className="text-3xl">🪝</div>
+              <Anchor className="h-8 w-8 text-fuchsia-300" />
             </div>
             {caught && (
-              <div className="absolute inset-x-0 bottom-4 text-center text-4xl animate-bounce">{caught.emoji}</div>
+              <div className={`absolute inset-x-0 bottom-4 flex items-center justify-center gap-2 font-display text-2xl font-black animate-bounce ${caught.color}`}>
+                <Gift className="h-7 w-7" />
+                <span>{caught.label}</span>
+              </div>
             )}
           </div>
           <div className="mt-4">

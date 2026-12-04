@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { CircleDot } from "lucide-react";
 import { ArcadeHistory, ArcadeLayout, BalanceLine, Card, ResultSummary, useArcadeWallet, type ArcadeHistoryRow } from "@/components/arcade-ui";
 import { StakeAmountInput } from "@/components/stake-amount-input";
 import { useI18n } from "@/lib/i18n";
@@ -54,7 +55,9 @@ export function PachinkoGame() {
       sub=""
       stage={
         <div className="flex min-h-[340px] flex-col items-center justify-between rounded-2xl border border-white/10 bg-gradient-to-b from-indigo-950/35 to-black/70 p-6">
-          <div className="my-auto text-5xl">{busy ? "⚪" : "🟣"}</div>
+          <div className="my-auto flex h-16 w-16 items-center justify-center rounded-full border border-indigo-400/30 bg-indigo-500/15">
+            <CircleDot className={`h-8 w-8 text-indigo-300 ${busy ? "animate-bounce" : ""}`} />
+          </div>
           <div className="grid w-full grid-cols-9 gap-1">
             {POCKETS.map((m, i) => (
               <div
