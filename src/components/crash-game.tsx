@@ -905,7 +905,7 @@ export function CrashGame() {
                               }}
                             />
                             {phase === "running" && (
-                              <svg viewBox="0 0 48 48" className="crash-flame absolute left-1/2 top-[74%] h-6 w-6 -translate-x-1/2">
+                              <svg viewBox="0 0 48 48" className="crash-flame absolute left-1/2 top-[76%] h-7 w-5 -translate-x-1/2 rotate-180">
                                 <defs>
                                   <linearGradient id="crash-flame-g" x1="0" y1="0" x2="0" y2="1">
                                     <stop offset="0%" stopColor="#fef3c7" />
