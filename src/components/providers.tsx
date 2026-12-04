@@ -165,13 +165,16 @@ function SessionGuard({ uid }: { uid: string | null }) {
   };
 
   return (
-    <div className="fixed inset-0 z-[130] flex items-center justify-center bg-black/75 p-4 backdrop-blur-md" role="alertdialog" aria-modal="true">
-      <div className="animate-up max-h-[92dvh] w-full max-w-sm overflow-y-auto overscroll-contain touch-pan-y touch-pinch-zoom rounded-3xl border border-white/12 bg-[#0c0e14] p-6 text-center shadow-[0_40px_120px_-40px_rgba(0,0,0,0.95)]">
+    <div className="mobile-safe-overlay fixed inset-0 z-[130] flex items-center justify-center bg-black/75 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))] pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] backdrop-blur-md" role="alertdialog" aria-modal="true" aria-labelledby="session-alert-title" aria-describedby="session-alert-body">
+      <div
+        className="mobile-dialog-panel animate-up max-h-[92dvh] w-full max-w-sm overflow-y-auto overscroll-contain touch-pan-y touch-pinch-zoom rounded-3xl border border-white/12 bg-[#0c0e14] p-6 text-center shadow-[0_40px_120px_-40px_rgba(0,0,0,0.95)]"
+        style={{ maxHeight: "min(92dvh, calc(100dvh - max(1rem, env(safe-area-inset-top)) - max(1rem, env(safe-area-inset-bottom))))" }}
+      >
         <span className={`mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border ${copy.tone}`}>
           <copy.icon className="h-6 w-6" />
         </span>
-        <h3 className="mt-4 font-display text-lg font-extrabold text-white">{copy.title}</h3>
-        <p className="mt-2 text-[13px] leading-relaxed text-white/60">{copy.body}</p>
+        <h3 id="session-alert-title" className="mt-4 font-display text-lg font-extrabold text-white">{copy.title}</h3>
+        <p id="session-alert-body" className="mt-2 text-[13px] leading-relaxed text-white/60">{copy.body}</p>
         <Button className="mt-5 w-full" onClick={() => void dismiss()}>
           {copy.action}
         </Button>

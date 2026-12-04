@@ -11,6 +11,8 @@
   --color-gold: #f5c24b;
   --font-display: "Sora", "IBM Plex Sans Thai", system-ui, sans-serif;
   --font-body: "IBM Plex Sans Thai", "Inter", system-ui, sans-serif;
+  /* Keep numeric labels monospaced while providing Thai glyphs on systems without a Thai mono font. */
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "IBM Plex Sans Thai", monospace;
 }
 
 :root {
@@ -66,6 +68,26 @@ h1, h2, h3, h4, .font-display {
      so the panels rendered flat there while Chrome blurred them. */
   -webkit-backdrop-filter: blur(14px);
   backdrop-filter: blur(14px);
+}
+
+/* Mobile WebKit can leave unpainted tiles when fixed, blurred overlays and
+   animated/scrolling panels are composited as the browser chrome changes size.
+   Keep these layers opaque and untransformed on touch/narrow screens; desktop
+   retains the original glass and entrance animation. */
+@media (max-width: 767px), (pointer: coarse) {
+  .mobile-safe-overlay {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .mobile-safe-overlay .glass {
+    background-color: #141720;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .mobile-safe-overlay .mobile-dialog-panel {
+    animation: none;
+    transform: none;
+  }
 }
 
 .hairline { border: 1px solid #ffffff12; }
@@ -548,7 +570,22 @@ h1, h2, h3, h4, .font-display {
 
 /* CHANGED: slot-only cabinet/reel animations were removed with both slot games. */
 
-/* --- Fish Hunter: bubbles, shot line, capture net and result pop ----------- */
+/* --- Fish Hunter: gentle underwater light, swimming and capture effects --- */
+@keyframes fish-light-shift {
+  0%, 100% { opacity: 0.35; }
+  50% { opacity: 0.7; }
+}
+.fish-water-light {
+  background: radial-gradient(ellipse at 50% -15%, rgba(151, 243, 246, 0.3), transparent 58%);
+  mix-blend-mode: screen;
+  animation: fish-light-shift 8s ease-in-out infinite;
+}
+@keyframes fish-swim {
+  0%, 100% { transform: rotate(-1deg) scaleX(1); }
+  50% { transform: rotate(1deg) scaleX(0.97); }
+}
+.fish-swim { animation: fish-swim 3.4s ease-in-out infinite; }
+
 @keyframes fish-bubble-rise {
   0% { transform: translateY(20px) scale(0.7); opacity: 0; }
   18% { opacity: 0.75; }
@@ -577,16 +614,8 @@ h1, h2, h3, h4, .font-display {
 }
 .fish-net-open { transform-box: fill-box; transform-origin: center; animation: fish-net-land 700ms ease-out forwards; }
 
-@keyframes fish-result {
-  0% { transform: translateY(10px) scale(0.6); opacity: 0; }
-  30% { transform: translateY(0) scale(1.12); opacity: 1; }
-  75% { transform: translateY(-8px) scale(1); opacity: 1; }
-  100% { transform: translateY(-18px) scale(0.96); opacity: 0; }
-}
-.fish-result-pop { animation: fish-result 950ms cubic-bezier(0.16, 0.9, 0.3, 1) forwards; }
-
 @media (prefers-reduced-motion: reduce) {
-  .fish-bubble, .fish-shot-line, .fish-net, .fish-net-open, .fish-result-pop {
+  .fish-water-light, .fish-swim, .fish-bubble, .fish-shot-line, .fish-net, .fish-net-open {
     animation: none !important;
   }
 }
@@ -603,6 +632,20 @@ h1, h2, h3, h4, .font-display {
   .mobile-play-bar-spacer {
     display: block;
   }
+}
+
+/* A second in-flow result can sit near the action on short touch screens. */
+.short-phone-result { display: none; }
+@media (hover: none) and (pointer: coarse) and (max-width: 1023px) and (max-height: 600px) {
+  .short-phone-result { display: flex; }
+}
+
+/* On short landscape phones, place in-flow results beside the active part of a board. */
+.landscape-phone-result { display: none; }
+@media (hover: none) and (pointer: coarse) and (orientation: landscape) and (max-width: 1023px) and (max-height: 600px) {
+  .landscape-phone-result { display: flex; }
+  .landscape-phone-hidden { display: none; }
+  .landscape-phone-order-last { order: 9999; margin-top: 1rem; margin-bottom: 0; }
 }
 
 /* Include phones in landscape without classifying a landscape tablet as a phone. */

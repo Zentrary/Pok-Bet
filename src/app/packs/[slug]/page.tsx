@@ -30,5 +30,6 @@ export default async function PackPage({ params }: { params: Promise<{ slug: str
   const packs = await getCatalogPacks();
   // only 404 when we actually know the catalogue: a fetch failure must not hide a real pack
   if (packs && !packs.some((p) => p.slug === slug)) notFound();
-  return <PackDetailView slug={slug} />;
+  // A different pack must not reuse another pack's cached pool or demo state.
+  return <PackDetailView key={slug} slug={slug} />;
 }

@@ -1,5 +1,8 @@
 import type { NextConfig } from "next";
 
+// The sandbox preview is embedded in the editor; keep production's anti-framing policy intact.
+const sandboxPreview = process.env.NODE_ENV === "development" && Boolean(process.env.E2B_SANDBOX_ID);
+
 const securityHeaders = [
   { key: "X-Content-Type-Options", value: "nosniff" },
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
@@ -21,7 +24,7 @@ const securityHeaders = [
       // browser silently swaps every repaired card back to the fallback plate
       "img-src 'self' data: blob: https://assets.tcgdex.net https://*.supabase.co https://images.pokemontcg.io https://raw.githubusercontent.com https://images.scrydex.com",
       "connect-src 'self' https://*.supabase.co wss://*.supabase.co",
-      "frame-ancestors 'self'",
+      sandboxPreview ? "frame-ancestors *" : "frame-ancestors 'self'",
       "base-uri 'self'",
       "form-action 'self'",
       "object-src 'none'",
@@ -32,6 +35,9 @@ const securityHeaders = [
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   reactStrictMode: true,
+  // Allow the remote development preview host to load Next's client and HMR resources.
+  allowedDevOrigins: ["*.e2b.app"],
+  devIndicators: sandboxPreview ? false : undefined,
   images: {
     remotePatterns: [
       { protocol: "https", hostname: "assets.tcgdex.net" },

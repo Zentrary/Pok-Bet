@@ -278,7 +278,7 @@ export function BingoGame() {
       stage={
         <div className="relative flex min-h-[32rem] flex-col items-center justify-center gap-4 overflow-hidden px-3 py-8 sm:px-8">
           <div className="pointer-events-none absolute inset-0" style={{ background: "radial-gradient(circle at 50% 20%, #f59e0b14, transparent 58%)" }} />
-          <ResultBanner won={banner ? banner.won : null} text={banner?.text ?? ""} sub={banner?.sub} />
+          <ResultBanner mobileLast won={banner ? banner.won : null} text={banner?.text ?? ""} sub={banner?.sub} />
 
           {phase !== "betting" && payload ? (
             <>
@@ -496,6 +496,7 @@ export function BingoGame() {
       }
       mobileBar={
         <MobilePlayBar
+          result={banner}
           label={phase === "betting" ? (th ? "เดิมพันรวม" : "Total stake") : phase === "drawing" ? (th ? "ลูกที่จั่ว" : "Balls drawn") : (th ? "รอบจบแล้ว" : "Round complete")}
           value={phase === "betting" ? `${fmt(totalStake)} · ${cardCount} ${th ? "ใบ" : "cards"}` : `${Math.min(revealCount, ballLimit)}/${ballLimit}`}
           actionLabel={phase === "betting" ? th ? "ซื้อและเริ่มจั่ว" : "Buy & draw" : phase === "drawing" ? th ? "ข้ามไปดูผล" : "Show result" : th ? "เล่นอีกรอบ" : "Play again"}

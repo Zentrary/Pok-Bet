@@ -13,6 +13,9 @@
 # testing
 /coverage
 
+# Local agent scratch files
+/.arena/
+
 # next.js
 /.next/
 /out/

@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, Flame, Hand, Info, ShieldQuestion, TrendingUp, Zap } from "lucide-react";
+import { ArrowLeft, Hand, Info, ShieldQuestion, TrendingUp, Zap } from "lucide-react";
+import { ResultBanner } from "@/components/arcade-ui";
 import { ConfigWarning } from "@/components/stake-builder";
 import { StakeAmountInput } from "@/components/stake-amount-input";
 import { PlayModeToggle } from "@/components/play-mode-toggle";
@@ -690,7 +691,32 @@ export function CrashGame() {
       <div className="relative mt-5 grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,300px)]">
         {/* ── the climb ─────────────────────────────────────────────────── */}
         <div className="flex min-w-0 flex-col gap-3">
-        <Card className="relative min-h-[24rem] flex-1 overflow-hidden p-0">
+        {(phase === "busted" || (phase === "cashed" && cashed)) && (
+          <div className="order-2 rounded-xl border border-white/10 bg-[#0d1118] px-4 py-3 text-center lg:order-1">
+            <ResultBanner
+              won={phase === "cashed"}
+              text={phase === "busted"
+                ? `${th ? "แตกที่" : "Busted at"} ×${Math.max(0, multiplier - 1).toFixed(2)}`
+                : `${th ? "ถอนสำเร็จ" : "Cashed out"} +${fmt(cashed?.payout_points ?? 0)} ${th ? "พอยต์" : "pts"}`}
+              sub={phase === "busted"
+                ? `${th ? "เสียเดิมพัน" : "Stake lost"} ${fmt(round?.stake_value ?? 0)} ${th ? "พอยต์" : "pts"}`
+                : `${th ? "จาก" : "from"} ${fmt(cashed?.stake_value ?? 0)} × ${Math.max(0, (cashed?.multiplier ?? 1) - 1).toFixed(2)}${cashed && peak > cashed.multiplier ? ` · ${th ? "สูงสุดที่ไปถึง" : "peak"} ×${Math.max(0, peak - 1).toFixed(2)}` : ""}`}
+              className="mb-0"
+            />
+            {phase === "cashed" && !demo && (
+              <p className="mt-2 text-[10px] leading-4 text-white/75">
+                {th ? "ยอดนี้คือผลตัดสินจริงจากเซิร์ฟเวอร์ ตามเวลาที่คำขอถอนไปถึง" : "Settled by the server at the time the cash-out arrived"}
+              </p>
+            )}
+            <div className="mx-auto mt-3 w-44">
+              <div className="h-1 overflow-hidden rounded-full bg-white/10">
+                <div className={`reset-drain h-full ${phase === "busted" ? "bg-red-400/70" : "bg-emerald-400/70"}`} />
+              </div>
+              <p className="mt-1.5 text-[10px] text-white/70">{th ? "เริ่มรอบใหม่ได้ในอีกครู่…" : "New round in a moment…"}</p>
+            </div>
+          </div>
+        )}
+        <Card className="relative order-1 min-h-[24rem] flex-1 overflow-hidden p-0 lg:order-2">
           <div
             className={`pointer-events-none absolute inset-0 transition-opacity duration-500 ${
               phase === "running" ? "opacity-100" : "opacity-40"
@@ -1036,58 +1062,6 @@ export function CrashGame() {
                   </>
                 )}
 
-                {phase === "busted" && (
-                  <div className="mt-4">
-                    <p className="font-display text-base font-bold text-red-300">
-                      {th ? "แตกที่" : "Busted at"} ×{Math.max(0, multiplier - 1).toFixed(2)}
-                    </p>
-                    <p className="mt-1 text-xs text-white/55">
-                      {th ? "เสียเดิมพัน" : "Stake lost"} {fmt(round?.stake_value ?? 0)} {th ? "พอยต์" : "pts"}
-                    </p>
-                    {/* CHANGED: no "play again" button — the board resets itself (drain bar) */}
-                    <div className="mx-auto mt-4 w-44">
-                      <div className="h-1 overflow-hidden rounded-full bg-white/10">
-                        <div className="reset-drain h-full bg-red-400/70" />
-                      </div>
-                      <p className="mt-1.5 text-[9.5px] text-white/55">
-                        {th ? "เริ่มรอบใหม่ได้ในอีกครู่…" : "New round in a moment…"}
-                      </p>
-                    </div>
-                  </div>
-                )}
-
-                {phase === "cashed" && cashed && (
-                  <div className="mt-4">
-                    <p className="flex items-center justify-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.16em] text-emerald-300/80">
-                      <Flame className="h-3 w-3" /> {th ? "ถอนสำเร็จ" : "Cashed out"}
-                    </p>
-                    <div className="mt-2 font-display text-2xl font-extrabold tabular-nums text-emerald-300">
-                      +{fmt(cashed.payout_points)} {th ? "พอยต์" : "pts"}
-                    </div>
-                    <p className="mt-1 text-[10px] text-white/55">
-                      {th ? "จาก" : "from"} {fmt(cashed.stake_value)} × {Math.max(0, cashed.multiplier - 1).toFixed(2)}
-                      {peak > cashed.multiplier && (
-                        <span className="ml-2 text-white/55">({th ? "สูงสุดที่ไปถึง" : "peak"} ×{Math.max(0, peak - 1).toFixed(2)})</span>
-                      )}
-                    </p>
-                    {!demo && (
-                      <p className="mt-1 text-[9.5px] leading-4 text-emerald-200/50">
-                        {th
-                          ? "ยอดนี้คือผลตัดสินจริงจากเซิร์ฟเวอร์ ตามเวลาที่คำขอถอนไปถึง"
-                          : "Settled by the server at the time the cash-out arrived"}
-                      </p>
-                    )}
-                    {/* CHANGED: no "play again" button — the board resets itself (drain bar) */}
-                    <div className="mx-auto mt-3 w-44">
-                      <div className="h-1 overflow-hidden rounded-full bg-white/10">
-                        <div className="reset-drain h-full bg-emerald-400/70" />
-                      </div>
-                      <p className="mt-1.5 text-[9.5px] text-white/55">
-                        {th ? "เริ่มรอบใหม่ได้ในอีกครู่…" : "New round in a moment…"}
-                      </p>
-                    </div>
-                  </div>
-                )}
               </>
             )}
           </div>

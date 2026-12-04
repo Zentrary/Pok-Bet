@@ -60,8 +60,10 @@ function RouletteWheel({ rotation, durationMs }: { rotation: number; durationMs:
             const color = numberColor(n);
             const mid = (i + 0.5) * SEGMENT;
             const rad = ((mid - 90) * Math.PI) / 180;
-            const lx = 160 + 116 * Math.cos(rad);
-            const ly = 160 + 116 * Math.sin(rad);
+            // Round SVG coordinates like the wedge paths: tiny engine differences in
+            // sin/cos otherwise produce different server and browser markup.
+            const lx = (160 + 116 * Math.cos(rad)).toFixed(2);
+            const ly = (160 + 116 * Math.sin(rad)).toFixed(2);
             return (
               <g key={n}>
                 <path
@@ -437,10 +439,11 @@ export function RouletteGame() {
     <ArcadeLayout
       title={th ? "รูเล็ตยุโรป" : "European Roulette"}
       sub={th ? "ศูนย์เดียว 0–36 · วางชิปได้หลายช่อง · ผลออกบนเซิร์ฟเวอร์" : "Single zero, 0–36 · multi-bet board · server-drawn result"}
+      stickyStage
       stage={
         <div className="relative flex min-h-[30rem] flex-col items-center justify-center overflow-hidden px-4 py-8 sm:px-8">
           <div className="pointer-events-none absolute inset-0" style={{ background: "radial-gradient(circle at 50% 35%, #f5c24b14, transparent 58%)" }} />
-          <ResultBanner won={banner ? banner.won : null} text={banner?.text ?? ""} sub={banner?.sub} />
+          <ResultBanner mobileLast won={banner ? banner.won : null} text={banner?.text ?? ""} sub={banner?.sub} />
           <RouletteWheel rotation={rotation} durationMs={spinning ? spinMs : 0} />
           <div className="mt-6 flex items-center gap-2 text-sm font-semibold text-white/60">
             <CircleDot className="h-4 w-4 text-gold" />
@@ -617,6 +620,7 @@ export function RouletteGame() {
       }
       mobileBar={
         <MobilePlayBar
+          result={banner}
           label={removeMode ? (th ? "แตะช่องเพื่อถอนชิป" : "Tap a spot to remove") : th ? "เดิมพันรวม" : "Total stake"}
           value={`${fmt(total)} · ${fmt(activeChip)}`}
           actionLabel={spinning ? (th ? "กำลังหมุน…" : "Spinning…") : result !== null && total > 0 ? (th ? "หมุนอีกครั้ง" : "Spin again") : th ? "หมุนรูเล็ต" : "Spin roulette"}

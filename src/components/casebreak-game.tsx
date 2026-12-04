@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, ArrowRight, Box, Check, Percent, ShieldQuestion } from "lucide-react";
 import { CardImage } from "@/components/card-image";
+import { ResultBanner, ResultSummary } from "@/components/result-banner";
 import { EMPTY_STAKE, StakeBuilder, ConfigWarning, type StakeValue } from "@/components/stake-builder";
 import { PlayModeToggle } from "@/components/play-mode-toggle";
 import { StakeAmountInput } from "@/components/stake-amount-input";
@@ -245,6 +246,16 @@ export function CaseBreakGame() {
     );
   }
 
+  const resultMessage = result && phase === "revealed" ? {
+    won: result.card.buyback_points >= result.stake_value,
+    text: result.card.buyback_points > result.stake_value
+      ? (th ? "มูลค่าการ์ดสูงกว่าเดิมพัน" : "Card value above stake")
+      : result.card.buyback_points < result.stake_value
+        ? (th ? "มูลค่าการ์ดต่ำกว่าเดิมพัน" : "Card value below stake")
+        : (th ? "มูลค่าการ์ดเท่าเดิมพัน" : "Card value equals stake"),
+    sub: `${result.card.buyback_points >= result.stake_value ? "+" : ""}${fmt(result.card.buyback_points - result.stake_value)} ${th ? "พอยต์" : "points"}`,
+  } : null;
+
   return (
     <div className="relative mx-auto w-full px-3 py-4 sm:px-4">
       <ConfigWarning show={warnedDefaults} th={th} />
@@ -298,6 +309,7 @@ export function CaseBreakGame() {
                   {fmt(Math.max(1, Math.floor((demoAmount * (100 - edge)) / 100)))}
                 </span>
               </div>
+              <ResultSummary result={resultMessage} className="mt-2 lg:hidden" />
               <Button className="mt-2 w-full" variant="gold" size="lg" loading={busy} disabled={!demoCanPlay} onClick={() => void demoPlay()}>
                 <Box className="h-4 w-4" /> {th ? "ทุบกอง (เดโม่)" : "Break the case (demo)"}
               </Button>
@@ -326,6 +338,7 @@ export function CaseBreakGame() {
             </span>
             <span className="font-mono text-xs font-bold tabular-nums text-cyan">{fmt(expected)}</span>
           </div>
+          <ResultSummary result={resultMessage} className="mt-2 lg:hidden" />
           <Button className="mt-2 w-full" variant="gold" size="lg" loading={busy} disabled={!canPlay} onClick={() => void play()}>
             <Box className="h-4 w-4" /> {th ? "ทุบกอง" : "Break the case"}
           </Button>
@@ -417,7 +430,8 @@ export function CaseBreakGame() {
               )}
 
               {phase === "revealed" && (
-                <div className="relative flex flex-col items-center">
+                <div className="relative flex w-full flex-col items-center">
+                  <ResultBanner won={resultMessage?.won ?? null} text={resultMessage?.text ?? ""} sub={resultMessage?.sub} />
                   <span
                     className="absolute left-1/2 top-24 h-52 w-52 -translate-x-1/2 rounded-full blur-3xl"
                     style={{ background: `${tierColor(result.card.tier)}2e` }}
@@ -461,14 +475,6 @@ export function CaseBreakGame() {
                       <span className="rounded-md chip-value px-2 py-0.5 font-bold tabular-nums">
                         {fmt(result.card.buyback_points)}
                       </span>
-                    </div>
-                    <div
-                      className={`mt-1.5 text-[10px] font-semibold tabular-nums ${
-                        result.card.buyback_points >= result.stake_value ? "text-emerald-300" : "text-amber-200/70"
-                      }`}
-                    >
-                      {result.card.buyback_points >= result.stake_value ? "+" : ""}
-                      {fmt(result.card.buyback_points - result.stake_value)} {th ? "พอยต์" : "pts"}
                     </div>
                   </div>
                   <div className="mt-4 flex gap-2">

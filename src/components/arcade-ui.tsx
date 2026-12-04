@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { ArrowLeft, Coins, FlaskConical, History } from "lucide-react";
 import { PlayModeToggle } from "@/components/play-mode-toggle";
+import { ResultSummary, type ResultMessage } from "@/components/result-banner";
 import { useAuth } from "@/components/providers";
 import { Button, Card } from "@/components/ui";
 import { useDeferredEffect } from "@/lib/use-deferred-effect";
@@ -78,20 +79,29 @@ export function ArcadeLayout({
   sub,
   stage,
   panel,
+  below,
   mobileBar,
+  fillStage = false,
+  stickyStage = false,
 }: {
   title: string;
   sub: string;
   stage: React.ReactNode;
   panel: React.ReactNode;
+  /** Optional content below the stage and main controls. */
+  below?: React.ReactNode;
   /** Optional thumb-reachable action bar shown below the lg breakpoint. */
   mobileBar?: React.ReactNode;
+  /** Let an immersive stage fill the card when the side panel is taller. */
+  fillStage?: boolean;
+  /** Keep a compact stage visible while a very tall desktop betting panel scrolls. */
+  stickyStage?: boolean;
 }) {
   const { lang } = useI18n();
   return (
     <div className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 sm:py-8">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex items-start gap-3">
+        <div className="flex min-w-0 flex-1 items-start gap-3">
           <Link
             href="/games"
             className="mt-1 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-white/[0.04] text-white/60 transition hover:bg-white/10 hover:text-white"
@@ -99,12 +109,15 @@ export function ArcadeLayout({
           >
             <ArrowLeft className="h-4 w-4" />
           </Link>
-          <div>
+          <div className="min-w-0">
             <h1 className="font-display text-2xl font-extrabold leading-tight sm:text-3xl">{title}</h1>
             <p className="mt-0.5 text-sm text-white/40">{sub}</p>
           </div>
         </div>
-        <PlayModeToggle th={lang === "th"} />
+        {/* Keep this width independent of a changing wallet so the stage doesn't jump after a result. */}
+        <div className="w-full lg:w-[34rem] lg:shrink-0">
+          <PlayModeToggle th={lang === "th"} />
+        </div>
       </div>
 
       {/* CHANGED (Round 54): the two columns share one height on desktop — scoreboard-
@@ -115,9 +128,9 @@ export function ArcadeLayout({
           shorter than its neighbour, and no dead band hanging under the stage. The history card
           keeps a fixed 13rem so piling up rounds can never stretch the row. */}
       <div className="mt-5 grid items-stretch gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
-        <Card className="relative h-full overflow-hidden p-0">
+        <Card className={cn("relative h-full p-0", stickyStage ? "overflow-clip" : "overflow-hidden")}>
           <div className="flex h-full w-full flex-col">
-            <div className="m-auto w-full">{stage}</div>
+            <div className={cn("w-full", fillStage ? "flex flex-1" : stickyStage ? "lg:sticky lg:top-20" : "m-auto")}>{stage}</div>
           </div>
         </Card>
         {/* CHANGED (Round 73): the bet column is sticky on desktop — with a tall stage (a 9-floor
@@ -125,8 +138,9 @@ export function ArcadeLayout({
             patch of background, and it keeps its own constant height so rounds never stretch it. */}
         <div className="flex min-h-0 flex-col gap-4 lg:sticky lg:top-20 lg:self-start">{panel}</div>
       </div>
+      {below && <div className="mt-4">{below}</div>}
       {mobileBar}
-      {mobileBar && <div aria-hidden className="mobile-play-bar-spacer h-24" />}
+      {mobileBar && <div aria-hidden className="mobile-play-bar-spacer h-[calc(9rem+env(safe-area-inset-bottom))] max-[360px]:h-[calc(11rem+env(safe-area-inset-bottom))]" />}
     </div>
   );
 }
@@ -148,6 +162,7 @@ export function MobilePlayBar({
   disabled = false,
   loading = false,
   secondary,
+  result,
 }: {
   label: string;
   value: string;
@@ -156,25 +171,36 @@ export function MobilePlayBar({
   disabled?: boolean;
   loading?: boolean;
   secondary?: React.ReactNode;
+  /** Mirror the last result in the existing bar when the game is above the viewport. */
+  result?: ResultMessage | null;
 }) {
   return (
     <div className="mobile-play-bar fixed inset-x-0 bottom-0 z-40 border-t border-white/10 bg-[#090b12]/95 shadow-[0_-12px_35px_-18px_rgba(0,0,0,0.9)] backdrop-blur-md">
-      <div className="mx-auto flex max-w-7xl items-center gap-2 px-3 pb-[max(0.6rem,env(safe-area-inset-bottom))] pt-2">
-        <div className="min-w-0 flex-1">
-          <div className="truncate text-[10px] font-medium uppercase tracking-wider text-white/40">{label}</div>
-          <div className="truncate font-mono text-base font-black tabular-nums text-white">{value}</div>
+      <div className="mx-auto max-w-7xl px-3 pb-[max(0.6rem,env(safe-area-inset-bottom))] pt-2">
+        <ResultSummary result={result ?? null} className="mb-2" />
+        <div className="flex flex-wrap items-center gap-2">
+          <div className={cn(
+            "min-w-0 flex-1",
+            secondary && "max-[360px]:flex max-[360px]:flex-auto max-[360px]:basis-full max-[360px]:items-baseline max-[360px]:justify-between max-[360px]:gap-2",
+          )}>
+            <div className="truncate text-[10px] font-medium uppercase tracking-wider text-white/55">{label}</div>
+            <div className="truncate font-mono text-base font-black tabular-nums text-white max-[360px]:text-xs">{value}</div>
+          </div>
+          {secondary}
+          <Button
+            variant="gold"
+            size="lg"
+            onClick={onAction}
+            loading={loading}
+            disabled={disabled}
+            className={cn(
+              "min-w-[8.5rem] max-w-[52vw] shrink-0 px-4",
+              secondary && "max-[360px]:min-w-0 max-[360px]:max-w-none max-[360px]:flex-1",
+            )}
+          >
+            {actionLabel}
+          </Button>
         </div>
-        {secondary}
-        <Button
-          variant="gold"
-          size="lg"
-          onClick={onAction}
-          loading={loading}
-          disabled={disabled}
-          className="min-w-[8.5rem] max-w-[52vw] shrink-0 px-4"
-        >
-          {actionLabel}
-        </Button>
       </div>
     </div>
   );
@@ -320,25 +346,4 @@ export function ArcadeHistory({
   );
 }
 
-/** The win/lose banner that flashes over a stage when a round settles. */
-export function ResultBanner({ won, text, sub }: { won: boolean | null; text: string; sub?: string }) {
-  if (won === null) return null;
-  return (
-    <div className="pointer-events-none absolute inset-x-0 top-4 z-20 flex justify-center px-4">
-      <div
-        className={cn(
-          "animate-[arcade-pop_0.35s_ease-out] rounded-2xl border px-5 py-2.5 text-center backdrop-blur-md",
-          won
-            ? "border-emerald-300/30 bg-emerald-500/[0.13] shadow-[0_0_44px_-10px_#34d39988]"
-            : "border-red-300/25 bg-red-500/[0.10] shadow-[0_0_44px_-12px_#f8717188]",
-        )}
-      >
-        <div className={cn("font-display text-lg font-extrabold leading-tight", won ? "text-emerald-200" : "text-red-200")}>
-          {text}
-        </div>
-        {sub && <div className="text-xs text-white/55">{sub}</div>}
-      </div>
-      <style>{`@keyframes arcade-pop { from { opacity: 0; transform: translateY(-8px) scale(0.96); } to { opacity: 1; transform: none; } }`}</style>
-    </div>
-  );
-}
+export { ResultBanner, ResultSummary } from "@/components/result-banner";

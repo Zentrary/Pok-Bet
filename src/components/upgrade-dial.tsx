@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Zap } from "lucide-react";
+import { ResultBanner, type ResultMessage } from "@/components/result-banner";
+import { useI18n } from "@/lib/i18n";
 import { sfx } from "@/lib/sound";
 
 /**
@@ -25,6 +27,14 @@ const RING_WIDTH = 11;
 const SPIN_MS = 4200;
 
 export type DialOutcome = { success: boolean; chance: number; multiplier?: number; id: number } | null;
+
+export function upgradeResultMessage(success: boolean, multiplier: number | null | undefined, th: boolean): ResultMessage {
+  return {
+    won: success,
+    text: success ? (th ? "อัปเกรดสำเร็จ" : "Upgrade successful") : (th ? "อัปเกรดไม่สำเร็จ" : "Upgrade unsuccessful"),
+    sub: success && multiplier ? `×${multiplier.toFixed(multiplier >= 10 ? 0 : 2)}` : undefined,
+  };
+}
 
 /** Zone geometry for a percentage: 64% → 230.4° starting at 12 o'clock, clockwise. */
 export function zoneGeometry(chance: number) {
@@ -64,6 +74,7 @@ export function UpgradeDial({
   /** Bump this to park the needle without touching the parent's result state. */
   resetSignal?: number;
 }) {
+  const { lang } = useI18n();
   const [angle, setAngle] = useState(0);
   const [phase, setPhase] = useState<"idle" | "spinning" | "settled">("idle");
   const [landed, setLanded] = useState<boolean | null>(null);
@@ -199,6 +210,8 @@ export function UpgradeDial({
 
   const accent = landed === true ? "#34d399" : landed === false ? "#f87171" : "#f5c24b";
   const zoneColor = landed === false ? "#f87171" : "#34d399";
+  const resultLabel = landed === null ? "" : landed ? (lang === "th" ? "สำเร็จ" : "WIN") : (lang === "th" ? "ไม่สำเร็จ" : "MISS");
+  const resultMessage = landed === null ? null : upgradeResultMessage(landed, landedMultiplier, lang === "th");
 
   return (
     <div className="relative mx-auto flex flex-col items-center" style={{ width: SIZE }}>
@@ -284,8 +297,8 @@ export function UpgradeDial({
           <div className="flex h-[118px] w-[118px] flex-col items-center justify-center rounded-full border border-white/[0.07] bg-[#0b0d14]/92 text-center backdrop-blur-sm">
             {landed !== null ? (
               <>
-                <span className={`text-[9px] font-bold uppercase tracking-[0.16em] ${landed ? "text-emerald-300" : "text-red-300"}`}>
-                  {landed ? "WIN" : "MISS"}
+                <span className={`text-[11px] font-bold uppercase tracking-wide ${landed ? "text-emerald-200" : "text-red-200"}`}>
+                  {resultLabel}
                 </span>
                 <span className={`font-display text-[1.45rem] font-extrabold leading-none tabular-nums ${landed ? "text-emerald-300" : "text-red-300"}`}>
                   {landed && landedMultiplier ? `x${landedMultiplier.toFixed(landedMultiplier >= 10 ? 0 : 2)}` : "✕"}
@@ -309,6 +322,7 @@ export function UpgradeDial({
           </div>
         </div>
       </div>
+      <ResultBanner compact className="mt-3" won={resultMessage?.won ?? null} text={resultMessage?.text ?? ""} sub={resultMessage?.sub} />
     </div>
   );
 }

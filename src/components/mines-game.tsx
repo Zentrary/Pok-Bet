@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import { ArrowLeft, Bomb, Gem, Info, ShieldQuestion } from "lucide-react";
+import { ResultBanner, ResultSummary } from "@/components/arcade-ui";
 import { ConfigWarning } from "@/components/stake-builder";
 import { StakeAmountInput } from "@/components/stake-amount-input";
 import { PlayModeToggle } from "@/components/play-mode-toggle";
@@ -437,6 +438,13 @@ export function MinesGame() {
 
   const safeTotal = TILES - minesCount;
   const ended = phase === "busted" || phase === "cashed";
+  const resultMessage = ended ? {
+    won: phase === "cashed",
+    text: phase === "busted" ? (th ? "โดนระเบิด!" : "Boom — mine!") : `${th ? "ถอนสำเร็จ" : "Cashed out"} +${fmt(payout)} ${th ? "พอยต์" : "pts"}`,
+    sub: phase === "busted"
+      ? `${th ? "เสียเดิมพัน" : "Stake lost"} ${fmt(stake)} ${th ? "พอยต์" : "pts"}${picks.length > 0 ? ` · ${th ? "เปิดรอดมา" : "Survived"} ${picks.length} ${th ? "ช่อง" : "tiles"}` : ""}`
+      : `${fmt(stake)} × ${multiplier.toFixed(2)} · ${th ? "เปิด" : "Revealed"} ${picks.length}/${safeTotal}`,
+  } : null;
 
   return (
     <div className="relative mx-auto w-full max-w-6xl px-3 py-4 sm:px-4">
@@ -562,44 +570,49 @@ export function MinesGame() {
                 const isHit = hitTile === tile;
                 const revealed = ended && positions !== null;
                 return (
-                  <button
-                    key={tile}
-                    type="button"
-                    disabled={phase !== "playing" || picking !== null || isPicked}
-                    onClick={() => void pick(tile)}
-                    aria-label={`${th ? "ช่อง" : "Tile"} ${tile + 1}`}
-                    className={`relative flex aspect-square items-center justify-center rounded-xl border shadow-[0_10px_24px_-12px_rgba(0,0,0,0.9)] transition ${
-                      isHit
-                        ? "crash-bust border-red-500 bg-red-500/25"
-                        : isPicked
-                          ? "border-emerald-400/50 bg-emerald-400/[0.12]"
-                          : isMine && revealed
-                            ? "border-red-400/30 bg-red-500/[0.07]"
-                            : revealed
-                              ? "border-white/[0.06] bg-white/[0.02] opacity-50"
-                              : phase === "playing"
-                                ? "border-white/12 bg-gradient-to-br from-violet/25 via-white/[0.04] to-cyan/15 hover:-translate-y-0.5 hover:border-pink-300/60 hover:from-violet/35 hover:to-cyan/25 hover:shadow-[0_14px_28px_-12px_rgba(244,114,182,0.5)] active:scale-95"
-                                : "border-white/[0.08] bg-gradient-to-br from-violet/15 to-cyan/10 opacity-60"
-                    }`}
-                  >
-                    {isPicked ? (
-                      <span className="slot-pop flex flex-col items-center">
-                        <Gem className="h-6 w-6 text-emerald-300" />
-                        <span className="mt-0.5 text-[8px] font-bold tabular-nums text-emerald-200/70">
-                          {picks.indexOf(tile) + 1}
+                  <Fragment key={tile}>
+                    <button
+                      type="button"
+                      disabled={phase !== "playing" || picking !== null || isPicked}
+                      onClick={() => void pick(tile)}
+                      aria-label={`${th ? "ช่อง" : "Tile"} ${tile + 1}`}
+                      className={`relative flex aspect-square items-center justify-center rounded-xl border shadow-[0_10px_24px_-12px_rgba(0,0,0,0.9)] transition ${
+                        isHit
+                          ? "crash-bust border-red-500 bg-red-500/25"
+                          : isPicked
+                            ? "border-emerald-400/50 bg-emerald-400/[0.12]"
+                            : isMine && revealed
+                              ? "border-red-400/30 bg-red-500/[0.07]"
+                              : revealed
+                                ? "border-white/[0.06] bg-white/[0.02] opacity-50"
+                                : phase === "playing"
+                                  ? "border-white/12 bg-gradient-to-br from-violet/25 via-white/[0.04] to-cyan/15 hover:-translate-y-0.5 hover:border-pink-300/60 hover:from-violet/35 hover:to-cyan/25 hover:shadow-[0_14px_28px_-12px_rgba(244,114,182,0.5)] active:scale-95"
+                                  : "border-white/[0.08] bg-gradient-to-br from-violet/15 to-cyan/10 opacity-60"
+                      }`}
+                    >
+                      {isPicked ? (
+                        <span className="slot-pop flex flex-col items-center">
+                          <Gem className="h-6 w-6 text-emerald-300" />
+                          <span className="mt-0.5 text-[8px] font-bold tabular-nums text-emerald-200/70">
+                            {picks.indexOf(tile) + 1}
+                          </span>
                         </span>
-                      </span>
-                    ) : isMine && revealed ? (
-                      <Bomb className={`h-6 w-6 ${isHit ? "text-red-300" : "text-red-300/60"}`} />
-                    ) : revealed ? (
-                      <Gem className="h-4 w-4 text-white/25" />
-                    ) : (
-                      <Gem className="h-6 w-6 text-white/25" />
+                      ) : isMine && revealed ? (
+                        <Bomb className={`h-6 w-6 ${isHit ? "text-red-300" : "text-red-300/60"}`} />
+                      ) : revealed ? (
+                        <Gem className="h-4 w-4 text-white/25" />
+                      ) : (
+                        <Gem className="h-6 w-6 text-white/25" />
+                      )}
+                      {picking === tile && (
+                        <span className="absolute inset-0 animate-pulse rounded-lg bg-white/10" aria-hidden />
+                      )}
+                    </button>
+                    {/* On short phones, show the loss beside the row that was tapped. */}
+                    {phase === "busted" && hitTile !== null && tile === Math.floor(hitTile / 5) * 5 + 4 && (
+                      <ResultSummary result={resultMessage} className="short-phone-result col-span-5" />
                     )}
-                    {picking === tile && (
-                      <span className="absolute inset-0 animate-pulse rounded-lg bg-white/10" aria-hidden />
-                    )}
-                  </button>
+                  </Fragment>
                 );
               })}
             </div>
@@ -654,36 +667,14 @@ export function MinesGame() {
                 {th ? "วางเดิมพัน เลือกจำนวนระเบิด แล้วกดเริ่มรอบ" : "Set your stake, pick a mine count, and start the round"}
               </p>
             )}
-            {phase === "busted" && (
+            {ended && (
               <div className="mt-3 text-center">
-                <p className="font-display text-base font-bold text-red-300">{th ? "โดนระเบิด!" : "Boom — mine!"}</p>
-                <p className="mt-0.5 text-xs text-white/55">
-                  {th ? "เสียเดิมพัน" : "Stake lost"} {fmt(stake)} {th ? "พอยต์" : "pts"}
-                  {picks.length > 0 && (
-                    <span> · {th ? "เปิดรอดมา" : "Survived"} {picks.length} {th ? "ช่อง" : "tiles"}</span>
-                  )}
-                </p>
+                <ResultBanner won={resultMessage?.won ?? null} text={resultMessage?.text ?? ""} sub={resultMessage?.sub} className="mb-0" />
                 <div className="mx-auto mt-3 w-44">
                   <div className="h-1 overflow-hidden rounded-full bg-white/10">
-                    <div className="reset-drain h-full bg-red-400/70" />
+                    <div className={`reset-drain h-full ${phase === "busted" ? "bg-red-400/70" : "bg-emerald-400/70"}`} />
                   </div>
-                  <p className="mt-1.5 text-[9.5px] text-white/55">{th ? "เริ่มรอบใหม่ได้ในอีกครู่…" : "New round in a moment…"}</p>
-                </div>
-              </div>
-            )}
-            {phase === "cashed" && (
-              <div className="mt-3 text-center">
-                <p className="font-display text-base font-bold text-emerald-300">
-                  {th ? "ถอนสำเร็จ" : "Cashed out"} +{fmt(payout)} {th ? "พอยต์" : "pts"}
-                </p>
-                <p className="mt-0.5 text-xs text-white/55">
-                  {fmt(stake)} × {multiplier.toFixed(2)} · {th ? "เปิด" : "Revealed"} {picks.length}/{safeTotal}
-                </p>
-                <div className="mx-auto mt-3 w-44">
-                  <div className="h-1 overflow-hidden rounded-full bg-white/10">
-                    <div className="reset-drain h-full bg-emerald-400/70" />
-                  </div>
-                  <p className="mt-1.5 text-[9.5px] text-white/55">{th ? "เริ่มรอบใหม่ได้ในอีกครู่…" : "New round in a moment…"}</p>
+                  <p className="mt-1.5 text-[10px] text-white/70">{th ? "เริ่มรอบใหม่ได้ในอีกครู่…" : "New round in a moment…"}</p>
                 </div>
               </div>
             )}
@@ -764,6 +755,7 @@ export function MinesGame() {
               </p>
             )}
 
+            <ResultSummary result={resultMessage} className="mt-2" />
             {phase === "playing" ? (
               <div className="mt-2 flex flex-col gap-1.5">
                 <Button className="w-full" variant="gold" size="lg" loading={busy} disabled={picks.length === 0} onClick={() => void cashOut()}>

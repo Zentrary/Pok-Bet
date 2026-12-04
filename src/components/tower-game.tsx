@@ -1,8 +1,8 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { Fragment, useRef, useState } from "react";
 import { Bomb, Castle, Check, HandCoins, Lock } from "lucide-react";
-import { ArcadeHistory, ArcadeLayout, BalanceLine, ResultBanner, Seg, arcadeError, useArcadeWallet } from "@/components/arcade-ui";
+import { ArcadeHistory, ArcadeLayout, BalanceLine, ResultBanner, ResultSummary, Seg, arcadeError, useArcadeWallet } from "@/components/arcade-ui";
 import { useAuth, useToast } from "@/components/providers";
 import { StakeAmountInput } from "@/components/stake-amount-input";
 import { ConfigWarning } from "@/components/stake-builder";
@@ -275,7 +275,7 @@ export function TowerGame() {
             className="pointer-events-none absolute inset-0"
             style={{ background: "radial-gradient(circle at 50% 0%, #22d3ee10, transparent 55%)" }}
           />
-          <ResultBanner won={banner ? banner.won : null} text={banner?.text ?? ""} sub={banner?.sub} />
+          <ResultBanner mobileLast won={banner ? banner.won : null} text={banner?.text ?? ""} sub={banner?.sub} />
 
           <div className="mb-3 flex items-center justify-between">
             <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-white/40">
@@ -294,61 +294,70 @@ export function TowerGame() {
               const cleared = f < floor;
               const settled = status === "busted" || status === "cashed";
               return (
-                <div
-                  key={f}
-                  className={cn(
-                    "flex items-center gap-2 rounded-xl border px-2 py-1.5 transition",
-                    isCurrent
-                      ? "border-cyan-300/40 bg-cyan-300/[0.07] shadow-[0_0_24px_-8px_#22d3ee88]"
-                      : cleared
-                        ? "border-emerald-300/15 bg-emerald-400/[0.04]"
-                        : "border-white/[0.05] bg-white/[0.02]",
+                <Fragment key={f}>
+                  {/* In landscape, the reverse-flow board puts this just below the selected floor. */}
+                  {status === "busted" && f === (progress?.hit_floor ?? progress?.floor) && (
+                    <ResultSummary result={banner} className="landscape-phone-result" />
                   )}
-                >
-                  <div className="w-12 shrink-0 text-right">
-                    <div className={cn("font-mono text-[11px] font-bold tabular-nums", isCurrent ? "text-cyan-200" : "text-white/40")}>
-                      ×{multAt(f + 1, tiles).toFixed(2)}
+                  <div
+                    className={cn(
+                      "flex items-center gap-2 rounded-xl border px-2 py-1.5 transition",
+                      isCurrent
+                        ? "border-cyan-300/40 bg-cyan-300/[0.07] shadow-[0_0_24px_-8px_#22d3ee88]"
+                        : cleared
+                          ? "border-emerald-300/15 bg-emerald-400/[0.04]"
+                          : "border-white/[0.05] bg-white/[0.02]",
+                    )}
+                  >
+                    <div className="w-12 shrink-0 text-right">
+                      <div className={cn("font-mono text-[11px] font-bold tabular-nums", isCurrent ? "text-cyan-200" : "text-white/40")}>
+                        ×{multAt(f + 1, tiles).toFixed(2)}
+                      </div>
+                    </div>
+                    <div className={cn("grid flex-1 gap-1.5", tiles === 3 ? "grid-cols-3" : "grid-cols-2")}>
+                      {Array.from({ length: tiles }, (_, t) => {
+                        const picked = progress?.picks[f] === t && f < (progress?.picks.length ?? 0);
+                        const mineHere = revealedMines?.[f] === t;
+                        const isHit = progress?.hit_floor === f && progress?.hit_tile === t;
+                        return (
+                          <button
+                            key={t}
+                            type="button"
+                            disabled={!isCurrent || busy}
+                            onClick={() => pick(t)}
+                            className={cn(
+                              "flex h-9 items-center justify-center rounded-lg border font-mono text-sm transition",
+                              isHit
+                                ? "border-red-400 bg-red-500/30 text-red-100"
+                                : mineHere && settled
+                                  ? "border-red-300/30 bg-red-500/[0.12] text-red-300"
+                                  : picked
+                                    ? "border-emerald-300/50 bg-emerald-400/20 text-emerald-200"
+                                    : isCurrent
+                                      ? "border-white/[0.14] bg-white/[0.05] text-white/70 hover:border-cyan-300/60 hover:bg-cyan-300/15 hover:text-white"
+                                      : "border-white/[0.06] bg-white/[0.02] text-white/25",
+                              !isCurrent && "cursor-default",
+                            )}
+                          >
+                            {isHit || (mineHere && settled) ? (
+                              <Bomb className="h-4 w-4" />
+                            ) : picked ? (
+                              <Check className="h-4 w-4" />
+                            ) : isCurrent ? (
+                              <span className="text-white/50">?</span>
+                            ) : (
+                              <Lock className="h-3 w-3 opacity-50" />
+                            )}
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
-                  <div className={cn("grid flex-1 gap-1.5", tiles === 3 ? "grid-cols-3" : "grid-cols-2")}>
-                    {Array.from({ length: tiles }, (_, t) => {
-                      const picked = progress?.picks[f] === t && f < (progress?.picks.length ?? 0);
-                      const mineHere = revealedMines?.[f] === t;
-                      const isHit = progress?.hit_floor === f && progress?.hit_tile === t;
-                      return (
-                        <button
-                          key={t}
-                          type="button"
-                          disabled={!isCurrent || busy}
-                          onClick={() => pick(t)}
-                          className={cn(
-                            "flex h-9 items-center justify-center rounded-lg border font-mono text-sm transition",
-                            isHit
-                              ? "border-red-400 bg-red-500/30 text-red-100"
-                              : mineHere && settled
-                                ? "border-red-300/30 bg-red-500/[0.12] text-red-300"
-                                : picked
-                                  ? "border-emerald-300/50 bg-emerald-400/20 text-emerald-200"
-                                  : isCurrent
-                                    ? "border-white/[0.14] bg-white/[0.05] text-white/70 hover:border-cyan-300/60 hover:bg-cyan-300/15 hover:text-white"
-                                    : "border-white/[0.06] bg-white/[0.02] text-white/25",
-                            !isCurrent && "cursor-default",
-                          )}
-                        >
-                          {isHit || (mineHere && settled) ? (
-                            <Bomb className="h-4 w-4" />
-                          ) : picked ? (
-                            <Check className="h-4 w-4" />
-                          ) : isCurrent ? (
-                            <span className="text-white/50">?</span>
-                          ) : (
-                            <Lock className="h-3 w-3 opacity-50" />
-                          )}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
+                  {/* Portrait layouts have more room above the selected floor. */}
+                  {status === "busted" && f === (progress?.hit_floor ?? progress?.floor) && (
+                    <ResultSummary result={banner} className="lg:hidden landscape-phone-hidden" />
+                  )}
+                </Fragment>
               );
             })}
           </div>
@@ -371,6 +380,7 @@ export function TowerGame() {
         <>
           <Card className="flex flex-col gap-3 p-4">
             <BalanceLine balance={balance} demo={demo} th={th} />
+            <ResultSummary result={banner} className="lg:hidden" />
             {status === "alive" ? (
               <>
                 <div className="rounded-xl border border-white/[0.07] bg-black/25 px-3 py-2.5 text-sm text-white/60">

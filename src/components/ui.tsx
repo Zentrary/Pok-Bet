@@ -1,64 +1,65 @@
 "use client";
 import { cn } from "@/lib/utils";
 import { Loader2, X } from "lucide-react";
-import { useEffect } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, SelectHTMLAttributes } from "react";
 
-// CHANGED: overflow is a shorthand, so preserve both longhands (including !important) too.
-const BODY_SCROLL_LOCK_PROPERTIES = ["position", "top", "left", "right", "overflow", "overflow-x", "overflow-y"] as const;
-type BodyScrollLockProperty = (typeof BODY_SCROLL_LOCK_PROPERTIES)[number];
-type BodyScrollStyle = { value: string; priority: string };
+// Lock the scrolling root rather than moving the entire body off-screen. Fixed
+// body + a negative top can clip viewport overlays when iOS browser chrome changes.
+// Save both longhands because `overflow` is a shorthand, including !important.
+const SCROLL_LOCK_PROPERTIES = ["overflow", "overflow-x", "overflow-y"] as const;
+type ScrollLockProperty = (typeof SCROLL_LOCK_PROPERTIES)[number];
+type ScrollStyle = { value: string; priority: string };
+type SavedScrollStyles = Record<ScrollLockProperty, ScrollStyle>;
 
 let bodyScrollLockCount = 0;
-let bodyScrollLockY = 0;
 let bodyScrollRestoreY = 0;
-let bodyScrollLockElement: HTMLElement | null = null;
-let savedBodyScrollStyles: Record<BodyScrollLockProperty, BodyScrollStyle> | null = null;
+let scrollLockElements: { body: HTMLElement; root: HTMLElement } | null = null;
+let savedScrollStyles: { body: SavedScrollStyles; root: SavedScrollStyles } | null = null;
+
+function saveScrollStyles(element: HTMLElement): SavedScrollStyles {
+  return Object.fromEntries(SCROLL_LOCK_PROPERTIES.map((property) => [property, {
+    value: element.style.getPropertyValue(property),
+    priority: element.style.getPropertyPriority(property),
+  }])) as SavedScrollStyles;
+}
+
+function restoreScrollStyles(element: HTMLElement, saved: SavedScrollStyles) {
+  for (const property of SCROLL_LOCK_PROPERTIES) {
+    const original = saved[property];
+    if (original.value) element.style.setProperty(property, original.value, original.priority);
+    else element.style.removeProperty(property);
+  }
+}
 
 function acquireBodyScrollLock(restoreY?: number) {
   if (bodyScrollLockCount === 0) {
-    bodyScrollLockElement = document.body;
-    // CHANGED: Safari can report a negative scrollY during top-edge rubber-banding.
-    bodyScrollLockY = Math.max(0, window.scrollY);
-    // CHANGED: an expanding drawer may move the page before this effect runs.
-    bodyScrollRestoreY = Math.max(0, restoreY ?? bodyScrollLockY);
-    savedBodyScrollStyles = {} as Record<BodyScrollLockProperty, BodyScrollStyle>;
-
-    for (const property of BODY_SCROLL_LOCK_PROPERTIES) {
-      savedBodyScrollStyles[property] = {
-        value: bodyScrollLockElement.style.getPropertyValue(property),
-        priority: bodyScrollLockElement.style.getPropertyPriority(property),
-      };
-    }
-
-    bodyScrollLockElement.style.setProperty("position", "fixed");
-    bodyScrollLockElement.style.setProperty("top", `-${bodyScrollLockY}px`);
-    bodyScrollLockElement.style.setProperty("left", "0");
-    bodyScrollLockElement.style.setProperty("right", "0");
-    bodyScrollLockElement.style.setProperty("overflow", "hidden");
+    const body = document.body;
+    const root = document.documentElement;
+    bodyScrollRestoreY = Math.max(0, restoreY ?? window.scrollY);
+    scrollLockElements = { body, root };
+    savedScrollStyles = { body: saveScrollStyles(body), root: saveScrollStyles(root) };
+    // Setting both covers browsers where either element owns the document scrollport.
+    root.style.setProperty("overflow", "hidden");
+    body.style.setProperty("overflow", "hidden");
   }
 
   bodyScrollLockCount += 1;
   let released = false;
-
   return () => {
     if (released) return;
     released = true;
     bodyScrollLockCount -= 1;
     if (bodyScrollLockCount > 0) return;
 
-    const body = bodyScrollLockElement;
-    const originalStyles = savedBodyScrollStyles;
-    if (body && originalStyles) {
-      for (const property of BODY_SCROLL_LOCK_PROPERTIES) {
-        const original = originalStyles[property];
-        if (original.value) body.style.setProperty(property, original.value, original.priority);
-        else body.style.removeProperty(property);
-      }
+    if (scrollLockElements && savedScrollStyles) {
+      restoreScrollStyles(scrollLockElements.body, savedScrollStyles.body);
+      restoreScrollStyles(scrollLockElements.root, savedScrollStyles.root);
     }
-
-    bodyScrollLockElement = null;
-    savedBodyScrollStyles = null;
+    scrollLockElements = null;
+    savedScrollStyles = null;
+    // The mobile drawer can expand the header before its lock effect runs.
     window.scrollTo(0, bodyScrollRestoreY);
   };
 }
@@ -151,24 +152,51 @@ export function Skeleton({ className }: { className?: string }) {
   return <div className={cn("shimmer rounded-xl", className)} />;
 }
 
+const subscribeToMount = () => () => {};
+const mountedSnapshot = () => true;
+const serverSnapshot = () => false;
+
+/** Keep full-screen layers out of transformed, clipped or blurred page containers. */
+export function ViewportPortal({ children }: { children: ReactNode }) {
+  const mounted = useSyncExternalStore(subscribeToMount, mountedSnapshot, serverSnapshot);
+  return mounted ? createPortal(children, document.body) : null;
+}
+
 export function Modal({
   open,
   onClose,
   children,
   wide,
+  label,
 }: {
   open: boolean;
   onClose: () => void;
   children: ReactNode;
   wide?: boolean;
+  label?: string;
 }) {
   useBodyScrollLock(open);
-  if (!open) return null;
-  return (
-    <div className="fixed inset-0 z-[90] flex items-end justify-center bg-black/80 p-0 backdrop-blur-sm sm:items-center sm:p-6">
+  const panel = useRef<HTMLDivElement>(null);
+  const mounted = useSyncExternalStore(subscribeToMount, mountedSnapshot, serverSnapshot);
+  useEffect(() => {
+    if (!open || !mounted) return;
+    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    panel.current?.focus({ preventScroll: true });
+    return () => previous?.focus({ preventScroll: true });
+  }, [open, mounted]);
+  if (!open || !mounted) return null;
+  return createPortal(
+    <div className="mobile-safe-overlay fixed inset-0 z-[90] flex items-end justify-center bg-black/80 p-0 backdrop-blur-sm sm:items-center sm:p-6" role="dialog" aria-modal="true" aria-label={label} onKeyDown={(event) => {
+      if (event.key === "Escape") {
+        event.stopPropagation();
+        onClose();
+      }
+    }}>
       <div
+        ref={panel}
+        tabIndex={-1}
         className={cn(
-          "relative max-h-[92dvh] w-full overflow-y-auto overscroll-contain touch-pan-y rounded-t-3xl border border-white/12 bg-[#141720] shadow-[0_40px_120px_-40px_rgba(0,0,0,0.95)] sm:rounded-3xl",
+          "relative max-h-[92dvh] w-full overflow-y-auto overscroll-contain touch-pan-y touch-pinch-zoom rounded-t-3xl border border-white/12 bg-[#141720] shadow-[0_40px_120px_-40px_rgba(0,0,0,0.95)] sm:max-h-[min(92dvh,calc(100dvh-3rem))] sm:rounded-3xl",
           wide ? "sm:max-w-5xl" : "sm:max-w-lg",
         )}
       >
@@ -181,7 +209,8 @@ export function Modal({
         </button>
         {children}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
