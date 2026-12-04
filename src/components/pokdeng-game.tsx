@@ -547,7 +547,7 @@ export function PokDengGame() {
 
             <div className="rounded-xl border border-white/[0.07] bg-black/25 p-3">
               <div className="mb-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-white/40">
-                {th ? "กติกาและอัตราจ่าย" : "Rules & paytable"}
+                {th ? "อัตราจ่าย" : "Paytable"}
               </div>
               <div className="space-y-1 text-[10px] text-white/55">
                 <div className="flex justify-between gap-2"><span>{th ? "ชนะธรรมดา" : "Normal win"}</span><span className="font-mono text-white">{(economy.winProfitPercent / 100).toFixed(2)} : 1</span></div>
@@ -556,11 +556,6 @@ export function PokDengGame() {
                 <div className="flex justify-between gap-2"><span>{th ? "สเตรทฟลัช" : "Straight flush"}</span><span className="font-mono text-white">×{mult.straightFlush}</span></div>
                 <div className="flex justify-between gap-2"><span>{th ? "ตอง (เหมือนกัน 3 ใบ)" : "Three of a kind"}</span><span className="font-mono text-white">×{mult.trips}</span></div>
               </div>
-              <p className="mt-2 text-[9px] leading-relaxed text-white/35">
-                {th
-                  ? `ตัวคูณคูณกับกำไร ${(economy.winProfitPercent / 100).toFixed(2)} เท่า · ดีลเลอร์จั่ว 0–${economy.dealerDrawMax} · ป็อกไม่จั่ว · เสมอคืนเงิน · เดิมพันหน่วยละ ${stakeUnit}`
-                  : `Multipliers apply to the ${(economy.winProfitPercent / 100).toFixed(2)}× win profit · dealer draws 0–${economy.dealerDrawMax} · naturals stand · ties push · ${stakeUnit}-point stake units.`}
-              </p>
             </div>
           </Card>
 
