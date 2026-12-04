@@ -644,7 +644,7 @@ export function LootboxGame({ slug, initialName }: { slug: string; initialName?:
                     <div className="flex overflow-hidden rounded-lg border border-white/12">
                       {/* CHANGED (Round 73): five boxes is the ceiling now — six reels stacked in
                           one column is more scrolling than fun. */}
-                      {[1, 2, 5].map((n) => (
+                      {[1, 2, 3, 4, 5].map((n) => (
                         <button
                           key={n}
                           type="button"

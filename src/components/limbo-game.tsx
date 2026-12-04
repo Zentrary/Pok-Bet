@@ -190,24 +190,6 @@ export function LimboGame() {
           >
             ×{fmtMult(display)}
           </div>
-          <div className="mt-6 flex flex-wrap items-center justify-center gap-2">
-            {[1.5, 2, 3, 5, 10, 50, 100].map((t) => (
-              <button
-                key={t}
-                type="button"
-                disabled={busy || climbing}
-                onClick={() => setTargetText(String(t))}
-                className={cn(
-                  "rounded-lg border px-3 py-1.5 font-mono text-xs font-bold transition",
-                  target === t
-                    ? "border-violet/60 bg-violet/20 text-white"
-                    : "border-white/10 bg-white/[0.04] text-white/55 hover:bg-white/10 hover:text-white",
-                )}
-              >
-                ×{t}
-              </button>
-            ))}
-          </div>
           <div className="mt-8 grid w-full max-w-md grid-cols-3 gap-2 text-center">
             {[
               { label: th ? "เป้าของคุณ" : "Target", value: `×${fmtMult(target)}` },
