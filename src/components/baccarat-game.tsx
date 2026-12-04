@@ -365,11 +365,6 @@ export function BaccaratGame() {
                 </div>
               ))}
             </div>
-            <p className="mt-3 text-center text-[11px] leading-5 text-white/35">
-              {th
-                ? "กติกาเต็มรูปแบบ: เนเชอรัล 8/9 หยุดทันที · ผู้เล่นจั่วที่ 0–5 · เจ้ามือจั่วตามตารางไพ่ใบที่สาม"
-                : "Full tableau: naturals stand · Player draws on 0–5 · Banker follows the third-card table"}
-            </p>
           </div>
         </div>
       }

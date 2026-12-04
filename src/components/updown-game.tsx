@@ -458,18 +458,13 @@ export function UpDownGame() {
 
             <div className="rounded-xl border border-white/[0.07] bg-black/25 p-3">
               <div className="mb-2 text-[11px] font-semibold uppercase tracking-[0.14em] text-white/40">
-                {th ? "กติกาและอัตราจ่าย" : "Rules & paytable"}
+                {th ? "อัตราจ่าย" : "Paytable"}
               </div>
               <div className="space-y-1 text-[10px] text-white/55">
                 <div className="flex justify-between gap-2"><span>{th ? "ต่ำ 2–6 · 15/36" : "Down 2–6 · 15/36"}</span><span className="font-mono text-white">{fmt(payouts.down)}×</span></div>
                 <div className="flex justify-between gap-2"><span>{th ? "เซเว่น 7 · 6/36" : "Seven 7 · 6/36"}</span><span className="font-mono text-white">{fmt(payouts.seven)}×</span></div>
                 <div className="flex justify-between gap-2"><span>{th ? "สูง 8–12 · 15/36" : "Up 8–12 · 15/36"}</span><span className="font-mono text-white">{fmt(payouts.up)}×</span></div>
               </div>
-              <p className="mt-2 text-[9px] leading-relaxed text-white/35">
-                {th
-                  ? "ตัวคูณคือยอดคืนรวมเงินเดิมพัน · แพ้เมื่อผลไม่อยู่ในช่วงที่เลือก"
-                  : "Multipliers are total returns including stake · outside your chosen range loses."}
-              </p>
             </div>
           </Card>
 

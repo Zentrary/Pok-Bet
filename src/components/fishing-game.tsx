@@ -617,17 +617,6 @@ export function FishingGame() {
               presets={[1, 5, 10, 25, 50, 100]}
               label={th ? "ค่ากระสุนต่อนัด" : "Cost per shot"}
             />
-            <div className="rounded-xl border border-cyan-200/10 bg-cyan-400/[0.05] p-3 text-[11px] leading-relaxed text-cyan-50/55">
-              <div className="flex items-center gap-1.5 font-semibold text-cyan-100/80">
-                <Crosshair className="h-3.5 w-3.5" />
-                {th ? "วิธีเล่น" : "How to play"}
-              </div>
-              <p className="mt-1">
-                {th
-                  ? "เลือกค่ากระสุน แล้วยิงปลาที่ต้องการ หากจับได้รับเดิมพัน × ตัวคูณ หากพลาดเสียค่านัด ยิ่งตัวคูณสูงยิ่งจับยาก"
-                  : "Choose a shot cost and tap a fish. A catch returns stake × multiplier; a miss loses the shot. Higher multipliers are harder to catch."}
-              </p>
-            </div>
 
             <div className="rounded-xl border border-white/[0.07] bg-black/25 p-3">
               <div className="mb-2 flex items-center justify-between text-[11px] font-semibold uppercase tracking-[0.14em] text-white/40">
