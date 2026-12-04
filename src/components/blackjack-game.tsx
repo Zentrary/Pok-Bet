@@ -524,7 +524,7 @@ export function BlackjackGame() {
     setBusy(true);
     if (demo) {
       demoAction(a);
-      sfx.card();
+      if (a !== "stand") sfx.card();
       // hold the buttons for the new card's deal beat
       later(() => setBusy(false), 500);
       return;
@@ -536,7 +536,7 @@ export function BlackjackGame() {
       sfx.error();
       return;
     }
-    sfx.card();
+    if (a !== "stand") sfx.card();
     adopt(data as View, "action");
     later(() => setBusy(false), 500);
   };

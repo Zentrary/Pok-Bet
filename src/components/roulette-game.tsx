@@ -332,7 +332,6 @@ export function RouletteGame() {
       onStop: () => sfx.wheelStop(),
       ticks: !reduced,
     });
-    sfx.spinStart();
 
     if (settleTimer.current) window.clearTimeout(settleTimer.current);
     settleTimer.current = window.setTimeout(

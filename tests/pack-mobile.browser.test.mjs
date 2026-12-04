@@ -200,6 +200,40 @@ async function tear(page, lang = "en") {
   await page.keyboard.press("Enter");
 }
 
+test("pack and navbar sound toggles stay in sync and persist after reload", { timeout: 90000 }, async () => {
+  const { context } = await contextFor({ width: 1100, height: 768, mobile: false });
+  try {
+    const page = await openPage(context);
+    const headerSound = page.locator("header").getByRole("button", { name: "sound" });
+    assert.equal(await headerSound.getAttribute("aria-pressed"), "true");
+    await button(page, "Free demo").click();
+    await page.getByRole("button", { name: /Try opening 1 pack/ }).click();
+    const studio = page.locator('[data-opening-mode="demo"]');
+    const studioSound = studio.getByRole("button", { name: "sound" });
+    assert.equal(await studioSound.getAttribute("aria-pressed"), "true");
+    await studioSound.click();
+    assert.equal(await studioSound.getAttribute("aria-pressed"), "false");
+    assert.equal(await headerSound.getAttribute("aria-pressed"), "false");
+    await studioSound.click();
+    assert.equal(await headerSound.getAttribute("aria-pressed"), "true");
+    await studioSound.click();
+    await studio.getByRole("button", { name: "close" }).click();
+    assert.equal(await headerSound.getAttribute("aria-pressed"), "false");
+    await headerSound.click();
+    assert.equal(await page.evaluate(() => localStorage.getItem("tcg_sound")), "1");
+    await page.getByRole("button", { name: /Try opening 1 pack/ }).click();
+    assert.equal(await studioSound.getAttribute("aria-pressed"), "true");
+    await studio.getByRole("button", { name: "close" }).click();
+    await headerSound.click();
+    await page.reload({ waitUntil: "domcontentloaded" });
+    await page.getByRole("heading", { name: "Test Pack", exact: true }).waitFor({ timeout: 30000 });
+    await page.waitForFunction(() => document.querySelector('header button[aria-label="sound"]')?.getAttribute("aria-pressed") === "false");
+    assert.equal(await page.evaluate(() => localStorage.getItem("tcg_sound")), "0");
+    await headerSound.click();
+    assert.equal(await headerSound.getAttribute("aria-pressed"), "true");
+  } finally { await context.close(); }
+});
+
 test("guest demo reveals and enlarges cards, opens again for free, and never settles or changes a wallet", { timeout: 90000 }, async () => {
   const { context, requests } = await contextFor();
   try {

@@ -17,6 +17,8 @@
     "test:fishing": "node --experimental-strip-types --test tests/fishing.test.mjs",
     "test:game-display": "tsx --test tests/game-display.test.tsx",
     "test:game-layout": "node --test tests/game-layout.browser.test.mjs",
+    "test:sound": "node --experimental-strip-types --test tests/sound.test.mjs",
+    "test:sound-browser": "node --test tests/sound.browser.test.mjs",
     "test:guide": "node --experimental-strip-types --test tests/game-guide.test.mjs",
     "test:economy": "node --experimental-strip-types --test tests/casino-economy.test.mjs",
     "test:pack-demo": "tsx --test tests/pack-demo.test.ts && node --test tests/body-scroll-lock.test.mjs",

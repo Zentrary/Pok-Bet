@@ -1,14 +1,14 @@
 "use client";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useDeferredEffect } from "@/lib/use-deferred-effect";
 import { useEffect, useRef, useState } from "react";
 import { Banknote, BookOpen, ChevronRight, Coins, History, Layers, LayoutDashboard, LogOut, Mail, Menu, Shield, UserRound, Volume2, VolumeX, Wallet, X } from "lucide-react";
 import { FacebookIcon, InstagramIcon, TikTokIcon } from "@/components/social-icons";
 import { useAuth } from "@/components/providers";
 import { supabase } from "@/lib/supabase";
 import { useI18n, type Lang } from "@/lib/i18n";
-import { isSoundEnabled, setSoundEnabled, sfx, unlockAudio } from "@/lib/sound";
+import { setSoundEnabled, sfx, unlockAudio } from "@/lib/sound";
+import { useSoundEnabled } from "@/lib/use-sound-enabled";
 import { fmt } from "@/lib/utils";
 import { Button, useBodyScrollLock } from "@/components/ui";
 
@@ -18,7 +18,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const [drawerScrollY, setDrawerScrollY] = useState<number | undefined>();
-  const [sound, setSound] = useState(true);
+  const sound = useSoundEnabled();
   useBodyScrollLock(open, drawerScrollY);
   const [maintenance, setMaintenance] = useState<{ active: boolean; message: string | null }>({ active: false, message: null });
   const [logoUrl, setLogoUrl] = useState<string | null>(null);
@@ -26,7 +26,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [contacts, setContacts] = useState<{ key: string; label: string; url: string }[]>([]);
   const [menuOpen, setMenuOpen] = useState(false);
 
-  useDeferredEffect(() => setSound(isSoundEnabled()), []);
   // The drawer is keyed by route. Closing it when the route changes is derived state, so it is
   // applied once per navigation through a guard ref inside the effect (no render-time write).
   const prevPath = useRef(pathname);
@@ -144,9 +143,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             )}
             <button
               aria-label="sound"
+              aria-pressed={sound}
               onClick={() => {
                 const v = !sound;
-                setSound(v);
                 setSoundEnabled(v);
                 if (v) {
                   unlockAudio();

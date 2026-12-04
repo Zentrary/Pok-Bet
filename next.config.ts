@@ -19,6 +19,8 @@ const securityHeaders = [
       "script-src 'self' 'unsafe-inline' 'unsafe-eval' https://*.supabase.co",
       "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
       "font-src 'self' https://fonts.gstatic.com data:",
+      // Allow the inline silent WAV used to unlock the media channel on mobile.
+      "media-src 'self' data:",
       // card scans live on several mirrors: tcgdex (primary), pokemontcg.io,
       // the PocketDecks raw mirror and scrydex — all must pass img-src or the
       // browser silently swaps every repaired card back to the fallback plate
