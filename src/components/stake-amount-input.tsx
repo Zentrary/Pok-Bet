@@ -48,7 +48,7 @@ export function StakeAmountInput({
   onClear?: () => void;
 }) {
   const amount = Math.max(0, Math.floor(Number(value) || 0));
-  const minStake = min !== undefined ? Math.max(1, Math.floor(min)) : 1;
+  const minStake = Math.max(10, Math.floor(min ?? 10));
   const clampMax = (n: number) => (max !== undefined ? Math.min(n, Math.max(0, Math.floor(max))) : n);
   const set = (n: number) => {
     sfx.click();

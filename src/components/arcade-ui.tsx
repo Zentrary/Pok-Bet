@@ -109,9 +109,8 @@ export function ArcadeLayout({
           >
             <ArrowLeft className="h-4 w-4" />
           </Link>
-          <div className="min-w-0">
+          <div className="min-w-0 flex items-center">
             <h1 className="font-display text-2xl font-extrabold leading-tight sm:text-3xl">{title}</h1>
-            <p className="mt-0.5 text-sm text-white/40">{sub}</p>
           </div>
         </div>
         {/* Keep this width independent of a changing wallet so the stage doesn't jump after a result. */}
