@@ -214,6 +214,7 @@ export function FishingGame() {
   const firingRef = useRef(false);
   const pendingRef = useRef<PendingShot | null>(null);
   const cleanupRef = useRef<number[]>([]);
+  const mountedRef = useRef(false);
 
   // Coordinates are normalised to W × H; the rendered water can be taller or
   // narrower. Use its actual dimensions for aiming on every screen size.
@@ -267,8 +268,12 @@ export function FishingGame() {
   }, [reduced]);
 
   useEffect(() => {
+    mountedRef.current = true;
     const timers = cleanupRef.current;
-    return () => timers.forEach((id) => window.clearTimeout(id));
+    return () => {
+      mountedRef.current = false;
+      timers.forEach((id) => window.clearTimeout(id));
+    };
   }, []);
 
   useEffect(() => {
@@ -321,10 +326,12 @@ export function FishingGame() {
         fish.key === targetKey ? { ...fish, caught: true } : fish,
       );
       setFishes(fishesRef.current);
-      sfx.win(species.multiplier >= 25);
+      // Let the catch finish before the reward jingle rather than stacking them.
+      sfx.win(species.multiplier >= 25, 0.3);
     } else {
       sfx.splash();
-      sfx.lose();
+      // A miss splashes first; the result follows after the water sound.
+      sfx.lose(0.36);
     }
     const net = payout - shotStake;
     setBanner({
@@ -367,11 +374,15 @@ export function FishingGame() {
     setAim({ x: target.x, y: target.y });
     setShot({ key: Date.now(), x: target.x, y: target.y, resolved: false });
     sfx.shot();
+    // Reduced motion still needs a short gap so the cannon shot does not
+    // overlap the catch or splash on an immediately resolved demo round.
+    const impactDelay = reduced ? 200 : 500;
 
     if (demo) {
       const result = resolveFishShot(species, shotStake);
       demoWallet.spend(shotStake);
-      await wait(reduced ? 0 : 500);
+      await wait(impactDelay);
+      if (!mountedRef.current) return;
       finishShot(species, shotStake, result.hit, result.payout, target.key);
       return;
     }
@@ -395,7 +406,9 @@ export function FishingGame() {
       });
     }
     const elapsed = Date.now() - started;
-    if (!reduced && elapsed < 500) await wait(500 - elapsed);
+    if (elapsed < impactDelay) await wait(impactDelay - elapsed);
+    // Do not play a delayed result after the player has left the game.
+    if (!mountedRef.current) return;
 
     if (response.error) {
       const message = response.error.message ?? "";

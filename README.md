@@ -72,10 +72,12 @@ npm run dev                  # http://localhost:3000
 | `npm run lint` | ตรวจ ESLint |
 | `npm run test:game-display` | ตรวจคอมโพเนนต์แสดงผลและพิกัดเกม |
 | `npm run test:game-layout` | ตรวจผลเกมและเลย์เอาต์บนเบราว์เซอร์ |
+| `npm run test:sound` | ตรวจสูตรเสียง ความสม่ำเสมอ และการเปิด/ปิดเสียง |
+| `npm run test:sound-browser` | ตรวจเสียง WebAudio และจังหวะเสียงเกมบนเบราว์เซอร์ |
 | `npm run test:pack-demo` | ตรวจการสุ่มเพื่อแสดงผลและการล็อกการเลื่อน |
 | `npm run test:pack-mobile` | ตรวจเปิดซองทดลอง/จริงจำลอง ป๊อปอัป และ footer บนเบราว์เซอร์ |
 
-สำหรับเทสต์เบราว์เซอร์ ให้ติดตั้ง Chromium ด้วย `npx playwright install chromium` แล้วเปิด `npm run dev` ก่อนรัน `npm run test:game-layout` หรือ `npm run test:pack-mobile` (ตั้ง `TEST_BASE_URL` ได้หากใช้พอร์ตอื่น) เทสต์จำลอง Supabase REST/auth ฝั่งเบราว์เซอร์และไม่ทำรายการเงินจริง ส่วนเซิร์ฟเวอร์อาจอ่านแค็ตตาล็อกสาธารณะขณะเรนเดอร์หน้า
+สำหรับเทสต์เบราว์เซอร์ ให้ติดตั้ง Chromium ด้วย `npx playwright install chromium` แล้วเปิด `npm run dev` ก่อนรัน `npm run test:game-layout`, `npm run test:sound-browser` หรือ `npm run test:pack-mobile` (ตั้ง `TEST_BASE_URL` ได้หากใช้พอร์ตอื่น) เทสต์จำลอง Supabase REST/auth ฝั่งเบราว์เซอร์และไม่ทำรายการเงินจริง ส่วนเซิร์ฟเวอร์อาจอ่านแค็ตตาล็อกสาธารณะขณะเรนเดอร์หน้า
 
 บัญชีแอดมินสำหรับเข้าระบบหลังบ้านดูได้ใน [คู่มือแอดมิน](docs/ADMIN-GUIDE.md)
 

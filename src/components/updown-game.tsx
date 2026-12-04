@@ -183,6 +183,7 @@ export function UpDownGame() {
     balanceAfter: number | undefined,
     settled: SettledUpDownBet[],
     demoRound: boolean,
+    soundDelay: number,
   ) => {
     const sum = diceSum(finalDice);
     const outcome = outcomeForSum(sum);
@@ -197,8 +198,7 @@ export function UpDownGame() {
       text: `${sum} · ${outcomeName(outcome)}`,
       sub: `${net >= 0 ? "+" : "−"}${fmt(Math.abs(net))} ${th ? "พอยต์" : "points"}`,
     });
-    if (won) sfx.land(true);
-    else sfx.land(false);
+    sfx.land(won, soundDelay);
     if (!keepBets) {
       setBets(EMPTY_BETS);
       setBetLog([]);
@@ -240,13 +240,13 @@ export function UpDownGame() {
     if (!reduced) {
       rollInterval.current = window.setInterval(() => {
         setDice([1 + Math.floor(Math.random() * 6), 1 + Math.floor(Math.random() * 6)]);
-        sfx.spinTick();
       }, 180);
     }
     if (rollTimer.current) window.clearTimeout(rollTimer.current);
     rollTimer.current = window.setTimeout(() => {
       if (rollInterval.current) window.clearInterval(rollInterval.current);
-      finishRoll(finalDice, stakeValue, payout, balanceAfter, settled, demoRound);
+      // Reduced-motion results appear quickly, but the dice sound must finish first.
+      finishRoll(finalDice, stakeValue, payout, balanceAfter, settled, demoRound, Math.max(0, 0.5 - duration / 1000));
     }, duration);
   };
 

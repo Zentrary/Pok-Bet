@@ -1,10 +1,9 @@
 "use client";
 
 /**
- * Hybrid sound effects — most effects are synthesized with WebAudio; a small,
- * locally hosted CC0 sample set adds variation to UI, card, and reward sounds.
- * Samples are preloaded after the first permitted audio gesture; synth fallbacks
- * keep effects available while files load or if a sample cannot be decoded.
+ * Procedural sound effects — each action uses its own synthesized WebAudio
+ * cue. Nothing switches to a different sound after an asset finishes loading,
+ * and repeating an action does not randomly change its pitch or timing.
  *
  * Why pack sounds used to play on desktop but stay silent on phones/tablets:
  * mobile browsers only let an AudioContext START inside a user gesture, and
@@ -27,36 +26,64 @@ let master: GainNode | null = null;
 let analyser: AnalyserNode | null = null;
 let enabledCache: boolean | null = null;
 let unlockInstalled = false;
-let cluckFlip = false;
+const activeSources = new Set<AudioScheduledSourceNode>();
 
-type SampleName = "ui-blip-1" | "ui-blip-2" | "ui-blip-3" | "ui-blip-4" | "ui-blip-5" | "slide-pop" | "gem-reward";
-const SAMPLE_FILES: Record<SampleName, string> = {
-  "ui-blip-1": "ui-blip-1.wav",
-  "ui-blip-2": "ui-blip-2.wav",
-  "ui-blip-3": "ui-blip-3.wav",
-  "ui-blip-4": "ui-blip-4.wav",
-  "ui-blip-5": "ui-blip-5.wav",
-  "slide-pop": "slide-pop.mp3",
-  "gem-reward": "gem-reward.wav",
-};
-const sampleBuffers = new Map<SampleName, AudioBuffer>();
-const sampleLoads = new Map<SampleName, Promise<AudioBuffer | null>>();
-let blipIndex = 0;
+const SOUND_KEY = "tcg_sound";
+const SOUND_CHANGE_EVENT = "tcg-sound-change";
+const MASTER_VOLUME = 0.9;
 
-export function setSoundEnabled(v: boolean) {
-  enabledCache = v;
-  if (typeof window !== "undefined") localStorage.setItem("tcg_sound", v ? "1" : "0");
+function trackSource(source: AudioScheduledSourceNode) {
+  activeSources.add(source);
+  source.onended = () => activeSources.delete(source);
+}
+
+function applyMasterVolume(enabled: boolean) {
+  if (master) master.gain.value = enabled ? MASTER_VOLUME : 0;
+  if (!enabled) {
+    // Cancel both playing and future notes so old jingles do not resume when
+    // the player quickly turns sound back on.
+    for (const source of activeSources) {
+      try { source.stop(); } catch { /* the source may already have ended */ }
+    }
+    activeSources.clear();
+  }
+}
+
+export function setSoundEnabled(enabled: boolean) {
+  enabledCache = enabled;
+  applyMasterVolume(enabled);
+  if (typeof window !== "undefined") {
+    try {
+      window.localStorage.setItem(SOUND_KEY, enabled ? "1" : "0");
+    } catch {
+      // The in-memory preference still works when storage is unavailable.
+    }
+    window.dispatchEvent(new Event(SOUND_CHANGE_EVENT));
+  }
 }
 
 export function isSoundEnabled() {
   if (typeof window === "undefined") return true;
-  const saved = localStorage.getItem("tcg_sound");
-  return saved === null ? true : saved === "1";
+  if (enabledCache === null) {
+    try {
+      const saved = window.localStorage.getItem(SOUND_KEY);
+      enabledCache = saved === null || saved === "1";
+    } catch {
+      enabledCache = true;
+    }
+  }
+  return enabledCache;
+}
+
+/** Keeps the navbar and pack-studio controls in sync in the same tab. */
+export function subscribeSoundEnabled(listener: () => void) {
+  if (typeof window === "undefined") return () => {};
+  window.addEventListener(SOUND_CHANGE_EVENT, listener);
+  return () => window.removeEventListener(SOUND_CHANGE_EVENT, listener);
 }
 
 function on() {
-  if (enabledCache === null) enabledCache = isSoundEnabled();
-  return enabledCache;
+  return isSoundEnabled();
 }
 
 function ac() {
@@ -66,6 +93,7 @@ function ac() {
     ctx = null;
     master = null;
     analyser = null;
+    activeSources.clear();
   }
   if (!ctx) {
     const AC = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
@@ -74,7 +102,7 @@ function ac() {
     // master chain: everything -> analyser (dev meter, inaudible) -> gentle
     // compressor (keeps cascades from clipping) -> speakers
     master = ctx.createGain();
-    master.gain.value = 0.9;
+    applyMasterVolume(on());
     analyser = ctx.createAnalyser();
     analyser.fftSize = 512;
     const comp = ctx.createDynamicsCompressor();
@@ -89,7 +117,7 @@ function ac() {
 }
 
 /** 60ms of digital silence, played as a real media element (see below). */
-const SILENT_WAV = "data:audio/wav;base64,UklGRnoKAABXQVZFZm10IBAAAAABAAEAIlYAAESsAAACABAAZGF0YVYKAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+const SILENT_WAV = "data:audio/wav;base64,UklGRnoKAABXQVZFZm10IBAAAAABAAEAIlYAAESsAAACABAAZGF0YVYKAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
 let primer: HTMLAudioElement | null = null;
 
 /**
@@ -120,8 +148,6 @@ export function unlockAudio() {
   const c = ac();
   if (!c || !master) return;
   if (c.state !== "running") void c.resume();
-  // Warm our small CC0 sample set after the audio context is unlocked.
-  void preloadSfxSamples();
   // One silent buffer started inside the gesture fully unlocks iOS audio.
   try {
     const buf = c.createBuffer(1, 1, c.sampleRate);
@@ -145,60 +171,14 @@ function installUnlock() {
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden && ctx && ctx.state !== "running") void ctx.resume();
   });
+  window.addEventListener("storage", (event) => {
+    if (event.key !== SOUND_KEY && event.key !== null) return;
+    enabledCache = event.newValue === null || event.newValue === "1";
+    applyMasterVolume(enabledCache);
+    window.dispatchEvent(new Event(SOUND_CHANGE_EVENT));
+  });
 }
 installUnlock();
-
-function loadSfxSample(name: SampleName): Promise<AudioBuffer | null> {
-  const existing = sampleBuffers.get(name);
-  if (existing) return Promise.resolve(existing);
-  const pending = sampleLoads.get(name);
-  if (pending) return pending;
-  const c = ac();
-  if (!c) return Promise.resolve(null);
-
-  const request = fetch(`/audio/sfx/${SAMPLE_FILES[name]}`)
-    .then((response) => {
-      if (!response.ok) throw new Error(`SFX request failed: ${response.status}`);
-      return response.arrayBuffer();
-    })
-    .then((data) => c.decodeAudioData(data.slice(0)))
-    .then((buffer) => {
-      sampleBuffers.set(name, buffer);
-      return buffer;
-    })
-    .catch(() => null);
-  sampleLoads.set(name, request);
-  return request;
-}
-
-function preloadSfxSamples() {
-  return Promise.all((Object.keys(SAMPLE_FILES) as SampleName[]).map(loadSfxSample));
-}
-
-/** Play a decoded local sample when ready; callers retain their synth fallback during first load. */
-function playSample(name: SampleName, volume = 0.22, playbackRate = 1) {
-  const c = ac();
-  if (!c || !master || !on()) return false;
-  const buffer = sampleBuffers.get(name);
-  if (!buffer) {
-    void loadSfxSample(name);
-    return false;
-  }
-  const source = c.createBufferSource();
-  const gain = c.createGain();
-  source.buffer = buffer;
-  source.playbackRate.value = playbackRate;
-  gain.gain.value = volume;
-  source.connect(gain);
-  gain.connect(master);
-  source.start();
-  return true;
-}
-
-function nextBlip(): SampleName {
-  const variant = (blipIndex++ % 5) + 1;
-  return `ui-blip-${variant}` as SampleName;
-}
 
 function tone(freq: number, dur: number, type: OscillatorType, gain = 0.08, delay = 0, slideTo?: number) {
   const c = ac();
@@ -214,6 +194,7 @@ function tone(freq: number, dur: number, type: OscillatorType, gain = 0.08, dela
   g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
   osc.connect(g);
   g.connect(master);
+  trackSource(osc);
   osc.start(t0);
   osc.stop(t0 + dur + 0.05);
 }
@@ -227,7 +208,19 @@ function noise(dur: number, gain = 0.12, delay = 0, filter: NoiseFilter = { type
   const len = Math.max(1, Math.floor(c.sampleRate * dur));
   const buf = c.createBuffer(1, len, c.sampleRate);
   const data = buf.getChannelData(0);
-  for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / len) ** 1.5;
+  // Fixed white-noise texture for each recipe: repeat plays sound the same,
+  // without sharing or consuming the random stream used by game outcomes.
+  let seed = 0x9e3779b9;
+  for (const part of [len, Math.round(gain * 10000), Math.round(filter.f0), Math.round(filter.f1 ?? 0), Math.round((filter.q ?? 0.8) * 100)]) {
+    seed = Math.imul(seed ^ part, 0x85ebca6b);
+  }
+  if (seed === 0) seed = 1;
+  for (let i = 0; i < len; i++) {
+    seed ^= seed << 13;
+    seed ^= seed >>> 17;
+    seed ^= seed << 5;
+    data[i] = (((seed >>> 0) / 0x80000000) - 1) * (1 - i / len) ** 1.5;
+  }
   const src = c.createBufferSource();
   src.buffer = buf;
   const f = c.createBiquadFilter();
@@ -241,11 +234,12 @@ function noise(dur: number, gain = 0.12, delay = 0, filter: NoiseFilter = { type
   src.connect(f);
   f.connect(g);
   g.connect(master);
+  trackSource(src);
   src.start(t0);
 }
 
-function arp(notes: number[], step: number, dur: number, type: OscillatorType, gain: number) {
-  notes.forEach((f, i) => tone(f, dur, type, gain, i * step));
+function arp(notes: number[], step: number, dur: number, type: OscillatorType, gain: number, delay = 0) {
+  notes.forEach((f, i) => tone(f, dur, type, gain, delay + i * step));
 }
 
 /** Two quick coin pings — the classic "insert coin" of arcade cabinets. */
@@ -259,14 +253,12 @@ export const sfx = {
 
   /** Tiny press tick for in-game controls (selectors, chips, toggles). */
   click() {
-    if (playSample(nextBlip(), 0.18, 0.94 + Math.random() * 0.12)) return;
     tone(1350, 0.03, "square", 0.035);
     noise(0.025, 0.03, 0, { type: "highpass", f0: 3000 });
   },
 
   /** Selecting a card/option: a soft rising pop. */
   select() {
-    if (playSample("slide-pop", 0.22, 0.95 + Math.random() * 0.1)) return;
     tone(620, 0.08, "sine", 0.06, 0, 940);
     tone(1240, 0.06, "sine", 0.025, 0.02);
   },
@@ -285,7 +277,6 @@ export const sfx = {
 
   /** Cashing out: a little cascade of coins into the tray. */
   cashout() {
-    playSample("gem-reward", 0.25, 0.92 + Math.random() * 0.16);
     [0, 1, 2, 3].forEach((i) => {
       tone(i % 2 ? 1319 : 988, 0.09, "square", 0.045, i * 0.05);
     });
@@ -295,27 +286,25 @@ export const sfx = {
   },
 
   /** Win jingle; big=true adds the sparkly top octave for jackpots. */
-  win(big = false) {
-    playSample("gem-reward", big ? 0.32 : 0.21, big ? 0.88 : 1.02);
-    arp([523.25, 659.25, 783.99, 1046.5], 0.085, 0.5, "sine", 0.075);
-    tone(261.63, 0.6, "triangle", 0.04, 0);
+  win(big = false, delay = 0) {
+    arp([523.25, 659.25, 783.99, 1046.5], 0.085, 0.5, "sine", 0.075, delay);
+    tone(261.63, 0.6, "triangle", 0.04, delay);
     if (big) {
-      arp([1318.5, 1568, 2093], 0.09, 0.7, "sine", 0.06);
-      noise(0.5, 0.035, 0.1, { type: "highpass", f0: 6000 });
+      arp([1318.5, 1568, 2093], 0.09, 0.7, "sine", 0.06, delay);
+      noise(0.5, 0.035, delay + 0.1, { type: "highpass", f0: 6000 });
     }
   },
 
   /** Gentle descending "not this time". */
-  lose() {
-    arp([329.63, 293.66, 246.94], 0.13, 0.4, "triangle", 0.06);
-    tone(164.81, 0.5, "sine", 0.045, 0.26);
+  lose(delay = 0) {
+    arp([329.63, 293.66, 246.94], 0.13, 0.4, "triangle", 0.06, delay);
+    tone(164.81, 0.5, "sine", 0.045, delay + 0.26);
   },
 
-  /** Neutral push/tie: card swish + two flat blips — neither win nor loss. */
-  push() {
-    sfx.card();
-    tone(440, 0.09, "sine", 0.05, 0.05);
-    tone(440, 0.14, "sine", 0.05, 0.17);
+  /** Neutral push/tie: two flat blips, without an extra card-deal sound. */
+  push(delay = 0) {
+    tone(440, 0.09, "sine", 0.05, delay);
+    tone(440, 0.14, "sine", 0.05, delay + 0.12);
   },
 
   error() {
@@ -390,7 +379,6 @@ export const sfx = {
 
   /** Card being dealt/flipped: a paper swish. */
   card() {
-    if (playSample(nextBlip(), 0.16, 0.78 + Math.random() * 0.18)) return;
     noise(0.12, 0.1, 0, { type: "bandpass", f0: 750, f1: 2600, q: 1.1 });
     tone(520, 0.05, "triangle", 0.02, 0.01);
   },
@@ -404,15 +392,21 @@ export const sfx = {
 
   /** Dice rattling in the cup, then settling. */
   dice() {
-    for (let i = 0; i < 6; i++) {
-      noise(0.022, 0.06, i * 0.055 + Math.random() * 0.02, { type: "bandpass", f0: 900 + Math.random() * 900, q: 2 });
+    // A fixed, slightly irregular rattle retains the dice-cup character
+    // without changing the rhythm or pitch on each roll.
+    const rattles = [
+      [0.008, 1320], [0.063, 1060], [0.12, 1620],
+      [0.171, 1210], [0.235, 1490], [0.28, 950],
+    ];
+    for (const [delay, frequency] of rattles) {
+      noise(0.022, 0.06, delay, { type: "bandpass", f0: frequency, q: 2 });
     }
     tone(205, 0.09, "triangle", 0.09, 0.36, 130);
   },
 
   /** Plinko ball tapping a peg. */
   ball() {
-    tone(1250 + Math.random() * 550, 0.05, "sine", 0.03);
+    tone(1525, 0.05, "sine", 0.03);
   },
 
   /** Keno draw ball; a brighter ding when it matches a pick. */
@@ -433,13 +427,11 @@ export const sfx = {
     tone(1319, 0.16, "square", 0.045, 0.38);
   },
 
-  /** Chicken step: a cheerful little bok, alternating two voices. */
+  /** Chicken step: one consistent, cheerful little bok. */
   cluck() {
-    cluckFlip = !cluckFlip;
-    const base = cluckFlip ? 660 : 590;
+    const base = 660;
     tone(base, 0.055, "square", 0.07, 0, base * 0.52);
     noise(0.04, 0.045, 0, { type: "bandpass", f0: 1900, q: 1.5 });
-    if (Math.random() < 0.3) tone(base * 1.08, 0.05, "square", 0.055, 0.085, base * 0.55);
   },
 
   /** Chicken death: squawk, then the grill takes over. */
@@ -503,9 +495,9 @@ export const sfx = {
   },
 
   /** Needle/round landing: bright chime on a win, soft descent on a loss. */
-  land(success: boolean) {
-    if (success) sfx.win(false);
-    else sfx.lose();
+  land(success: boolean, delay = 0) {
+    if (success) sfx.win(false, delay);
+    else sfx.lose(delay);
   },
 };
 
@@ -515,6 +507,8 @@ if (typeof window !== "undefined" && process.env.NODE_ENV !== "production") {
   const w = window as unknown as { __tcgSfx?: unknown };
   w.__tcgSfx = {
     state: () => ctx?.state ?? "none",
+    // Lets browser regressions observe the actual game call sites in development.
+    effects: sfx,
     unlock: () => unlockAudio(),
     play: (name: string, arg?: number | boolean | string) => {
       const fn = (sfx as unknown as Record<string, unknown>)[name];

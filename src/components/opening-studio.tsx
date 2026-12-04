@@ -1,5 +1,4 @@
 "use client";
-import { useDeferredEffect } from "@/lib/use-deferred-effect";
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { ChevronLeft, ChevronRight, Coins, FlaskConical, Layers, Loader2, Maximize2, Volume2, VolumeX, X } from "lucide-react";
 import { supabase, type OpenResult } from "@/lib/supabase";
@@ -9,7 +8,8 @@ import { useAuth, useToast } from "@/components/providers";
 import { useConfirm } from "@/components/confirm";
 import { useI18n } from "@/lib/i18n";
 import { cn, fmt, uid } from "@/lib/utils";
-import { sfx, isSoundEnabled, setSoundEnabled, unlockAudio } from "@/lib/sound";
+import { sfx, setSoundEnabled, unlockAudio } from "@/lib/sound";
+import { useSoundEnabled } from "@/lib/use-sound-enabled";
 import { Button, ViewportPortal, useBodyScrollLock } from "@/components/ui";
 import { CardImage } from "@/components/card-image";
 import { RevealDeck } from "@/components/reveal-deck";
@@ -79,7 +79,7 @@ export function OpeningStudio({
   // Resale fee (admin setting) so the "sell back" button shows the real payout.
   const [fee, setFee] = useState<{ percent: number; enabled: boolean }>({ percent: 0, enabled: false });
   const [jackpot, setJackpot] = useState<OpeningCard | null>(null);
-  const [sound, setSound] = useState(true);
+  const sound = useSoundEnabled();
   const [ripping, setRipping] = useState(false);
   const [art, setArt] = useState({ done: 0, total: 0 });
   const [openError, setOpenError] = useState<string | null>(null);
@@ -106,8 +106,6 @@ export function OpeningStudio({
 
   /** quantity is chosen on the purchase screen — the studio always opens exactly that many (server accepts 1–50) */
   const qtyClamped = Math.max(1, Math.min(50, quantity));
-
-  useDeferredEffect(() => setSound(isSoundEnabled()), []);
 
   const runOpen = useCallback(async () => {
     if (started.current) return;
@@ -427,7 +425,6 @@ export function OpeningStudio({
             <button
               onClick={() => {
                 const v = !sound;
-                setSound(v);
                 setSoundEnabled(v);
                 if (v) {
                   unlockAudio();
@@ -436,6 +433,7 @@ export function OpeningStudio({
               }}
               className="flex h-9 w-9 items-center justify-center rounded-full bg-white/10 text-white/70 hover:text-white"
               aria-label="sound"
+              aria-pressed={sound}
             >
               {sound ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
             </button>

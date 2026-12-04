@@ -145,9 +145,10 @@ export function BingoGame() {
             : `No line in ${ballLimit} balls`,
       sub: `${net >= 0 ? "+" : "−"}${fmt(Math.abs(net))} ${th ? "พอยต์" : "points"}`,
     });
-    if (payout > stake) sfx.win(payout >= stake * 5);
-    else if (payout === stake && payout > 0) sfx.push();
-    else sfx.lose();
+    // The final ball tick (or the initial card in reduced motion) finishes first.
+    if (payout > stake) sfx.win(payout >= stake * 5, 0.15);
+    else if (payout === stake && payout > 0) sfx.push(0.15);
+    else sfx.lose(0.15);
 
     if (demo) {
       if (payout > 0) demoWallet.gain(payout);

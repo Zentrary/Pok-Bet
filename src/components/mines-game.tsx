@@ -314,7 +314,6 @@ export function MinesGame() {
       const mult = minesMultiplier(TILES, minesCount, nextPicks.length, edgeNow, config.mines_max_multiplier);
       setPicks(nextPicks);
       setMultiplier(mult);
-      sfx.pop(nextPicks.length);
       if (nextPicks.length >= TILES - minesCount) {
         // board cleared — the server cashes this automatically; mirror it
         const pay = Math.floor(stake * mult);
@@ -336,6 +335,7 @@ export function MinesGame() {
           ].slice(0, 8),
         );
       } else {
+        sfx.pop(nextPicks.length);
         setNextMultiplier(minesMultiplier(TILES, minesCount, nextPicks.length + 1, edgeNow, config.mines_max_multiplier));
       }
       return;

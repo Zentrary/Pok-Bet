@@ -116,7 +116,7 @@ export function VideoPokerGame() {
 
   const handName = (key: VideoPokerHandKey) => (th ? HAND_LABELS[key][0] : HAND_LABELS[key][1]);
 
-  const showResult = (key: VideoPokerHandKey, payout: number, stakeValue: number) => {
+  const showResult = (key: VideoPokerHandKey, payout: number, stakeValue: number, soundDelay = 0) => {
     const net = payout - stakeValue;
     setResultKey(key);
     setBanner({
@@ -124,9 +124,9 @@ export function VideoPokerGame() {
       text: handName(key),
       sub: `${net >= 0 ? "+" : "−"}${fmt(Math.abs(net))} ${th ? "พอยต์" : "points"}`,
     });
-    if (payout > stakeValue) sfx.win(payout >= stakeValue * 10);
-    else if (payout === stakeValue) sfx.push();
-    else sfx.lose();
+    if (payout > stakeValue) sfx.win(payout >= stakeValue * 10, soundDelay);
+    else if (payout === stakeValue) sfx.push(soundDelay);
+    else sfx.lose(soundDelay);
   };
 
   const recordDemo = (stakeValue: number, payout: number, detail: object) => {
@@ -199,6 +199,9 @@ export function VideoPokerGame() {
     if (busy || phase !== "dealt") return;
     setBusy(true);
     const heldIndexes = holds.map((held, index) => (held ? index : -1)).filter((index) => index >= 0);
+    const drawsCards = heldIndexes.length < hand.length;
+    // The result follows the deal sound; holding all cards has no deal sound.
+    const soundDelay = drawsCards ? 0.15 : 0;
 
     if (demo) {
       const { hand: finalHand } = drawVideoPoker(demoDeck.current, hand, heldIndexes);
@@ -206,8 +209,8 @@ export function VideoPokerGame() {
       if (settled.payout > 0) demoWallet.gain(settled.payout);
       setHand(finalHand);
       setPhase("done");
-      sfx.card();
-      showResult(settled.hand.key, settled.payout, stake);
+      if (drawsCards) sfx.card();
+      showResult(settled.hand.key, settled.payout, stake, soundDelay);
       recordDemo(stake, settled.payout, {
         hand: finalHand,
         hand_key: settled.hand.key,
@@ -238,8 +241,8 @@ export function VideoPokerGame() {
     const payout = Number(payload.payout_points ?? 0);
     setHand(finalHand);
     setPhase("done");
-    sfx.card();
-    showResult(key, payout, stake);
+    if (drawsCards) sfx.card();
+    showResult(key, payout, stake, soundDelay);
     if (typeof payload.balance === "number") setWallet(payload.balance);
     void reloadHistory();
   };

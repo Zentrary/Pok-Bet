@@ -218,6 +218,7 @@ export function SicBoGame() {
     balanceAfter: number | undefined,
     settled: SettledSicBoBet[],
     demoRound: boolean,
+    soundDelay: number,
   ) => {
     const sum = diceSum(finalDice);
     const net = payout - stakeValue;
@@ -240,8 +241,7 @@ export function SicBoGame() {
       text: `${sum} · ${label}`,
       sub: `${net >= 0 ? "+" : "−"}${fmt(Math.abs(net))} ${th ? "พอยต์" : "points"}`,
     });
-    if (won) sfx.land(true);
-    else sfx.land(false);
+    sfx.land(won, soundDelay);
     if (!keepBets) {
       setBets({});
       setBetLog([]);
@@ -283,13 +283,13 @@ export function SicBoGame() {
     if (!reduced) {
       rollInterval.current = window.setInterval(() => {
         setDice([1 + Math.floor(Math.random() * 6), 1 + Math.floor(Math.random() * 6), 1 + Math.floor(Math.random() * 6)]);
-        sfx.spinTick();
       }, 180);
     }
     if (rollTimer.current) window.clearTimeout(rollTimer.current);
     rollTimer.current = window.setTimeout(() => {
       if (rollInterval.current) window.clearInterval(rollInterval.current);
-      finishRoll(finalDice, stakeValue, payout, balanceAfter, settled, demoRound);
+      // Reduced-motion results appear quickly, but the dice sound must finish first.
+      finishRoll(finalDice, stakeValue, payout, balanceAfter, settled, demoRound, Math.max(0, 0.5 - duration / 1000));
     }, duration);
   };
 
@@ -299,7 +299,6 @@ export function SicBoGame() {
     setBanner(null);
     setResult(null);
     setRolling(true);
-    sfx.bet();
 
     const betList = buildBetList();
     const stakeValue = total;

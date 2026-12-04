@@ -110,7 +110,6 @@ export function WheelGame() {
       onTick: () => sfx.spinTick(),
       onStop: () => sfx.wheelStop(),
     });
-    sfx.spinStart();
 
     if (resultTimer.current) window.clearTimeout(resultTimer.current);
     resultTimer.current = window.setTimeout(() => {

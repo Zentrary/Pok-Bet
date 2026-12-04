@@ -191,7 +191,8 @@ export function PokDengGame() {
     const playerHand = pokDengHand(player, mult);
     const dealerHand = pokDengHand(dealer, mult);
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const cardPause = reducedMotion ? 90 : 520;
+    // Even with reduced motion, leave room for each short card sound to finish.
+    const cardPause = reducedMotion ? 150 : 520;
     const wait = (ms: number) => new Promise<void>((resolve) => window.setTimeout(resolve, ms));
 
     setResult(null);
@@ -219,7 +220,7 @@ export function PokDengGame() {
       }));
       sfx.card();
     }
-    await wait(reducedMotion ? 0 : 220);
+    await wait(reducedMotion ? 150 : 220);
   };
 
   const applySettled = async (payload: PokDengPayload, stakeValue: number) => {
