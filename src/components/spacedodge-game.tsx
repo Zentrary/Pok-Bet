@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { Flame, Rocket } from "lucide-react";
 import { ArcadeHistory, ArcadeLayout, BalanceLine, Card, ResultSummary, useArcadeWallet, type ArcadeHistoryRow } from "@/components/arcade-ui";
 import { StakeAmountInput } from "@/components/stake-amount-input";
 import { useI18n } from "@/lib/i18n";
@@ -64,7 +65,7 @@ export function SpaceDodgeGame() {
       sub=""
       stage={
         <div className="flex min-h-[340px] flex-col items-center justify-center rounded-2xl border border-white/10 bg-gradient-to-b from-slate-950 to-indigo-950/60 p-6">
-          <div className="text-6xl">{crashed ? "💥" : "🚀"}</div>
+          {crashed ? <Flame className="h-14 w-14 text-rose-400" /> : <Rocket className="h-14 w-14 text-cyan-300" />}
           <div className="mt-4 font-display text-3xl font-black text-cyan-300">×{mult.toFixed(2)}</div>
         </div>
       }

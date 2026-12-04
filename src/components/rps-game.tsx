@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { Hand, HelpCircle, Scissors, Shield } from "lucide-react";
 import { ArcadeHistory, ArcadeLayout, BalanceLine, Card, ResultSummary, useArcadeWallet, type ArcadeHistoryRow } from "@/components/arcade-ui";
 import { StakeAmountInput } from "@/components/stake-amount-input";
 import { useI18n } from "@/lib/i18n";
@@ -8,11 +9,17 @@ import { sfx } from "@/lib/sound";
 import { fmt } from "@/lib/utils";
 
 type Choice = "rock" | "paper" | "scissors";
-const CHOICES: { id: Choice; emoji: string; th: string; en: string }[] = [
-  { id: "rock", emoji: "✊", th: "ค้อน", en: "Rock" },
-  { id: "paper", emoji: "✋", th: "กระดาษ", en: "Paper" },
-  { id: "scissors", emoji: "✌️", th: "กรรไกร", en: "Scissors" },
+const CHOICES: { id: Choice; th: string; en: string }[] = [
+  { id: "rock", th: "ค้อน", en: "Rock" },
+  { id: "paper", th: "กระดาษ", en: "Paper" },
+  { id: "scissors", th: "กรรไกร", en: "Scissors" },
 ];
+
+function RpsIcon({ id, className = "h-8 w-8" }: { id: Choice; className?: string }) {
+  if (id === "rock") return <Shield className={className} />;
+  if (id === "paper") return <Hand className={className} />;
+  return <Scissors className={className} />;
+}
 
 export function RpsGame() {
   const { lang } = useI18n();
@@ -69,8 +76,8 @@ export function RpsGame() {
         <div className="flex min-h-[340px] flex-col items-center justify-center gap-6 rounded-2xl border border-white/10 bg-gradient-to-b from-sky-950/35 to-black/60 p-6">
           <div className="text-center">
             <div className="text-xs uppercase tracking-widest text-white/45">{th ? "ดีลเลอร์" : "Dealer"}</div>
-            <div className="mt-2 flex h-24 w-24 items-center justify-center rounded-2xl border border-white/15 bg-black/50 text-5xl">
-              {botChoice ? CHOICES.find((c) => c.id === botChoice)?.emoji : "❓"}
+            <div className="mt-2 flex h-24 w-24 items-center justify-center rounded-2xl border border-white/15 bg-black/50 text-sky-300">
+              {botChoice ? <RpsIcon id={botChoice} className="h-12 w-12" /> : <HelpCircle className="h-10 w-10 text-white/30" />}
             </div>
           </div>
           <div className="grid w-full max-w-sm grid-cols-3 gap-3">
@@ -80,10 +87,10 @@ export function RpsGame() {
                 type="button"
                 disabled={busy || stake < 10 || stake > balance}
                 onClick={() => play(c.id)}
-                className="flex flex-col items-center justify-center gap-1 rounded-xl border border-white/15 bg-white/[0.05] py-4 transition hover:border-sky-400/60 hover:bg-sky-500/15 disabled:opacity-40"
+                className="flex flex-col items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/[0.05] py-4 text-white/80 transition hover:border-sky-400/60 hover:bg-sky-500/15 hover:text-white disabled:opacity-40"
               >
-                <span className="text-3xl">{c.emoji}</span>
-                <span className="text-xs font-bold text-white/80">{th ? c.th : c.en}</span>
+                <RpsIcon id={c.id} className="h-8 w-8 text-sky-300" />
+                <span className="text-xs font-bold">{th ? c.th : c.en}</span>
               </button>
             ))}
           </div>

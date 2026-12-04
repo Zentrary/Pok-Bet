@@ -73,7 +73,7 @@ export function BalloonGame() {
             }`}
             style={{ width: size, height: size }}
           >
-            {popped ? "💥" : `×${mult.toFixed(2)}`}
+            {popped ? "POP!" : `×${mult.toFixed(2)}`}
           </div>
         </div>
       }

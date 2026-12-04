@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { Coins } from "lucide-react";
 import { ArcadeHistory, ArcadeLayout, BalanceLine, Card, ResultSummary, useArcadeWallet, type ArcadeHistoryRow } from "@/components/arcade-ui";
 import { StakeAmountInput } from "@/components/stake-amount-input";
 import { useI18n } from "@/lib/i18n";
@@ -53,7 +54,7 @@ export function CoinPusherGame() {
         <div className="flex min-h-[340px] flex-col items-center justify-center rounded-2xl border border-white/10 bg-gradient-to-b from-yellow-950/35 to-black/70 p-6">
           <div className="flex w-full max-w-sm flex-wrap justify-center gap-2 rounded-xl border border-amber-400/25 bg-black/50 p-5">
             {Array.from({ length: coins }).map((_, i) => (
-              <span key={i} className="text-2xl animate-pulse">🪙</span>
+              <Coins key={i} className="h-6 w-6 text-amber-400 animate-pulse" />
             ))}
           </div>
         </div>
