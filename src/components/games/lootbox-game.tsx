@@ -34,7 +34,7 @@ import { cn, fmt, uid } from "@/lib/utils";
  */
 
 // Types moved to @/lib/lootbox-types (shared with the admin editor) and re-exported here so
-// every existing `import { type LootBox } from "@/components/lootbox-game"` keeps working.
+// every existing `import { type LootBox } from "@/components/games/lootbox-game"` keeps working.
 export type { LootBox, LootItem } from "@/lib/lootbox-types";
 
 const TILE_W = 104;

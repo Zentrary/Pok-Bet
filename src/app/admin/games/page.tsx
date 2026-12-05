@@ -6,9 +6,9 @@ import { ArrowRight, ExternalLink } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { useI18n } from "@/lib/i18n";
 import { Card } from "@/components/ui";
-import { AdminEconomyPanel } from "@/components/admin-economy-panel";
-import { GAMES, type GameEntry } from "@/components/admin-games-registry";
-import { LootboxAdminList } from "@/components/lootbox-admin-list";
+import { AdminEconomyPanel } from "@/components/admin/economy-panel";
+import { GAMES, type GameEntry } from "@/components/admin/games-registry";
+import { LootboxAdminList } from "@/components/admin/lootbox-list";
 import { games as lobbyGames } from "@/lib/games";
 
 /**

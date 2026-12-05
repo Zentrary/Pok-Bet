@@ -3,7 +3,7 @@
  *
  * These live outside the game component so the admin pages do not pull the whole
  * case-opening board (and its animation code) into their bundle just for a type.
- * `@/components/lootbox-game` re-exports them, so existing imports keep working.
+ * `@/components/games/lootbox-game` re-exports them, so existing imports keep working.
  */
 export type LootBox = {
   id: string;

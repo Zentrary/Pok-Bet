@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { LootboxIndexRedirect } from "@/components/lootbox-game";
+import { LootboxIndexRedirect } from "@/components/games/lootbox-game";
 
 export const metadata: Metadata = {
   title: "Loot boxes",

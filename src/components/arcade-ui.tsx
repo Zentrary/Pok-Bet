@@ -1,13 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { ArrowLeft, Coins, FlaskConical, History } from "lucide-react";
 import { PlayModeToggle } from "@/components/play-mode-toggle";
 import { ResultSummary, type ResultMessage } from "@/components/result-banner";
 import { useAuth } from "@/components/providers";
 import { Button, Card } from "@/components/ui";
 import { useDeferredEffect } from "@/lib/use-deferred-effect";
+import { useDemoWallet, usePlayMode } from "@/lib/demo";
 import { useI18n } from "@/lib/i18n";
 import type { RoundRow } from "@/lib/use-game-config";
 import { supabase } from "@/lib/supabase";
@@ -22,9 +23,21 @@ import { cn, fmt } from "@/lib/utils";
  * the history list so ten games do not grow ten copies of them.
  */
 
+/** A locally simulated round shown in the history panel for demo-only arcade games. */
+export type ArcadeHistoryRow = {
+  id: string;
+  stake: number;
+  payout: number;
+  net: number;
+  label: string;
+  createdAt: string;
+};
+
 /** The signed-in player's real point balance (null while loading / signed out). */
 export function useArcadeWallet(profileId: string | null) {
   const [wallet, setWallet] = useState<number | null>(null);
+  const { demo } = usePlayMode();
+  const { balance: demoBalance, spend: spendDemo, gain: gainDemo } = useDemoWallet();
   const { setBalance } = useAuth();
   // The header chip reads the auth context, not this hook — mirror every
   // wallet change up there so the top bar moves in real time as rounds
@@ -49,7 +62,20 @@ export function useArcadeWallet(profileId: string | null) {
         setWallet(balance === undefined || balance === null ? null : Number(balance));
       });
   }, [profileId]);
-  return { wallet, setWallet };
+
+  const applyDemoDelta = useCallback((delta: number) => {
+    if (!Number.isFinite(delta) || delta === 0) return;
+    if (delta < 0) spendDemo(-delta);
+    else gainDemo(delta);
+  }, [gainDemo, spendDemo]);
+
+  return {
+    wallet,
+    setWallet,
+    demo,
+    effectiveBalance: demo ? demoBalance : wallet,
+    applyDemoDelta,
+  };
 }
 
 type RpcError = { message?: string } | null | undefined;
@@ -295,7 +321,7 @@ export function ArcadeHistory({
   th,
   detail,
 }: {
-  rows: RoundRow[];
+  rows: (RoundRow | ArcadeHistoryRow)[];
   th: boolean;
   detail?: (row: RoundRow) => string;
 }) {
@@ -322,13 +348,21 @@ export function ArcadeHistory({
           </p>
         )}
         {rows.slice(0, 8).map((row, i) => {
-          const net = Number(row.payout_value) - Number(row.stake_value);
+          const local = "stake" in row;
+          const stake = local ? row.stake : Number(row.stake_value);
+          const payout = local ? row.payout : Number(row.payout_value);
+          const net = local ? row.net : payout - stake;
+          const won = local ? net >= 0 : row.won;
+          const label = local
+            ? row.label
+            : detail
+              ? detail(row)
+              : `${fmt(stake)} → ${fmt(payout)}`;
+          const rowKey = local ? row.id : row.created_at;
           return (
-            <div key={`${row.created_at}-${i}`} className="flex items-center gap-3 py-2 text-sm">
-              <span className={cn("h-1.5 w-1.5 shrink-0 rounded-full", row.won ? "bg-emerald-400" : "bg-red-400/70")} />
-              <span className="min-w-0 flex-1 truncate text-white/55">
-                {detail ? detail(row) : `${fmt(row.stake_value)} → ${fmt(row.payout_value)}`}
-              </span>
+            <div key={`${rowKey}-${i}`} className="flex items-center gap-3 py-2 text-sm">
+              <span className={cn("h-1.5 w-1.5 shrink-0 rounded-full", won ? "bg-emerald-400" : "bg-red-400/70")} />
+              <span className="min-w-0 flex-1 truncate text-white/55">{label}</span>
               <span
                 className={cn(
                   "font-mono text-xs font-bold tabular-nums",

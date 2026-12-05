@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { LootboxGame } from "@/components/lootbox-game";
+import { LootboxGame } from "@/components/games/lootbox-game";
 import { boxOgImage } from "@/lib/og-images";
 import { getBoxBySlug } from "@/lib/server-data";
 

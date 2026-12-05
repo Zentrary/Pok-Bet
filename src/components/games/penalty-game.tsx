@@ -12,6 +12,11 @@ import { fmt } from "@/lib/utils";
 
 const ZONES = [ArrowUpLeft, ArrowUp, ArrowUpRight, ArrowDownLeft, ArrowDownRight];
 
+function resolvePenaltyShot(zone: number) {
+  const saveZone = Math.floor(Math.random() * ZONES.length);
+  return { saveZone, saved: zone === saveZone || Math.random() < 0.25 };
+}
+
 export function PenaltyGame() {
   const { lang } = useI18n();
   const th = lang === "th";
@@ -42,9 +47,9 @@ export function PenaltyGame() {
   function shoot(zone: number) {
     if (!playing) return;
     sfx.click();
-    const saveZone = Math.floor(Math.random() * 5);
-    setKeeper(saveZone);
-    if (zone === saveZone || Math.random() < 0.25) {
+    const result = resolvePenaltyShot(zone);
+    setKeeper(result.saveZone);
+    if (result.saved) {
       setPlaying(false);
       sfx.lose();
       setBanner({ won: false, text: th ? `ผู้รักษาประตูเซฟได้! -${fmt(activeStake)} พอยต์` : `Saved! -${fmt(activeStake)}` });

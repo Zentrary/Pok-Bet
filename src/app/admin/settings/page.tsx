@@ -1,8 +1,8 @@
 "use client";
 import { useMemo } from "react";
 import { useI18n } from "@/lib/i18n";
-import { SettingsForm, type SettingField, type SettingSection } from "@/components/settings-form";
-import { DiscordWebhooks } from "@/components/admin-notify-webhooks";
+import { SettingsForm, type SettingField, type SettingSection } from "@/components/admin/settings-form";
+import { DiscordWebhooks } from "@/components/admin/notify-webhooks";
 import { Card } from "@/components/ui";
 
 const editable: SettingField[] = [
