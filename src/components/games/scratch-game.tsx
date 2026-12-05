@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { Cherry, Clover, Coins, Crown, Gem } from "lucide-react";
-import { ArcadeHistory, ArcadeLayout, BalanceLine, useArcadeWallet, type ArcadeHistoryRow } from "@/components/arcade-ui";
+import { Cherry, Clover, Coins, Crown, Gem, Sparkles } from "lucide-react";
+import { ArcadeHistory, ArcadeLayout, BalanceLine, ResultBanner, useArcadeWallet, type ArcadeHistoryRow } from "@/components/arcade-ui";
 import { ResultSummary } from "@/components/result-banner";
 import { Card } from "@/components/ui";
 import { StakeAmountInput } from "@/components/stake-amount-input";
@@ -11,11 +11,11 @@ import { sfx } from "@/lib/sound";
 import { fmt } from "@/lib/utils";
 
 const SYMBOLS = [
-  { icon: "gem", mult: 25 },
-  { icon: "crown", mult: 10 },
-  { icon: "clover", mult: 5 },
-  { icon: "cherry", mult: 2.5 },
-  { icon: "coin", mult: 1.5 },
+  { icon: "gem", mult: 25, label: "GEM" },
+  { icon: "crown", mult: 10, label: "CROWN" },
+  { icon: "clover", mult: 5, label: "CLOVER" },
+  { icon: "cherry", mult: 2.5, label: "CHERRY" },
+  { icon: "coin", mult: 1.5, label: "COIN" },
 ] as const;
 
 function ScratchIcon({ name }: { name: string }) {
@@ -36,7 +36,7 @@ export function ScratchGame() {
   const [playing, setPlaying] = useState(false);
   const [winMult, setWinMult] = useState(0);
   const [activeStake, setActiveStake] = useState(0);
-  const [banner, setBanner] = useState<{ won: boolean; text: string } | null>(null);
+  const [banner, setBanner] = useState<{ won: boolean; text: string; sub?: string } | null>(null);
   const [history, setHistory] = useState<ArcadeHistoryRow[]>([]);
 
   const stake = Math.max(10, Math.floor(Number(pointsText) || 0));
@@ -91,10 +91,10 @@ export function ScratchGame() {
       if (wallet.demo && payout > 0) wallet.applyDemoDelta(payout);
       if (payout > 0) {
         sfx.win();
-        setBanner({ won: true, text: th ? `ชนะ ×${winMult} · +${fmt(payout)} พอยต์` : `Won ×${winMult} · +${fmt(payout)}` });
+        setBanner({ won: true, text: th ? `ชนะ ×${winMult}` : `Won ×${winMult}`, sub: `+${fmt(payout)} ${th ? "พอยต์" : "pts"}` });
       } else {
         sfx.lose();
-        setBanner({ won: false, text: th ? `ไม่ถูกรางวัล` : `No match` });
+        setBanner({ won: false, text: th ? `ไม่ถูกรางวัล` : `No match`, sub: `-${fmt(activeStake)} ${th ? "พอยต์" : "pts"}` });
       }
       setHistory((h) => [{ id: String(Date.now()), stake: activeStake, payout, net, label: winMult > 0 ? `×${winMult}` : "0×", createdAt: new Date().toISOString() }, ...h].slice(0, 12));
       setPlaying(false);
@@ -109,47 +109,66 @@ export function ScratchGame() {
     finishCard(next);
   }
 
+  const revealedCount = revealed.filter(Boolean).length;
+
   return (
     <ArcadeLayout
       title={th ? "ขูดบัตรลุ้นโชค" : "Scratch Card"}
-      sub=""
+      sub={th ? "ขูด 9 ช่องให้ครบ — เจอสัญลักษณ์ซ้ำ 3 ตัวรับรางวัลตามตาราง" : "Reveal all 9 — match 3 identical symbols to win the table prize"}
       stage={
-        <div className="flex min-h-[340px] flex-col items-center justify-center rounded-2xl border border-white/10 bg-gradient-to-b from-amber-950/30 to-black/60 p-6">
-          <div className="grid w-full max-w-xs grid-cols-3 gap-2.5">
-            {grid.map((sym, i) => (
+        <div className="relative flex min-h-[24rem] flex-col overflow-hidden px-4 py-6 sm:px-6">
+          <div className="pointer-events-none absolute inset-0" style={{ background: "radial-gradient(circle at 50% 0%, #f59e0b0e, transparent 60%)" }} />
+          <ResultBanner mobileLast won={banner ? banner.won : null} text={banner?.text ?? ""} sub={banner?.sub} />
+
+          <div className="mx-auto w-full max-w-xs">
+            <div className="mb-3 flex items-center justify-between text-[11px] font-semibold uppercase tracking-[0.16em] text-white/40">
+              <span className="flex items-center gap-1"><Sparkles className="h-3.5 w-3.5 text-amber-300" /> {th ? "บัตรขูด" : "Card"}</span>
+              <span className="font-mono text-white/60">{revealedCount}/9</span>
+            </div>
+
+            <div className="grid grid-cols-3 gap-2.5">
+              {grid.map((sym, i) => (
+                <button
+                  key={i}
+                  type="button"
+                  disabled={!playing || revealed[i]}
+                  onClick={() => scratch(i)}
+                  className={`flex aspect-square items-center justify-center rounded-xl border text-3xl transition-all ${revealed[i] ? "border-amber-400/40 bg-black/60 scale-100" : playing ? "border-amber-300/30 bg-gradient-to-br from-amber-400/30 to-amber-600/20 hover:scale-[1.03] hover:border-amber-300/50 cursor-pointer" : "border-white/10 bg-white/[0.03] opacity-50"}`}
+                >
+                  {revealed[i] ? <ScratchIcon name={sym} /> : "?"}
+                </button>
+              ))}
+            </div>
+
+            {playing && (
               <button
-                key={i}
                 type="button"
-                disabled={!playing || revealed[i]}
-                onClick={() => scratch(i)}
-                className={`flex aspect-square items-center justify-center rounded-xl border text-3xl transition-all ${
-                  revealed[i]
-                    ? "border-amber-400/40 bg-black/60 scale-100"
-                    : playing
-                      ? "border-amber-300/30 bg-gradient-to-br from-amber-400/30 to-amber-600/20 hover:scale-[1.03] cursor-pointer"
-                      : "border-white/10 bg-white/[0.03] opacity-50"
-                }`}
+                onClick={() => finishCard(Array(9).fill(true))}
+                className="mt-4 w-full rounded-xl border border-white/15 bg-white/5 py-2.5 text-xs font-semibold text-white/75 hover:bg-white/10"
               >
-                {revealed[i] ? <ScratchIcon name={sym} /> : "?"}
+                {th ? "ขูดทั้งหมด" : "Reveal All"} ({9 - revealedCount} {th ? "ช่อง" : "left"})
               </button>
-            ))}
+            )}
+
+            <div className="mt-4 rounded-xl border border-white/[0.06] bg-black/25 p-3">
+              <div className="text-[10px] font-semibold uppercase tracking-widest text-white/35">{th ? "ตารางจ่าย · เจอ 3 ตัว" : "Paytable · 3 matches"}</div>
+              <div className="mt-2 grid grid-cols-5 gap-1.5">
+                {SYMBOLS.map((s) => (
+                  <div key={s.icon} className="flex flex-col items-center gap-1 rounded-lg bg-white/[0.04] py-2">
+                    <ScratchIcon name={s.icon} />
+                    <span className="font-mono text-[11px] font-bold text-amber-300">×{s.mult}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
           </div>
-          {playing && (
-            <button
-              type="button"
-              onClick={() => finishCard(Array(9).fill(true))}
-              className="mt-4 rounded-lg border border-white/15 bg-white/5 px-4 py-1.5 text-xs font-semibold text-white/75 hover:bg-white/10"
-            >
-              {th ? "ขูดทั้งหมด" : "Reveal All"}
-            </button>
-          )}
         </div>
       }
       panel={
         <>
           <Card className="flex flex-col gap-3 p-4">
             <BalanceLine balance={wallet.effectiveBalance} demo={wallet.demo} th={th} />
-            <ResultSummary result={banner} />
+            <ResultSummary result={banner} className="lg:hidden" />
             <StakeAmountInput value={pointsText} onChange={setPointsText} th={th} min={10} max={balance} disabled={playing} accent="#f59e0b" />
             <button
               type="button"
@@ -157,7 +176,7 @@ export function ScratchGame() {
               onClick={buyCard}
               className="h-12 w-full rounded-xl bg-amber-400 font-display text-base font-extrabold text-black transition hover:bg-amber-300 disabled:opacity-40"
             >
-              {playing ? (th ? "แตะเพื่อขูด..." : "Tap to scratch...") : (th ? "ซื้อบัตรขูด" : "Buy Card")}
+              {playing ? (th ? `แตะเพื่อขูด... ${revealedCount}/9` : `Tap to scratch... ${revealedCount}/9`) : th ? "ซื้อบัตรขูด" : "Buy Card"}
             </button>
           </Card>
           <ArcadeHistory rows={history} th={th} />
