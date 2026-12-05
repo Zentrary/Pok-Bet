@@ -426,10 +426,10 @@ begin
   perform public.tcg_stake_take(v_uid, '{}'::uuid[], p_points, 'goldminer', p_idem);
   v_roll := public.tcg_rand_int(10000);
   v_mult := case
-    when v_roll <= 150 then 10
-    when v_roll <= 600 then 4
-    when v_roll <= 1800 then 2
-    when v_roll <= 4800 then 1
+    when v_roll <= 100 then 8
+    when v_roll <= 500 then 3
+    when v_roll <= 1900 then 1.8
+    when v_roll <= 5400 then 1
     else 0 end;
   v_payout := floor(p_points * v_mult);
   if v_payout > 0 then
@@ -518,7 +518,7 @@ begin
   v_won := (p_pick = 'rock' and v_dealer = 'scissors')
         or (p_pick = 'paper' and v_dealer = 'rock')
         or (p_pick = 'scissors' and v_dealer = 'paper');
-  v_payout := case when v_won then floor(p_points * 1.92) when v_draw then p_points else 0 end;
+  v_payout := case when v_won then floor(p_points * 1.85) when v_draw then floor(p_points * 0.95) else 0 end;
   if v_payout > 0 then
     perform public.tcg_payout_points(v_uid, v_payout, 'rps', p_idem, 'rps ' || case when v_won then 'win' else 'draw' end);
   end if;
@@ -587,7 +587,7 @@ begin
   v_goals := (v_row.detail->>'goals')::integer;
   -- 50% save chance per shot (keeper picks 1 of 5, player picks 1 of 5 -> 80% score? No.)
   -- Use 52% score chance so x1.92 EV = 0.52*1.92 = 0.998 per step (house edge via stake floor).
-  v_scored := (public.tcg_rand_int(100) <= 52);
+  v_scored := (public.tcg_rand_int(100) <= 48);
   if v_scored then
     v_goals := v_goals + 1;
     v_mult := power(1.92, v_goals);
@@ -669,7 +669,7 @@ begin
   if not found then raise exception 'ROUND_NOT_FOUND' using errcode = '22023'; end if;
   if coalesce((v_row.detail->>'active')::boolean, false) is distinct from true then raise exception 'ROUND_CLOSED' using errcode = '22023'; end if;
   v_dodges := (v_row.detail->>'dodges')::integer;
-  v_hit := (public.tcg_rand_int(100) > 76); -- 24% hit chance, 76% dodge
+  v_hit := (public.tcg_rand_int(100) > 73); -- 27% hit chance, 73% dodge
   if not v_hit then
     v_dodges := v_dodges + 1;
     v_mult := power(1.25, v_dodges);
@@ -835,7 +835,7 @@ begin
   if not found then raise exception 'ROUND_NOT_FOUND' using errcode = '22023'; end if;
   if coalesce((v_row.detail->>'active')::boolean, false) is distinct from true then raise exception 'ROUND_CLOSED' using errcode = '22023'; end if;
   v_steps := (v_row.detail->>'steps')::integer;
-  v_trap := (public.tcg_rand_int(100) <= 30); -- 30% trap per step
+  v_trap := (public.tcg_rand_int(100) <= 34); -- 34% trap per step
   if not v_trap then
     v_steps := v_steps + 1;
     v_mult := 1 + v_steps * 0.45;
