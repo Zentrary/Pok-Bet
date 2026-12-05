@@ -1235,14 +1235,14 @@ export const GAMES: GameEntry[] = [
       ["megawheel", ["วงล้อเมก้า", "Mega Wheel"], Disc3, "เปิดเกมวงล้อเมก้า", "Enable Mega Wheel"],
       ["claw", ["ตู้คีบกาชา", "Gacha Claw"], Gem, "เปิดเกมตู้คีบ", "Enable Gacha Claw"],
       ["penalty", ["ยิงจุดโทษ", "Penalty Shootout"], Gauge, "เปิดเกมยิงจุดโทษ", "Enable Penalty Shootout"],
-      ["coinpusher", ["ตู้ดันเหรียญ", "Coin Pusher"], CircleDollarSign, "เปิดเกมตู้ดันเหรียญ", "Enable Coin Pusher"],
+      ["coinpusher", ["ตู้ดันเหรียญ", "Coin Pusher"], Dices, "เปิดเกมตู้ดันเหรียญ", "Enable Coin Pusher"],
       ["pachinko", ["ปาจิงโกะ", "Pachinko"], Disc3, "เปิดเกมปาจิงโกะ", "Enable Pachinko"],
       ["goldminer", ["ขุดทอง", "Gold Miner"], Gem, "เปิดเกมขุดทอง", "Enable Gold Miner"],
-      ["spacedodge", ["หลบอุกกาบาต", "Space Dodge"], Plane, "เปิดเกมหลบอุกกาบาต", "Enable Space Dodge"],
+      ["spacedodge", ["หลบอุกกาบาต", "Space Dodge"], Gauge, "เปิดเกมหลบอุกกาบาต", "Enable Space Dodge"],
       ["horseracing", ["แข่งม้า", "Horse Racing"], Gauge, "เปิดเกมแข่งม้า", "Enable Horse Racing"],
-      ["rps", ["เป่ายิ้งฉุบ", "Rock Paper Scissors"], ShieldAlert, "เปิดเกมเป่ายิ้งฉุบ", "Enable RPS"],
-      ["balloon", ["เป่าลูกโป่ง", "Balloon Pop"], Flame, "เปิดเกมเป่าลูกโป่ง", "Enable Balloon Pop"],
-      ["treasuremap", ["แผนที่สมบัติ", "Treasure Map"], Grid3X3, "เปิดเกมแผนที่สมบัติ", "Enable Treasure Map"],
+      ["rps", ["เป่ายิ้งฉุบ", "Rock Paper Scissors"], Dices, "เปิดเกมเป่ายิ้งฉุบ", "Enable RPS"],
+      ["balloon", ["เป่าลูกโป่ง", "Balloon Pop"], Disc3, "เปิดเกมเป่าลูกโป่ง", "Enable Balloon Pop"],
+      ["treasuremap", ["แผนที่สมบัติ", "Treasure Map"], Gem, "เปิดเกมแผนที่สมบัติ", "Enable Treasure Map"],
     ] as const
   ).map(([id, label, icon, enTh, enEn]) =>
     casinoEntry({
@@ -1255,7 +1255,7 @@ export const GAMES: GameEntry[] = [
         {
           key: `${id}_max_stake`,
           label: ["เดิมพันสูงสุด (พอยต์)", "Max stake (points)"],
-          defaultVal: "20000",
+          default: 20000,
           min: 100,
           max: 10000000,
           step: 100,
