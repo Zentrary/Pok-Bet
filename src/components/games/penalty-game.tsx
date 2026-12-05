@@ -45,7 +45,7 @@ export function PenaltyGame() {
   const history: ArcadeHistoryRow[] = wallet.demo
     ? demoHistory
     : dbHistory.map((r) => ({
-        id: r.id,
+        id: r.created_at,
         stake: r.stake_value,
         payout: r.payout_value,
         net: r.payout_value - r.stake_value,
