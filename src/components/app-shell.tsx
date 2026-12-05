@@ -412,14 +412,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               )}
             </ul>
           </div>
-          <div className="col-span-2 min-w-0 rounded-2xl border border-white/8 bg-white/[0.03] p-4 text-sm text-white/65 md:col-span-1 md:text-white/45 md:rounded-none md:border-0 md:bg-transparent md:p-0">
-            <div className="mb-2 font-semibold text-white/90 md:text-white/80">{lang === "th" ? "ความโปร่งใส" : "Transparency"}</div>
-            <p className="break-words leading-relaxed">
-              {lang === "th"
-                ? "การสุ่มจริงทำงานบนเซิร์ฟเวอร์ ตรวจสอบย้อนหลังได้ และแสดงอัตราดรอปทุกซอง"
-                : "Real rolls run server-side with auditable seeds and published drop rates."}
-            </p>
-          </div>
         </div>
         <div className="border-t border-white/6 px-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-4 text-center text-xs leading-relaxed text-white/45 md:text-white/30 md:px-0 md:py-4 md:leading-4">
           © 2026 TCGBet · {lang === "th" ? "สงวนลิขสิทธิ์ · เล่นอย่างมีสติ · 18+" : "All rights reserved · Play responsibly · 18+"}

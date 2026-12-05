@@ -60,7 +60,7 @@ type PendingShot = { idem: string; speciesId: string; stake: number };
 
 type SessionStats = { shots: number; hits: number; wagered: number; returned: number };
 
-const POPULATION = 10;
+const POPULATION = 16;
 const RARITY_COLOR: Record<FishRarity, string> = {
   common: "#a7b0c0",
   uncommon: "#34d399",
@@ -617,17 +617,6 @@ export function FishingGame() {
               presets={[1, 5, 10, 25, 50, 100]}
               label={th ? "ค่ากระสุนต่อนัด" : "Cost per shot"}
             />
-            <div className="rounded-xl border border-cyan-200/10 bg-cyan-400/[0.05] p-3 text-[11px] leading-relaxed text-cyan-50/55">
-              <div className="flex items-center gap-1.5 font-semibold text-cyan-100/80">
-                <Crosshair className="h-3.5 w-3.5" />
-                {th ? "วิธีเล่น" : "How to play"}
-              </div>
-              <p className="mt-1">
-                {th
-                  ? "เลือกค่ากระสุน แล้วยิงปลาที่ต้องการ หากจับได้รับเดิมพัน × ตัวคูณ หากพลาดเสียค่านัด ยิ่งตัวคูณสูงยิ่งจับยาก"
-                  : "Choose a shot cost and tap a fish. A catch returns stake × multiplier; a miss loses the shot. Higher multipliers are harder to catch."}
-              </p>
-            </div>
 
             <div className="rounded-xl border border-white/[0.07] bg-black/25 p-3">
               <div className="mb-2 flex items-center justify-between text-[11px] font-semibold uppercase tracking-[0.14em] text-white/40">
@@ -635,7 +624,7 @@ export function FishingGame() {
                 <span className="font-mono text-[9px] text-white/30">RTP {rtpLabel}</span>
               </div>
               <div className="space-y-0.5">
-                {effectiveSpecies.map((fish) => (
+                {[...effectiveSpecies].sort((a, b) => b.multiplier - a.multiplier).map((fish) => (
                   <div key={fish.id} className="flex items-center gap-2 rounded-md px-1.5 py-1 text-[10px]">
                     <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: RARITY_COLOR[fish.rarity], boxShadow: `0 0 8px ${RARITY_COLOR[fish.rarity]}88` }} />
                     <span className="min-w-0 flex-1 truncate text-white/70">{fishName(fish, th)}</span>

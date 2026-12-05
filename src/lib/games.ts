@@ -93,5 +93,18 @@ export const games: GameEntry[] = [
   // tcg_loot_boxes — an admin-created box appears here the moment it goes on
   // sale, no deploy needed.
   { id: "baccarat", href: "/games/baccarat", image: "/games/baccarat.jpg", focus: "center 50%", accent: "gold", category: "points" },
+  { id: "fantan", href: "/games/fantan", image: "", focus: "center 50%", accent: "cyan", category: "points" },
+  { id: "scratch", href: "/games/scratch", image: "", focus: "center 50%", accent: "gold", category: "points" },
+  { id: "megawheel", href: "/games/megawheel", image: "", focus: "center 50%", accent: "violet", category: "points" },
+  { id: "claw", href: "/games/claw", image: "", focus: "center 50%", accent: "pink", category: "points" },
+  { id: "penalty", href: "/games/penalty", image: "", focus: "center 50%", accent: "cyan", category: "points" },
+  { id: "coinpusher", href: "/games/coinpusher", image: "", focus: "center 50%", accent: "gold", category: "points" },
+  { id: "pachinko", href: "/games/pachinko", image: "", focus: "center 50%", accent: "violet", category: "points" },
+  { id: "goldminer", href: "/games/goldminer", image: "", focus: "center 50%", accent: "gold", category: "points" },
+  { id: "spacedodge", href: "/games/spacedodge", image: "", focus: "center 50%", accent: "cyan", category: "points" },
+  { id: "horseracing", href: "/games/horseracing", image: "", focus: "center 50%", accent: "cyan", category: "points" },
+  { id: "rps", href: "/games/rps", image: "", focus: "center 50%", accent: "cyan", category: "points" },
+  { id: "balloon", href: "/games/balloon", image: "", focus: "center 50%", accent: "pink", category: "points" },
+  { id: "treasuremap", href: "/games/treasuremap", image: "", focus: "center 50%", accent: "gold", category: "points" },
   // CHANGED: Dragon Slot and Fruit Reels were removed at the owner's request.
 ];
