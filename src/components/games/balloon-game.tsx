@@ -2,34 +2,74 @@
 
 import { useState } from "react";
 import { Cloud, Gauge, Wind } from "lucide-react";
-import { ArcadeHistory, ArcadeLayout, BalanceLine, ResultBanner, useArcadeWallet, type ArcadeHistoryRow } from "@/components/arcade-ui";
+import { ArcadeHistory, ArcadeLayout, BalanceLine, ResultBanner, arcadeError, newIdem, useArcadeWallet, type ArcadeHistoryRow } from "@/components/arcade-ui";
 import { ResultSummary } from "@/components/result-banner";
 import { Card } from "@/components/ui";
 import { StakeAmountInput } from "@/components/stake-amount-input";
+import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
 import { sfx } from "@/lib/sound";
+import { supabase } from "@/lib/supabase";
+import { useGameConfig, useRoundHistory } from "@/lib/use-game-config";
 import { fmt } from "@/lib/utils";
 
 export function BalloonGame() {
   const { lang } = useI18n();
   const th = lang === "th";
-  const wallet = useArcadeWallet(null);
+  const { profile } = useAuth();
+  const wallet = useArcadeWallet(profile?.id ?? null);
+  const { config } = useGameConfig();
+  const { rows: dbHistory, reload: reloadHistory } = useRoundHistory("balloon", profile?.id ?? null);
   const [pointsText, setPointsText] = useState("100");
   const [playing, setPlaying] = useState(false);
+  const [roundIdem, setRoundIdem] = useState("");
   const [mult, setMult] = useState(1.0);
   const [popped, setPopped] = useState(false);
   const [activeStake, setActiveStake] = useState(0);
   const [pumps, setPumps] = useState(0);
   const [banner, setBanner] = useState<{ won: boolean; text: string; sub?: string } | null>(null);
-  const [history, setHistory] = useState<ArcadeHistoryRow[]>([]);
+  const [demoHistory, setDemoHistory] = useState<ArcadeHistoryRow[]>([]);
 
-  const stake = Math.max(10, Math.floor(Number(pointsText) || 0));
+  const history: ArcadeHistoryRow[] = wallet.demo
+    ? demoHistory
+    : dbHistory.map((r) => ({
+        id: r.id,
+        stake: r.stake_value,
+        payout: r.payout_value,
+        net: r.payout_value - r.stake_value,
+        label: r.won ? `×${Number(r.detail?.multiplier ?? 1).toFixed(2)}` : "POP",
+        createdAt: r.created_at,
+      }));
+
+  const stake = Math.max(config.min_points, Math.floor(Number(pointsText) || 0));
   const balance = wallet.effectiveBalance ?? 0;
 
-  function start() {
-    if (playing || stake < 10 || stake > balance) return;
+  async function start() {
+    if (playing || stake < config.min_points || stake > balance) return;
     sfx.click();
-    if (wallet.demo) wallet.applyDemoDelta(-stake);
+    if (wallet.demo) {
+      wallet.applyDemoDelta(-stake);
+      setActiveStake(stake);
+      setMult(1.0);
+      setPopped(false);
+      setPumps(0);
+      setBanner(null);
+      setPlaying(true);
+      return;
+    }
+    const idem = newIdem();
+    const { data, error } = await supabase.rpc("tcg_balloon_start", {
+      p_points: stake,
+      p_idem: idem,
+      p_legal_confirmed: true,
+    });
+    if (error) {
+      setBanner({ won: false, text: arcadeError(error, th) });
+      return;
+    }
+    const res = data as { balance: number };
+    wallet.setWallet(res.balance);
+    setRoundIdem(idem);
     setActiveStake(stake);
     setMult(1.0);
     setPopped(false);
@@ -38,33 +78,75 @@ export function BalloonGame() {
     setPlaying(true);
   }
 
-  function pump() {
+  async function pump() {
     if (!playing) return;
     sfx.click();
-    // risk ramps: 8% → ~45% by ×8
-    const popChance = Math.min(0.5, 0.08 + (mult - 1) * 0.045);
-    if (Math.random() < popChance) {
+    if (wallet.demo) {
+      const popChance = Math.min(0.5, 0.08 + (mult - 1) * 0.045);
+      if (Math.random() < popChance) {
+        setPopped(true);
+        setPlaying(false);
+        sfx.lose();
+        setBanner({ won: false, text: th ? `แตก!` : `POP!`, sub: `-${fmt(activeStake)} ${th ? "พอยต์" : "pts"} · ${pumps + 1} ${th ? "ครั้ง" : "pumps"}` });
+        setDemoHistory((h) => [{ id: String(Date.now()), stake: activeStake, payout: 0, net: -activeStake, label: "POP", createdAt: new Date().toISOString() }, ...h].slice(0, 12));
+      } else {
+        setPumps((n) => n + 1);
+        setMult((m) => Number((m * 1.22).toFixed(2)));
+        if (mult > 4) sfx.win();
+      }
+      return;
+    }
+    const { data, error } = await supabase.rpc("tcg_balloon_pump", {
+      p_round_idem: roundIdem,
+      p_idem: newIdem(),
+      p_legal_confirmed: true,
+    });
+    if (error) {
+      setBanner({ won: false, text: arcadeError(error, th) });
+      return;
+    }
+    const res = data as { popped: boolean; pumps: number; multiplier: number; balance: number };
+    wallet.setWallet(res.balance);
+    if (res.popped) {
       setPopped(true);
       setPlaying(false);
       sfx.lose();
       setBanner({ won: false, text: th ? `แตก!` : `POP!`, sub: `-${fmt(activeStake)} ${th ? "พอยต์" : "pts"} · ${pumps + 1} ${th ? "ครั้ง" : "pumps"}` });
-      setHistory((h) => [{ id: String(Date.now()), stake: activeStake, payout: 0, net: -activeStake, label: "POP", createdAt: new Date().toISOString() }, ...h].slice(0, 12));
+      void reloadHistory();
     } else {
-      setPumps((n) => n + 1);
-      setMult((m) => Number((m * 1.22).toFixed(2)));
-      if (mult > 4) sfx.win();
+      setPumps(res.pumps);
+      setMult(Number(Number(res.multiplier).toFixed(2)));
+      if (res.multiplier > 4) sfx.win();
     }
   }
 
-  function cashOut() {
+  async function cashOut() {
     if (!playing || mult <= 1.0) return;
-    const payout = Math.floor(activeStake * mult);
-    const net = payout - activeStake;
-    if (wallet.demo) wallet.applyDemoDelta(payout);
+    if (wallet.demo) {
+      const payout = Math.floor(activeStake * mult);
+      const net = payout - activeStake;
+      wallet.applyDemoDelta(payout);
+      setPlaying(false);
+      sfx.win();
+      setBanner({ won: true, text: th ? `ถอน ×${mult.toFixed(2)}` : `Cashed ×${mult.toFixed(2)}`, sub: `+${fmt(payout)} ${th ? "พอยต์" : "pts"} · ${pumps} ${th ? "ครั้ง" : "pumps"}` });
+      setDemoHistory((h) => [{ id: String(Date.now()), stake: activeStake, payout, net, label: `×${mult.toFixed(2)}`, createdAt: new Date().toISOString() }, ...h].slice(0, 12));
+      return;
+    }
+    const { data, error } = await supabase.rpc("tcg_balloon_cashout", {
+      p_round_idem: roundIdem,
+      p_idem: newIdem(),
+      p_legal_confirmed: true,
+    });
+    if (error) {
+      setBanner({ won: false, text: arcadeError(error, th) });
+      return;
+    }
+    const res = data as { payout_points: number; multiplier: number; balance: number };
+    wallet.setWallet(res.balance);
     setPlaying(false);
     sfx.win();
-    setBanner({ won: true, text: th ? `ถอน ×${mult.toFixed(2)}` : `Cashed ×${mult.toFixed(2)}`, sub: `+${fmt(payout)} ${th ? "พอยต์" : "pts"} · ${pumps} ${th ? "ครั้ง" : "pumps"}` });
-    setHistory((h) => [{ id: String(Date.now()), stake: activeStake, payout, net, label: `×${mult.toFixed(2)}`, createdAt: new Date().toISOString() }, ...h].slice(0, 12));
+    setBanner({ won: true, text: th ? `ถอน ×${Number(res.multiplier).toFixed(2)}` : `Cashed ×${Number(res.multiplier).toFixed(2)}`, sub: `+${fmt(res.payout_points)} ${th ? "พอยต์" : "pts"} · ${pumps} ${th ? "ครั้ง" : "pumps"}` });
+    void reloadHistory();
   }
 
   const size = Math.min(210, 86 + (mult - 1) * 26);

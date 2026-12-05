@@ -79,6 +79,20 @@ export function useGameConfig() {
             chicken_max_multiplier: clamp(row.chicken_max_multiplier, 1, 100_000, 5000),
             // CHANGED (Round 64): Baccarat + lootbox knobs, clamped like the server
             baccarat_max_stake: clamp(row.baccarat_max_stake, 1, 100_000, 100_000),
+            // CHANGED: arcade expansion (13 games) knobs
+            fantan_max_stake: clamp(row.fantan_max_stake, 1, 100_000, 20_000),
+            scratch_max_stake: clamp(row.scratch_max_stake, 1, 100_000, 20_000),
+            megawheel_max_stake: clamp(row.megawheel_max_stake, 1, 100_000, 20_000),
+            claw_max_stake: clamp(row.claw_max_stake, 1, 100_000, 20_000),
+            penalty_max_stake: clamp(row.penalty_max_stake, 1, 100_000, 20_000),
+            coinpusher_max_stake: clamp(row.coinpusher_max_stake, 1, 100_000, 20_000),
+            pachinko_max_stake: clamp(row.pachinko_max_stake, 1, 100_000, 20_000),
+            goldminer_max_stake: clamp(row.goldminer_max_stake, 1, 100_000, 20_000),
+            spacedodge_max_stake: clamp(row.spacedodge_max_stake, 1, 100_000, 20_000),
+            horseracing_max_stake: clamp(row.horseracing_max_stake, 1, 100_000, 20_000),
+            rps_max_stake: clamp(row.rps_max_stake, 1, 100_000, 20_000),
+            balloon_max_stake: clamp(row.balloon_max_stake, 1, 100_000, 20_000),
+            treasuremap_max_stake: clamp(row.treasuremap_max_stake, 1, 100_000, 20_000),
             tradeup_fee_percent: clamp(row.tradeup_fee_percent, 0, 90, 10),
             // CHANGED: per-tier trade-up caps from the server (item 3 overpay guard)
             tradeup_tier_caps:
@@ -152,7 +166,10 @@ export type HistoryGame =
   | "plinko" | "limbo" | "dice" | "wheel" | "keno" | "coinflip"
   | "hilo" | "tower" | "blackjack" | "chicken" | "baccarat" | "lootbox"
   // CHANGED: casino pack — roulette, Sic Bo, 7 Up 7 Down, Pok Deng, Video Poker, Bingo and Fish Hunter are live.
-  | "roulette" | "sicbo" | "updown" | "pokdeng" | "videopoker" | "bingo" | "fish";
+  | "roulette" | "sicbo" | "updown" | "pokdeng" | "videopoker" | "bingo" | "fish"
+  // CHANGED: arcade expansion (13 games)
+  | "fantan" | "scratch" | "megawheel" | "claw" | "penalty" | "coinpusher" | "pachinko"
+  | "goldminer" | "spacedodge" | "horseracing" | "rps" | "balloon" | "treasuremap";
 
 export function useRoundHistory(game: HistoryGame, profileId: string | null) {
   const [rows, setRows] = useState<RoundRow[]>([]);

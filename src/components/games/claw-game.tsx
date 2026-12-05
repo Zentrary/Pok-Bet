@@ -2,12 +2,15 @@
 
 import { useState } from "react";
 import { Anchor, Gift, MoveHorizontal, Sparkles } from "lucide-react";
-import { ArcadeHistory, ArcadeLayout, BalanceLine, ResultBanner, useArcadeWallet, type ArcadeHistoryRow } from "@/components/arcade-ui";
+import { ArcadeHistory, ArcadeLayout, BalanceLine, ResultBanner, arcadeError, newIdem, useArcadeWallet, type ArcadeHistoryRow } from "@/components/arcade-ui";
 import { ResultSummary } from "@/components/result-banner";
 import { Card } from "@/components/ui";
 import { StakeAmountInput } from "@/components/stake-amount-input";
+import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
 import { sfx } from "@/lib/sound";
+import { supabase } from "@/lib/supabase";
+import { useGameConfig, useRoundHistory } from "@/lib/use-game-config";
 import { fmt } from "@/lib/utils";
 
 const CAPSULES = [
@@ -21,41 +24,84 @@ const CAPSULES = [
 export function ClawGame() {
   const { lang } = useI18n();
   const th = lang === "th";
-  const wallet = useArcadeWallet(null);
+  const { profile } = useAuth();
+  const wallet = useArcadeWallet(profile?.id ?? null);
+  const { config } = useGameConfig();
+  const { rows: dbHistory, reload: reloadHistory } = useRoundHistory("claw", profile?.id ?? null);
   const [pointsText, setPointsText] = useState("100");
   const [pos, setPos] = useState(50);
   const [dropping, setDropping] = useState(false);
   const [caught, setCaught] = useState<typeof CAPSULES[number] | null>(null);
   const [banner, setBanner] = useState<{ won: boolean; text: string; sub?: string } | null>(null);
-  const [history, setHistory] = useState<ArcadeHistoryRow[]>([]);
+  const [demoHistory, setDemoHistory] = useState<ArcadeHistoryRow[]>([]);
 
-  const stake = Math.max(10, Math.floor(Number(pointsText) || 0));
+  const history: ArcadeHistoryRow[] = wallet.demo
+    ? demoHistory
+    : dbHistory.map((r) => ({
+        id: r.id,
+        stake: r.stake_value,
+        payout: r.payout_value,
+        net: r.payout_value - r.stake_value,
+        label: r.detail?.multiplier !== undefined ? `${r.detail.multiplier}×` : "—",
+        createdAt: r.created_at,
+      }));
+
+  const stake = Math.max(config.min_points, Math.floor(Number(pointsText) || 0));
   const balance = wallet.effectiveBalance ?? 0;
 
   async function drop() {
-    if (dropping || stake < 10 || stake > balance) return;
+    if (dropping || stake < config.min_points || stake > balance) return;
     setDropping(true);
     sfx.click();
     setBanner(null);
     setCaught(null);
 
+    if (wallet.demo) {
+      await new Promise((r) => setTimeout(r, 900));
+      const r = Math.random();
+      const res = r < 0.015 ? CAPSULES[4] : r < 0.06 ? CAPSULES[3] : r < 0.20 ? CAPSULES[2] : r < 0.50 ? CAPSULES[1] : CAPSULES[0];
+      setCaught(res);
+
+      const payout = Math.floor(stake * res.mult);
+      const net = payout - stake;
+      wallet.applyDemoDelta(net);
+
+      if (payout > 0) {
+        sfx.win();
+        setBanner({ won: true, text: th ? `คีบได้ ${res.label}` : `Caught ${res.label}`, sub: `+${fmt(payout)} ${th ? "พอยต์" : "pts"}` });
+      } else {
+        sfx.lose();
+        setBanner({ won: false, text: th ? `พลาดเป้า!` : `Missed!`, sub: `-${fmt(stake)} ${th ? "พอยต์" : "pts"}` });
+      }
+      setDemoHistory((h) => [{ id: String(Date.now()), stake, payout, net, label: res.label, createdAt: new Date().toISOString() }, ...h].slice(0, 12));
+      setDropping(false);
+      return;
+    }
+
+    const { data, error } = await supabase.rpc("tcg_claw_play", {
+      p_points: stake,
+      p_idem: newIdem(),
+      p_legal_confirmed: true,
+    });
+    if (error) {
+      setBanner({ won: false, text: arcadeError(error, th) });
+      setDropping(false);
+      return;
+    }
+    const res = data as { multiplier: number; payout_points: number; balance: number };
     await new Promise((r) => setTimeout(r, 900));
-    const r = Math.random();
-    const res = r < 0.015 ? CAPSULES[4] : r < 0.06 ? CAPSULES[3] : r < 0.20 ? CAPSULES[2] : r < 0.50 ? CAPSULES[1] : CAPSULES[0];
-    setCaught(res);
+    const cap = CAPSULES.find((c) => c.mult === res.multiplier) ?? CAPSULES[0];
+    setCaught(cap);
+    wallet.setWallet(res.balance);
+    void reloadHistory();
 
-    const payout = Math.floor(stake * res.mult);
-    const net = payout - stake;
-    if (wallet.demo) wallet.applyDemoDelta(net);
-
-    if (payout > 0) {
+    if (res.payout_points > 0) {
       sfx.win();
-      setBanner({ won: true, text: th ? `คีบได้ ${res.label}` : `Caught ${res.label}`, sub: `+${fmt(payout)} ${th ? "พอยต์" : "pts"}` });
+      setBanner({ won: true, text: th ? `คีบได้ ${cap.label}` : `Caught ${cap.label}`, sub: `+${fmt(res.payout_points)} ${th ? "พอยต์" : "pts"}` });
     } else {
       sfx.lose();
       setBanner({ won: false, text: th ? `พลาดเป้า!` : `Missed!`, sub: `-${fmt(stake)} ${th ? "พอยต์" : "pts"}` });
     }
-    setHistory((h) => [{ id: String(Date.now()), stake, payout, net, label: res.label, createdAt: new Date().toISOString() }, ...h].slice(0, 12));
     setDropping(false);
   }
 

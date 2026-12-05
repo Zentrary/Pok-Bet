@@ -106,6 +106,33 @@ export type StakeConfig = {
   baccarat_enabled: boolean;
   baccarat_max_stake: number;
   lootbox_enabled: boolean;
+  // CHANGED: arcade expansion (13 games) knobs
+  fantan_enabled: boolean;
+  fantan_max_stake: number;
+  scratch_enabled: boolean;
+  scratch_max_stake: number;
+  megawheel_enabled: boolean;
+  megawheel_max_stake: number;
+  claw_enabled: boolean;
+  claw_max_stake: number;
+  penalty_enabled: boolean;
+  penalty_max_stake: number;
+  coinpusher_enabled: boolean;
+  coinpusher_max_stake: number;
+  pachinko_enabled: boolean;
+  pachinko_max_stake: number;
+  goldminer_enabled: boolean;
+  goldminer_max_stake: number;
+  spacedodge_enabled: boolean;
+  spacedodge_max_stake: number;
+  horseracing_enabled: boolean;
+  horseracing_max_stake: number;
+  rps_enabled: boolean;
+  rps_max_stake: number;
+  balloon_enabled: boolean;
+  balloon_max_stake: number;
+  treasuremap_enabled: boolean;
+  treasuremap_max_stake: number;
   // CHANGED: the dragon-slot switch was removed with the slot cabinets.
   adult_confirmed?: boolean;
   // CHANGED: max buyback of the target tier, keyed by the tier you trade up FROM (item 3)
@@ -165,6 +192,33 @@ export const DEFAULT_STAKE_CONFIG: StakeConfig = {
   baccarat_enabled: false,
   baccarat_max_stake: 100000,
   lootbox_enabled: false,
+  // CHANGED: arcade expansion (13 games) defaults
+  fantan_enabled: false,
+  fantan_max_stake: 100000,
+  scratch_enabled: false,
+  scratch_max_stake: 100000,
+  megawheel_enabled: false,
+  megawheel_max_stake: 100000,
+  claw_enabled: false,
+  claw_max_stake: 100000,
+  penalty_enabled: false,
+  penalty_max_stake: 100000,
+  coinpusher_enabled: false,
+  coinpusher_max_stake: 100000,
+  pachinko_enabled: false,
+  pachinko_max_stake: 100000,
+  goldminer_enabled: false,
+  goldminer_max_stake: 100000,
+  spacedodge_enabled: false,
+  spacedodge_max_stake: 100000,
+  horseracing_enabled: false,
+  horseracing_max_stake: 100000,
+  rps_enabled: false,
+  rps_max_stake: 100000,
+  balloon_enabled: false,
+  balloon_max_stake: 100000,
+  treasuremap_enabled: false,
+  treasuremap_max_stake: 100000,
   adult_confirmed: false,
 };
 

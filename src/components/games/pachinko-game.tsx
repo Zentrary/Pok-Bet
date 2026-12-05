@@ -2,12 +2,15 @@
 
 import { useState } from "react";
 import { CircleDot, Sparkles, Target } from "lucide-react";
-import { ArcadeHistory, ArcadeLayout, BalanceLine, ResultBanner, useArcadeWallet, type ArcadeHistoryRow } from "@/components/arcade-ui";
+import { ArcadeHistory, ArcadeLayout, BalanceLine, ResultBanner, arcadeError, newIdem, useArcadeWallet, type ArcadeHistoryRow } from "@/components/arcade-ui";
 import { ResultSummary } from "@/components/result-banner";
 import { Card } from "@/components/ui";
 import { StakeAmountInput } from "@/components/stake-amount-input";
+import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
 import { sfx } from "@/lib/sound";
+import { supabase } from "@/lib/supabase";
+import { useGameConfig, useRoundHistory } from "@/lib/use-game-config";
 import { fmt } from "@/lib/utils";
 
 const POCKETS = [15, 3, 1.2, 0.4, 0.2, 0.4, 1.2, 3, 15];
@@ -15,42 +18,83 @@ const POCKETS = [15, 3, 1.2, 0.4, 0.2, 0.4, 1.2, 3, 15];
 export function PachinkoGame() {
   const { lang } = useI18n();
   const th = lang === "th";
-  const wallet = useArcadeWallet(null);
+  const { profile } = useAuth();
+  const wallet = useArcadeWallet(profile?.id ?? null);
+  const { config } = useGameConfig();
+  const { rows: dbHistory, reload: reloadHistory } = useRoundHistory("pachinko", profile?.id ?? null);
   const [pointsText, setPointsText] = useState("100");
   const [busy, setBusy] = useState(false);
   const [landed, setLanded] = useState<number | null>(null);
   const [banner, setBanner] = useState<{ won: boolean; text: string; sub?: string } | null>(null);
-  const [history, setHistory] = useState<ArcadeHistoryRow[]>([]);
+  const [demoHistory, setDemoHistory] = useState<ArcadeHistoryRow[]>([]);
 
-  const stake = Math.max(10, Math.floor(Number(pointsText) || 0));
+  const history: ArcadeHistoryRow[] = wallet.demo
+    ? demoHistory
+    : dbHistory.map((r) => ({
+        id: r.id,
+        stake: r.stake_value,
+        payout: r.payout_value,
+        net: r.payout_value - r.stake_value,
+        label: r.detail?.multiplier !== undefined ? `×${r.detail.multiplier}` : "—",
+        createdAt: r.created_at,
+      }));
+
+  const stake = Math.max(config.min_points, Math.floor(Number(pointsText) || 0));
   const balance = wallet.effectiveBalance ?? 0;
 
   async function launch() {
-    if (busy || stake < 10 || stake > balance) return;
+    if (busy || stake < config.min_points || stake > balance) return;
     setBusy(true);
     sfx.click();
     setBanner(null);
     setLanded(null);
 
-    await new Promise((r) => setTimeout(r, 750));
-    // weighted to centre but keep edges possible: bias toward middle via 2 diceish
-    const a = Math.floor(Math.random() * POCKETS.length);
-    const b = Math.floor(Math.random() * POCKETS.length);
-    const idx = Math.floor((a + b) / 2);
-    setLanded(idx);
-    const mult = POCKETS[idx];
-    const payout = Math.floor(stake * mult);
-    const net = payout - stake;
-    if (wallet.demo) wallet.applyDemoDelta(net);
+    if (wallet.demo) {
+      await new Promise((r) => setTimeout(r, 750));
+      const a = Math.floor(Math.random() * POCKETS.length);
+      const b = Math.floor(Math.random() * POCKETS.length);
+      const idx = Math.floor((a + b) / 2);
+      setLanded(idx);
+      const mult = POCKETS[idx];
+      const payout = Math.floor(stake * mult);
+      const net = payout - stake;
+      wallet.applyDemoDelta(net);
 
-    if (payout >= stake) {
+      if (payout >= stake) {
+        sfx.win();
+        setBanner({ won: true, text: th ? `ลงช่อง ×${mult}` : `Pocket ×${mult}`, sub: `+${fmt(payout)} ${th ? "พอยต์" : "pts"}` });
+      } else {
+        sfx.lose();
+        setBanner({ won: false, text: th ? `ลงช่อง ×${mult}` : `Pocket ×${mult}`, sub: `${th ? "คืน" : "Return"} ${fmt(payout)} ${th ? "พอยต์" : "pts"}` });
+      }
+      setDemoHistory((h) => [{ id: String(Date.now()), stake, payout, net, label: `×${mult}`, createdAt: new Date().toISOString() }, ...h].slice(0, 12));
+      setBusy(false);
+      return;
+    }
+
+    const { data, error } = await supabase.rpc("tcg_pachinko_play", {
+      p_points: stake,
+      p_idem: newIdem(),
+      p_legal_confirmed: true,
+    });
+    if (error) {
+      setBanner({ won: false, text: arcadeError(error, th) });
+      setBusy(false);
+      return;
+    }
+    const res = data as { pocket: number; multiplier: number; payout_points: number; balance: number };
+    await new Promise((r) => setTimeout(r, 750));
+    setLanded(Math.max(0, Math.min(POCKETS.length - 1, res.pocket - 1)));
+    wallet.setWallet(res.balance);
+    void reloadHistory();
+
+    if (res.payout_points >= stake) {
       sfx.win();
-      setBanner({ won: true, text: th ? `ลงช่อง ×${mult}` : `Pocket ×${mult}`, sub: `+${fmt(payout)} ${th ? "พอยต์" : "pts"}` });
+      setBanner({ won: true, text: th ? `ลงช่อง ×${res.multiplier}` : `Pocket ×${res.multiplier}`, sub: `+${fmt(res.payout_points)} ${th ? "พอยต์" : "pts"}` });
     } else {
       sfx.lose();
-      setBanner({ won: false, text: th ? `ลงช่อง ×${mult}` : `Pocket ×${mult}`, sub: `${th ? "คืน" : "Return"} ${fmt(payout)} ${th ? "พอยต์" : "pts"}` });
+      setBanner({ won: false, text: th ? `ลงช่อง ×${res.multiplier}` : `Pocket ×${res.multiplier}`, sub: `${th ? "คืน" : "Return"} ${fmt(res.payout_points)} ${th ? "พอยต์" : "pts"}` });
     }
-    setHistory((h) => [{ id: String(Date.now()), stake, payout, net, label: `×${mult}`, createdAt: new Date().toISOString() }, ...h].slice(0, 12));
     setBusy(false);
   }
 

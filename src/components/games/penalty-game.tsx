@@ -2,12 +2,15 @@
 
 import { useState } from "react";
 import { ArrowDownLeft, ArrowDownRight, ArrowUp, ArrowUpLeft, ArrowUpRight, ShieldAlert, Trophy } from "lucide-react";
-import { ArcadeHistory, ArcadeLayout, BalanceLine, ResultBanner, useArcadeWallet, type ArcadeHistoryRow } from "@/components/arcade-ui";
+import { ArcadeHistory, ArcadeLayout, BalanceLine, ResultBanner, arcadeError, newIdem, useArcadeWallet, type ArcadeHistoryRow } from "@/components/arcade-ui";
 import { ResultSummary } from "@/components/result-banner";
 import { Card } from "@/components/ui";
 import { StakeAmountInput } from "@/components/stake-amount-input";
+import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
 import { sfx } from "@/lib/sound";
+import { supabase } from "@/lib/supabase";
+import { useGameConfig, useRoundHistory } from "@/lib/use-game-config";
 import { fmt } from "@/lib/utils";
 
 const ZONES = [
@@ -26,23 +29,59 @@ function resolvePenaltyShot(zone: number) {
 export function PenaltyGame() {
   const { lang } = useI18n();
   const th = lang === "th";
-  const wallet = useArcadeWallet(null);
+  const { profile } = useAuth();
+  const wallet = useArcadeWallet(profile?.id ?? null);
+  const { config } = useGameConfig();
+  const { rows: dbHistory, reload: reloadHistory } = useRoundHistory("penalty", profile?.id ?? null);
   const [pointsText, setPointsText] = useState("100");
   const [playing, setPlaying] = useState(false);
+  const [roundIdem, setRoundIdem] = useState("");
   const [streak, setStreak] = useState(0);
   const [activeStake, setActiveStake] = useState(0);
   const [keeper, setKeeper] = useState<number | null>(null);
   const [banner, setBanner] = useState<{ won: boolean; text: string; sub?: string } | null>(null);
-  const [history, setHistory] = useState<ArcadeHistoryRow[]>([]);
+  const [demoHistory, setDemoHistory] = useState<ArcadeHistoryRow[]>([]);
 
-  const stake = Math.max(10, Math.floor(Number(pointsText) || 0));
+  const history: ArcadeHistoryRow[] = wallet.demo
+    ? demoHistory
+    : dbHistory.map((r) => ({
+        id: r.id,
+        stake: r.stake_value,
+        payout: r.payout_value,
+        net: r.payout_value - r.stake_value,
+        label: r.won ? `×${Number(r.detail?.multiplier ?? 1).toFixed(2)}` : "SAVED",
+        createdAt: r.created_at,
+      }));
+
+  const stake = Math.max(config.min_points, Math.floor(Number(pointsText) || 0));
   const balance = wallet.effectiveBalance ?? 0;
   const mult = streak === 0 ? 1 : Number((Math.pow(1.92, streak)).toFixed(2));
 
-  function start() {
-    if (playing || stake < 10 || stake > balance) return;
+  async function start() {
+    if (playing || stake < config.min_points || stake > balance) return;
     sfx.click();
-    if (wallet.demo) wallet.applyDemoDelta(-stake);
+    if (wallet.demo) {
+      wallet.applyDemoDelta(-stake);
+      setActiveStake(stake);
+      setStreak(0);
+      setKeeper(null);
+      setBanner(null);
+      setPlaying(true);
+      return;
+    }
+    const idem = newIdem();
+    const { data, error } = await supabase.rpc("tcg_penalty_start", {
+      p_points: stake,
+      p_idem: idem,
+      p_legal_confirmed: true,
+    });
+    if (error) {
+      setBanner({ won: false, text: arcadeError(error, th) });
+      return;
+    }
+    const res = data as { balance: number };
+    wallet.setWallet(res.balance);
+    setRoundIdem(idem);
     setActiveStake(stake);
     setStreak(0);
     setKeeper(null);
@@ -50,33 +89,75 @@ export function PenaltyGame() {
     setPlaying(true);
   }
 
-  function shoot(zone: number) {
+  async function shoot(zone: number) {
     if (!playing) return;
     sfx.click();
-    const result = resolvePenaltyShot(zone);
-    setKeeper(result.saveZone);
-    if (result.saved) {
+    if (wallet.demo) {
+      const result = resolvePenaltyShot(zone);
+      setKeeper(result.saveZone);
+      if (result.saved) {
+        setPlaying(false);
+        sfx.lose();
+        setBanner({ won: false, text: th ? `ผู้รักษาประตูเซฟ!` : `Saved!`, sub: `-${fmt(activeStake)} ${th ? "พอยต์" : "pts"} · ${streak} ${th ? "ประตูติด" : "goals"}` });
+        setDemoHistory((h) => [{ id: String(Date.now()), stake: activeStake, payout: 0, net: -activeStake, label: "SAVED", createdAt: new Date().toISOString() }, ...h].slice(0, 12));
+        setTimeout(() => setKeeper(null), 1200);
+      } else {
+        sfx.win();
+        setStreak((s) => s + 1);
+        setKeeper(null);
+      }
+      return;
+    }
+    const { data, error } = await supabase.rpc("tcg_penalty_shoot", {
+      p_round_idem: roundIdem,
+      p_direction: zone + 1,
+      p_idem: newIdem(),
+      p_legal_confirmed: true,
+    });
+    if (error) {
+      setBanner({ won: false, text: arcadeError(error, th) });
+      return;
+    }
+    const res = data as { scored: boolean; goals: number; balance: number };
+    wallet.setWallet(res.balance);
+    if (!res.scored) {
       setPlaying(false);
       sfx.lose();
       setBanner({ won: false, text: th ? `ผู้รักษาประตูเซฟ!` : `Saved!`, sub: `-${fmt(activeStake)} ${th ? "พอยต์" : "pts"} · ${streak} ${th ? "ประตูติด" : "goals"}` });
-      setHistory((h) => [{ id: String(Date.now()), stake: activeStake, payout: 0, net: -activeStake, label: "SAVED", createdAt: new Date().toISOString() }, ...h].slice(0, 12));
-      setTimeout(() => setKeeper(null), 1200);
+      void reloadHistory();
     } else {
       sfx.win();
-      setStreak((s) => s + 1);
-      setKeeper(null);
+      setStreak(res.goals);
     }
   }
 
-  function cashOut() {
+  async function cashOut() {
     if (!playing || streak === 0) return;
-    const payout = Math.floor(activeStake * mult);
-    const net = payout - activeStake;
-    if (wallet.demo) wallet.applyDemoDelta(payout);
+    if (wallet.demo) {
+      const payout = Math.floor(activeStake * mult);
+      const net = payout - activeStake;
+      wallet.applyDemoDelta(payout);
+      setPlaying(false);
+      sfx.win();
+      setBanner({ won: true, text: th ? `ถอน ×${mult}` : `Cashed ×${mult}`, sub: `+${fmt(payout)} ${th ? "พอยต์" : "pts"} · ${streak} ${th ? "ประตู" : "goals"}` });
+      setDemoHistory((h) => [{ id: String(Date.now()), stake: activeStake, payout, net, label: `×${mult}`, createdAt: new Date().toISOString() }, ...h].slice(0, 12));
+      return;
+    }
+    const { data, error } = await supabase.rpc("tcg_penalty_cashout", {
+      p_round_idem: roundIdem,
+      p_idem: newIdem(),
+      p_legal_confirmed: true,
+    });
+    if (error) {
+      setBanner({ won: false, text: arcadeError(error, th) });
+      return;
+    }
+    const res = data as { payout_points: number; multiplier: number; balance: number };
+    wallet.setWallet(res.balance);
     setPlaying(false);
     sfx.win();
-    setBanner({ won: true, text: th ? `ถอน ×${mult}` : `Cashed ×${mult}`, sub: `+${fmt(payout)} ${th ? "พอยต์" : "pts"} · ${streak} ${th ? "ประตู" : "goals"}` });
-    setHistory((h) => [{ id: String(Date.now()), stake: activeStake, payout, net, label: `×${mult}`, createdAt: new Date().toISOString() }, ...h].slice(0, 12));
+    setBanner({ won: true, text: th ? `ถอน ×${Number(res.multiplier).toFixed(2)}` : `Cashed ×${Number(res.multiplier).toFixed(2)}`, sub: `+${fmt(res.payout_points)} ${th ? "พอยต์" : "pts"} · ${streak} ${th ? "ประตู" : "goals"}` });
+    void reloadHistory();
   }
 
   return (

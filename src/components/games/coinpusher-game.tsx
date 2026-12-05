@@ -2,30 +2,47 @@
 
 import { useState } from "react";
 import { Coins, Layers, Sparkles } from "lucide-react";
-import { ArcadeHistory, ArcadeLayout, BalanceLine, ResultBanner, useArcadeWallet, type ArcadeHistoryRow } from "@/components/arcade-ui";
+import { ArcadeHistory, ArcadeLayout, BalanceLine, ResultBanner, arcadeError, newIdem, useArcadeWallet, type ArcadeHistoryRow } from "@/components/arcade-ui";
 import { ResultSummary } from "@/components/result-banner";
 import { Card } from "@/components/ui";
 import { StakeAmountInput } from "@/components/stake-amount-input";
+import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
 import { sfx } from "@/lib/sound";
+import { supabase } from "@/lib/supabase";
+import { useGameConfig, useRoundHistory } from "@/lib/use-game-config";
 import { fmt } from "@/lib/utils";
 
 export function CoinPusherGame() {
   const { lang } = useI18n();
   const th = lang === "th";
-  const wallet = useArcadeWallet(null);
+  const { profile } = useAuth();
+  const wallet = useArcadeWallet(profile?.id ?? null);
+  const { config } = useGameConfig();
+  const { rows: dbHistory, reload: reloadHistory } = useRoundHistory("coinpusher", profile?.id ?? null);
   const [pointsText, setPointsText] = useState("100");
   const [busy, setBusy] = useState(false);
   const [coins, setCoins] = useState(14);
   const [pusherPos, setPusherPos] = useState(0);
   const [banner, setBanner] = useState<{ won: boolean; text: string; sub?: string } | null>(null);
-  const [history, setHistory] = useState<ArcadeHistoryRow[]>([]);
+  const [demoHistory, setDemoHistory] = useState<ArcadeHistoryRow[]>([]);
 
-  const stake = Math.max(10, Math.floor(Number(pointsText) || 0));
+  const history: ArcadeHistoryRow[] = wallet.demo
+    ? demoHistory
+    : dbHistory.map((r) => ({
+        id: r.id,
+        stake: r.stake_value,
+        payout: r.payout_value,
+        net: r.payout_value - r.stake_value,
+        label: r.detail?.multiplier !== undefined ? `×${r.detail.multiplier}` : "—",
+        createdAt: r.created_at,
+      }));
+
+  const stake = Math.max(config.min_points, Math.floor(Number(pointsText) || 0));
   const balance = wallet.effectiveBalance ?? 0;
 
   async function dropCoin() {
-    if (busy || stake < 10 || stake > balance) return;
+    if (busy || stake < config.min_points || stake > balance) return;
     setBusy(true);
     sfx.click();
     setBanner(null);
@@ -33,24 +50,54 @@ export function CoinPusherGame() {
     setPusherPos(1);
     setTimeout(() => setPusherPos(0), 400);
 
-    await new Promise((r) => setTimeout(r, 600));
-    const r = Math.random();
-    const mult = r < 0.03 ? 10 : r < 0.12 ? 3 : r < 0.35 ? 1.5 : r < 0.6 ? 0.5 : 0;
-    const payout = Math.floor(stake * mult);
-    const net = payout - stake;
-    if (wallet.demo) wallet.applyDemoDelta(net);
+    if (wallet.demo) {
+      await new Promise((r) => setTimeout(r, 600));
+      const r = Math.random();
+      const mult = r < 0.03 ? 10 : r < 0.12 ? 3 : r < 0.35 ? 1.5 : r < 0.6 ? 0.5 : 0;
+      const payout = Math.floor(stake * mult);
+      const net = payout - stake;
+      wallet.applyDemoDelta(net);
 
-    if (payout >= stake && mult >= 1.5) {
+      if (payout >= stake && mult >= 1.5) {
+        sfx.win();
+        setBanner({ won: true, text: th ? `เหรียญร่วง! ×${mult}` : `Coins fell! ×${mult}`, sub: `+${fmt(payout)} ${th ? "พอยต์" : "pts"}` });
+      } else if (mult === 0) {
+        sfx.lose();
+        setBanner({ won: false, text: th ? `ค้างบนถาด` : `Stuck`, sub: `-${fmt(stake)} ${th ? "พอยต์" : "pts"}` });
+      } else {
+        sfx.lose();
+        setBanner({ won: false, text: th ? `ค้างบางส่วน · ×${mult}` : `Partial ×${mult}`, sub: `${th ? "คืน" : "Return"} ${fmt(payout)} ${th ? "พอยต์" : "pts"}` });
+      }
+      setDemoHistory((h) => [{ id: String(Date.now()), stake, payout, net, label: `×${mult}`, createdAt: new Date().toISOString() }, ...h].slice(0, 12));
+      setBusy(false);
+      return;
+    }
+
+    const { data, error } = await supabase.rpc("tcg_coinpusher_play", {
+      p_points: stake,
+      p_idem: newIdem(),
+      p_legal_confirmed: true,
+    });
+    if (error) {
+      setBanner({ won: false, text: arcadeError(error, th) });
+      setBusy(false);
+      return;
+    }
+    const res = data as { multiplier: number; payout_points: number; balance: number };
+    await new Promise((r) => setTimeout(r, 600));
+    wallet.setWallet(res.balance);
+    void reloadHistory();
+
+    if (res.payout_points >= stake && res.multiplier >= 1.5) {
       sfx.win();
-      setBanner({ won: true, text: th ? `เหรียญร่วง! ×${mult}` : `Coins fell! ×${mult}`, sub: `+${fmt(payout)} ${th ? "พอยต์" : "pts"}` });
-    } else if (mult === 0) {
+      setBanner({ won: true, text: th ? `เหรียญร่วง! ×${res.multiplier}` : `Coins fell! ×${res.multiplier}`, sub: `+${fmt(res.payout_points)} ${th ? "พอยต์" : "pts"}` });
+    } else if (res.multiplier === 0) {
       sfx.lose();
       setBanner({ won: false, text: th ? `ค้างบนถาด` : `Stuck`, sub: `-${fmt(stake)} ${th ? "พอยต์" : "pts"}` });
     } else {
       sfx.lose();
-      setBanner({ won: false, text: th ? `ค้างบางส่วน · ×${mult}` : `Partial ×${mult}`, sub: `${th ? "คืน" : "Return"} ${fmt(payout)} ${th ? "พอยต์" : "pts"}` });
+      setBanner({ won: false, text: th ? `ค้างบางส่วน · ×${res.multiplier}` : `Partial ×${res.multiplier}`, sub: `${th ? "คืน" : "Return"} ${fmt(res.payout_points)} ${th ? "พอยต์" : "pts"}` });
     }
-    setHistory((h) => [{ id: String(Date.now()), stake, payout, net, label: `×${mult}`, createdAt: new Date().toISOString() }, ...h].slice(0, 12));
     setBusy(false);
   }
 

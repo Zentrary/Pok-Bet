@@ -2,12 +2,15 @@
 
 import { useState } from "react";
 import { Hand, HelpCircle, Scissors, Swords, Trophy } from "lucide-react";
-import { ArcadeHistory, ArcadeLayout, BalanceLine, ResultBanner, useArcadeWallet, type ArcadeHistoryRow } from "@/components/arcade-ui";
+import { ArcadeHistory, ArcadeLayout, BalanceLine, ResultBanner, arcadeError, newIdem, useArcadeWallet, type ArcadeHistoryRow } from "@/components/arcade-ui";
 import { ResultSummary } from "@/components/result-banner";
 import { Card } from "@/components/ui";
 import { StakeAmountInput } from "@/components/stake-amount-input";
+import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
 import { sfx } from "@/lib/sound";
+import { supabase } from "@/lib/supabase";
+import { useGameConfig, useRoundHistory } from "@/lib/use-game-config";
 import { fmt } from "@/lib/utils";
 
 type Choice = "rock" | "paper" | "scissors";
@@ -26,48 +29,95 @@ function RpsIcon({ id, className = "h-8 w-8" }: { id: Choice; className?: string
 export function RpsGame() {
   const { lang } = useI18n();
   const th = lang === "th";
-  const wallet = useArcadeWallet(null);
+  const { profile } = useAuth();
+  const wallet = useArcadeWallet(profile?.id ?? null);
+  const { config } = useGameConfig();
+  const { rows: dbHistory, reload: reloadHistory } = useRoundHistory("rps", profile?.id ?? null);
   const [pointsText, setPointsText] = useState("100");
   const [busy, setBusy] = useState(false);
   const [botChoice, setBotChoice] = useState<Choice | null>(null);
   const [lastPick, setLastPick] = useState<Choice | null>(null);
   const [banner, setBanner] = useState<{ won: boolean; text: string; sub?: string } | null>(null);
-  const [history, setHistory] = useState<ArcadeHistoryRow[]>([]);
+  const [demoHistory, setDemoHistory] = useState<ArcadeHistoryRow[]>([]);
 
-  const stake = Math.max(10, Math.floor(Number(pointsText) || 0));
+  const history: ArcadeHistoryRow[] = wallet.demo
+    ? demoHistory
+    : dbHistory.map((r) => ({
+        id: r.id,
+        stake: r.stake_value,
+        payout: r.payout_value,
+        net: r.payout_value - r.stake_value,
+        label: r.won ? "WIN" : r.detail?.draw ? "DRAW" : "LOSE",
+        createdAt: r.created_at,
+      }));
+
+  const stake = Math.max(config.min_points, Math.floor(Number(pointsText) || 0));
   const balance = wallet.effectiveBalance ?? 0;
 
   async function play(pick: Choice) {
-    if (busy || stake < 10 || stake > balance) return;
+    if (busy || stake < config.min_points || stake > balance) return;
     setBusy(true);
     setLastPick(pick);
     sfx.click();
     setBanner(null);
     setBotChoice(null);
+
+    if (wallet.demo) {
+      await new Promise((r) => setTimeout(r, 400));
+      // eslint-disable-next-line react-hooks/purity -- random draw is intentional game outcome
+      const bot = CHOICES[Math.floor(Math.random() * CHOICES.length)].id;
+      setBotChoice(bot);
+
+      const win = (pick === "rock" && bot === "scissors") || (pick === "paper" && bot === "rock") || (pick === "scissors" && bot === "paper");
+      const draw = pick === bot;
+
+      const payout = win ? Math.floor(stake * 1.92) : draw ? stake : 0;
+      const net = payout - stake;
+      wallet.applyDemoDelta(net);
+
+      if (win) {
+        sfx.win();
+        setBanner({ won: true, text: th ? `ชนะ!` : `You win!`, sub: `+${fmt(payout)} ${th ? "พอยต์" : "pts"} · ×1.92` });
+      } else if (draw) {
+        sfx.click();
+        setBanner({ won: true, text: th ? "เสมอ" : "Draw", sub: th ? "คืนพอยต์" : "Refunded" });
+      } else {
+        sfx.lose();
+        setBanner({ won: false, text: th ? `แพ้` : `You lose`, sub: `-${fmt(stake)} ${th ? "พอยต์" : "pts"}` });
+      }
+
+      setDemoHistory((h) => [{ id: String(Date.now()), stake, payout, net, label: win ? "WIN" : draw ? "DRAW" : "LOSE", createdAt: new Date().toISOString() }, ...h].slice(0, 12));
+      setBusy(false);
+      return;
+    }
+
+    const { data, error } = await supabase.rpc("tcg_rps_play", {
+      p_points: stake,
+      p_pick: pick,
+      p_idem: newIdem(),
+      p_legal_confirmed: true,
+    });
+    if (error) {
+      setBanner({ won: false, text: arcadeError(error, th) });
+      setBusy(false);
+      return;
+    }
+    const res = data as { dealer: Choice; won: boolean; draw: boolean; payout_points: number; balance: number };
     await new Promise((r) => setTimeout(r, 400));
-    // eslint-disable-next-line react-hooks/purity -- random draw is intentional game outcome
-    const bot = CHOICES[Math.floor(Math.random() * CHOICES.length)].id;
-    setBotChoice(bot);
+    setBotChoice(res.dealer);
+    wallet.setWallet(res.balance);
+    void reloadHistory();
 
-    const win = (pick === "rock" && bot === "scissors") || (pick === "paper" && bot === "rock") || (pick === "scissors" && bot === "paper");
-    const draw = pick === bot;
-
-    const payout = win ? Math.floor(stake * 1.92) : draw ? stake : 0;
-    const net = payout - stake;
-    if (wallet.demo) wallet.applyDemoDelta(net);
-
-    if (win) {
+    if (res.won) {
       sfx.win();
-      setBanner({ won: true, text: th ? `ชนะ!` : `You win!`, sub: `+${fmt(payout)} ${th ? "พอยต์" : "pts"} · ×1.92` });
-    } else if (draw) {
+      setBanner({ won: true, text: th ? `ชนะ!` : `You win!`, sub: `+${fmt(res.payout_points)} ${th ? "พอยต์" : "pts"} · ×1.92` });
+    } else if (res.draw) {
       sfx.click();
       setBanner({ won: true, text: th ? "เสมอ" : "Draw", sub: th ? "คืนพอยต์" : "Refunded" });
     } else {
       sfx.lose();
       setBanner({ won: false, text: th ? `แพ้` : `You lose`, sub: `-${fmt(stake)} ${th ? "พอยต์" : "pts"}` });
     }
-
-    setHistory((h) => [{ id: String(Date.now()), stake, payout, net, label: win ? "WIN" : draw ? "DRAW" : "LOSE", createdAt: new Date().toISOString() }, ...h].slice(0, 12));
     setBusy(false);
   }
 

@@ -1227,4 +1227,18 @@ export const GAMES: GameEntry[] = [
     ],
     defaults: { lootbox_enabled: "1" },
   },
+  // CHANGED: arcade expansion (13 games) — admin enable toggle + max stake
+  casinoEntry("fantan", "/games/fantan", ["กำถั่ว (Fan Tan)", "Fan Tan"], Dices, "เปิดเกมกำถั่ว", "Enable Fan Tan"),
+  casinoEntry("scratch", "/games/scratch", ["บัตรขูดนำโชค", "Scratch Card"], Sparkles, "เปิดเกมบัตรขูด", "Enable Scratch Card"),
+  casinoEntry("megawheel", "/games/megawheel", ["วงล้อเมก้า", "Mega Wheel"], Disc3, "เปิดเกมวงล้อเมก้า", "Enable Mega Wheel"),
+  casinoEntry("claw", "/games/claw", ["ตู้คีบกาชา", "Gacha Claw"], Gem, "เปิดเกมตู้คีบ", "Enable Gacha Claw"),
+  casinoEntry("penalty", "/games/penalty", ["ยิงจุดโทษ", "Penalty Shootout"], Crosshair, "เปิดเกมยิงจุดโทษ", "Enable Penalty Shootout"),
+  casinoEntry("coinpusher", "/games/coinpusher", ["ตู้ดันเหรียญ", "Coin Pusher"], CircleDollarSign, "เปิดเกมตู้ดันเหรียญ", "Enable Coin Pusher"),
+  casinoEntry("pachinko", "/games/pachinko", ["ปาจิงโกะ", "Pachinko"], Disc3, "เปิดเกมปาจิงโกะ", "Enable Pachinko"),
+  casinoEntry("goldminer", "/games/goldminer", ["ขุดทอง", "Gold Miner"], Gem, "เปิดเกมขุดทอง", "Enable Gold Miner"),
+  casinoEntry("spacedodge", "/games/spacedodge", ["หลบอุกกาบาต", "Space Dodge"], Plane, "เปิดเกมหลบอุกกาบาต", "Enable Space Dodge"),
+  casinoEntry("horseracing", "/games/horseracing", ["แข่งม้า", "Horse Racing"], Gauge, "เปิดเกมแข่งม้า", "Enable Horse Racing"),
+  casinoEntry("rps", "/games/rps", ["เป่ายิ้งฉุบ", "Rock Paper Scissors"], ShieldAlert, "เปิดเกมเป่ายิ้งฉุบ", "Enable RPS"),
+  casinoEntry("balloon", "/games/balloon", ["เป่าลูกโป่ง", "Balloon Pop"], Flame, "เปิดเกมเป่าลูกโป่ง", "Enable Balloon Pop"),
+  casinoEntry("treasuremap", "/games/treasuremap", ["แผนที่สมบัติ", "Treasure Map"], Grid3X3, "เปิดเกมแผนที่สมบัติ", "Enable Treasure Map"),
 ];
