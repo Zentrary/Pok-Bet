@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { Coins, Dices, Sparkles } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Sparkles } from "lucide-react";
 import { ArcadeHistory, ArcadeLayout, BalanceLine, ResultBanner, arcadeError, newIdem, useArcadeWallet, type ArcadeHistoryRow } from "@/components/arcade-ui";
 import { ResultSummary } from "@/components/result-banner";
 import { Card } from "@/components/ui";
@@ -13,8 +13,6 @@ import { supabase } from "@/lib/supabase";
 import { useGameConfig, useRoundHistory } from "@/lib/use-game-config";
 import { fmt } from "@/lib/utils";
 
-const PAYOUT = 3.84;
-
 export function FanTanGame() {
   const { lang } = useI18n();
   const th = lang === "th";
@@ -23,190 +21,270 @@ export function FanTanGame() {
   const { config } = useGameConfig();
   const { rows: dbHistory, reload: reloadHistory } = useRoundHistory("fantan", profile?.id ?? null);
   const [pointsText, setPointsText] = useState("100");
-  const [pick, setPick] = useState<1 | 2 | 3 | 4>(1);
-  const [busy, setBusy] = useState(false);
-  const [beads, setBeads] = useState<number | null>(null);
-  const [remainder, setRemainder] = useState<number | null>(null);
-  const [counting, setCounting] = useState(false);
-  const [banner, setBanner] = useState<{ won: boolean; text: string; sub?: string } | null>(null);
+  const [pick, setPick] = useState<number>(1);
+  const [playing, setPlaying] = useState(false);
+  const [result, setResult] = useState<{ beads: number; rem: number } | null>(null);
+  const [banner, setBanner] = useState<{ won: boolean; text: string } | null>(null);
   const [demoHistory, setDemoHistory] = useState<ArcadeHistoryRow[]>([]);
+
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const animRef = useRef<{ phase: "idle" | "shake" | "count"; beads: number; rem: number; progress: number }>({
+    phase: "idle",
+    beads: 24,
+    rem: 4,
+    progress: 1,
+  });
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    let raf = 0;
+    let tick = 0;
+
+    const render = () => {
+      tick += 1;
+      const w = canvas.width;
+      const h = canvas.height;
+
+      // Felt table
+      const grad = ctx.createRadialGradient(w / 2, h / 2, 20, w / 2, h / 2, w * 0.65);
+      grad.addColorStop(0, "#14532d");
+      grad.addColorStop(1, "#052e16");
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, w, h);
+
+      // Gold border
+      ctx.strokeStyle = "rgba(250, 204, 21, 0.35)";
+      ctx.lineWidth = 4;
+      ctx.strokeRect(10, 10, w - 20, h - 20);
+
+      const st = animRef.current;
+
+      if (st.phase === "idle" || st.phase === "shake") {
+        const shakeX = st.phase === "shake" ? Math.sin(tick * 0.9) * 8 : 0;
+        const shakeY = st.phase === "shake" ? Math.cos(tick * 1.1) * 4 : 0;
+
+        // Brass bowl
+        ctx.fillStyle = "rgba(0,0,0,0.45)";
+        ctx.beginPath();
+        ctx.ellipse(w / 2 + shakeX, h / 2 + 34 + shakeY, 68, 22, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        const bowlGrad = ctx.createLinearGradient(w / 2 - 60, h / 2 - 40, w / 2 + 60, h / 2 + 30);
+        bowlGrad.addColorStop(0, "#fde047");
+        bowlGrad.addColorStop(0.5, "#ca8a04");
+        bowlGrad.addColorStop(1, "#713f12");
+        ctx.fillStyle = bowlGrad;
+        ctx.beginPath();
+        ctx.arc(w / 2 + shakeX, h / 2 + 8 + shakeY, 62, Math.PI, 0);
+        ctx.closePath();
+        ctx.fill();
+
+        // Knob
+        ctx.fillStyle = "#fef08a";
+        ctx.beginPath();
+        ctx.arc(w / 2 + shakeX, h / 2 - 56 + shakeY, 10, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = "rgba(255,255,255,0.7)";
+        ctx.font = "bold 13px sans-serif";
+        ctx.textAlign = "center";
+        ctx.fillText(
+          st.phase === "shake" ? (th ? "กำลังเขย่าถ้วย..." : "Shaking bowl...") : th ? "วางเดิมพัน 1–4 แล้วกดเปิดถ้วย" : "Pick 1–4 and open the bowl",
+          w / 2,
+          h - 28
+        );
+      } else {
+        // Counted beads in groups of 4
+        const totalGroups = Math.floor((st.beads - st.rem) / 4);
+        const cols = 4;
+        for (let g = 0; g < totalGroups; g++) {
+          const gx = 75 + (g % cols) * 110;
+          const gy = 65 + Math.floor(g / cols) * 65;
+          for (let b = 0; b < 4; b++) {
+            const bx = gx + (b % 2) * 18;
+            const by = gy + Math.floor(b / 2) * 18;
+            ctx.fillStyle = "rgba(255,255,255,0.85)";
+            ctx.beginPath();
+            ctx.arc(bx, by, 6.5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = "rgba(0,0,0,0.25)";
+            ctx.lineWidth = 1;
+            ctx.stroke();
+          }
+        }
+
+        // Remainder beads highlighted in gold
+        const rx = w - 125;
+        const ry = h / 2 - 10;
+        ctx.fillStyle = "rgba(250, 204, 21, 0.14)";
+        ctx.strokeStyle = "#facc15";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(rx - 40, ry - 40, 80, 80, 14);
+        ctx.fill();
+        ctx.stroke();
+
+        for (let r = 0; r < st.rem; r++) {
+          const bx = rx - 14 + (r % 2) * 28;
+          const by = ry - 14 + Math.floor(r / 2) * 28;
+          ctx.fillStyle = "#fde047";
+          ctx.beginPath();
+          ctx.arc(bx, by, 9, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        ctx.fillStyle = "#fde047";
+        ctx.font = "bold 14px monospace";
+        ctx.textAlign = "center";
+        ctx.fillText(th ? `เศษ ${st.rem} เม็ด` : `Rem: ${st.rem}`, rx, ry + 58);
+      }
+
+      raf = requestAnimationFrame(render);
+    };
+
+    raf = requestAnimationFrame(render);
+    return () => cancelAnimationFrame(raf);
+  }, [th]);
 
   const history: ArcadeHistoryRow[] = wallet.demo
     ? demoHistory
     : dbHistory.map((r) => ({
         id: r.created_at,
+        label: `#${String((r.detail as { pick?: number })?.pick ?? "?")} → ${String((r.detail as { remainder?: number })?.remainder ?? "?")}`,
         stake: r.stake_value,
-        payout: r.payout_value,
-        net: r.payout_value - r.stake_value,
-        label: r.detail?.remainder ? `#${r.detail.remainder}` : "—",
-        createdAt: r.created_at,
+        payout: r.payout_points,
+        won: r.won,
+        at: r.created_at,
       }));
 
   const stake = Math.max(config.min_points, Math.floor(Number(pointsText) || 0));
-  const balance = wallet.effectiveBalance ?? 0;
 
   async function play() {
-    if (busy || stake < config.min_points || stake > balance) return;
-    setBusy(true);
-    setCounting(true);
-    sfx.click();
+    if (playing) return;
+    if (!wallet.demo && stake > wallet.balance) {
+      setBanner({ won: false, text: th ? "พอยต์ไม่พอ" : "Insufficient points" });
+      return;
+    }
+    setPlaying(true);
     setBanner(null);
-    setRemainder(null);
+    setResult(null);
+    animRef.current = { phase: "shake", beads: 24, rem: 4, progress: 0 };
+    sfx.click();
+
+    let beads = 24;
+    let rem = 1;
+    let won = false;
+    let payout = 0;
 
     if (wallet.demo) {
-      const totalBeads = 20 + Math.floor(Math.random() * 28);
-      setBeads(totalBeads);
-      await new Promise((r) => setTimeout(r, 900));
-      const rem = ((totalBeads - 1) % 4) + 1;
-      setRemainder(rem);
-      setCounting(false);
-
-      const won = rem === pick;
-      const payout = won ? Math.floor(stake * PAYOUT) : 0;
-      const net = payout - stake;
-      wallet.applyDemoDelta(net);
-
-      if (won) {
-        sfx.win();
-        setBanner({ won: true, text: th ? `ออก ${rem} · แม่น!` : `Result ${rem} · Hit!`, sub: `+${fmt(payout)} ${th ? "พอยต์" : "pts"} · ×${PAYOUT}` });
-      } else {
-        sfx.lose();
-        setBanner({ won: false, text: th ? `ออก ${rem} · พลาด` : `Result ${rem} · Miss`, sub: `-${fmt(stake)} ${th ? "พอยต์" : "pts"}` });
-      }
-
-      setDemoHistory((h) => [{ id: String(Date.now()), stake, payout, net, label: `#${rem}`, createdAt: new Date().toISOString() }, ...h].slice(0, 12));
-      setBusy(false);
-      return;
-    }
-
-    const { data, error } = await supabase.rpc("tcg_fantan_play", {
-      p_points: stake,
-      p_pick: pick,
-      p_idem: newIdem(),
-      p_legal_confirmed: true,
-    });
-    if (error) {
-      setCounting(false);
-      setBanner({ won: false, text: arcadeError(error, th) });
-      setBusy(false);
-      return;
-    }
-    const res = data as { beads: number; remainder: number; won: boolean; payout_points: number; balance: number };
-    setBeads(res.beads);
-    await new Promise((r) => setTimeout(r, 900));
-    setRemainder(res.remainder);
-    setCounting(false);
-    wallet.setWallet(res.balance);
-    void reloadHistory();
-
-    if (res.won) {
-      sfx.win();
-      setBanner({ won: true, text: th ? `ออก ${res.remainder} · แม่น!` : `Result ${res.remainder} · Hit!`, sub: `+${fmt(res.payout_points)} ${th ? "พอยต์" : "pts"} · ×${PAYOUT}` });
+      beads = 20 + Math.floor(Math.random() * 28);
+      rem = ((beads - 1) % 4) + 1;
+      won = rem === pick;
+      payout = won ? Math.floor(stake * 3.68) : 0;
     } else {
-      sfx.lose();
-      setBanner({ won: false, text: th ? `ออก ${res.remainder} · พลาด` : `Result ${res.remainder} · Miss`, sub: `-${fmt(stake)} ${th ? "พอยต์" : "pts"}` });
+      const { data, error } = await supabase.rpc("tcg_fantan_play", {
+        p_points: stake,
+        p_pick: pick,
+        p_idem: newIdem(),
+        p_legal_confirmed: true,
+      });
+      if (error || !data?.ok) {
+        setBanner({ won: false, text: arcadeError(error?.message, th) });
+        setPlaying(false);
+        animRef.current.phase = "idle";
+        return;
+      }
+      beads = Number(data.beads ?? 24);
+      rem = Number(data.remainder ?? 1);
+      won = Boolean(data.won);
+      payout = Number(data.payout_points ?? 0);
+      wallet.setBalance(Number(data.balance ?? wallet.balance));
+      void reloadHistory();
     }
-    setBusy(false);
+
+    setTimeout(() => {
+      animRef.current = { phase: "count", beads, rem, progress: 1 };
+      setResult({ beads, rem });
+      setPlaying(false);
+      if (won) sfx.win();
+      else sfx.lose();
+      setBanner({
+        won,
+        text: won
+          ? th
+            ? `ออก ${rem} เม็ด! ชนะ +${fmt(payout)} พอยต์`
+            : `Remainder ${rem}! Won +${fmt(payout)} pts`
+          : th
+            ? `ออก ${rem} เม็ด (ทาย ${pick})`
+            : `Remainder ${rem} (picked ${pick})`,
+      });
+      if (wallet.demo) {
+        setDemoHistory((h) => [
+          { id: newIdem(), label: `#${pick} → ${rem}`, stake, payout, won, at: new Date().toISOString() },
+          ...h.slice(0, 14),
+        ]);
+      }
+    }, 900);
   }
 
   return (
     <ArcadeLayout
-      title={th ? "กำถั่ว" : "Fan Tan"}
-      sub={th ? "ทายเศษถั่ว 1–4 หลังแบ่งกองทีละ 4 เม็ด · ถูกจ่าย 3.84× · เสี่ยง 1 ใน 4" : "Call the final remainder 1–4 after grouping by fours — 3.84× on a hit"}
-      stage={
-        <div className="relative flex min-h-[24rem] flex-col overflow-hidden px-4 py-6 sm:px-6">
-          <div className="pointer-events-none absolute inset-0" style={{ background: "radial-gradient(circle at 50% 0%, #10b98112, transparent 60%)" }} />
-          <ResultBanner mobileLast won={banner ? banner.won : null} text={banner?.text ?? ""} sub={banner?.sub} />
-
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-white/40">
-              <Dices className="h-4 w-4 text-emerald-300" /> {th ? "กองถั่ว" : "Bead pile"} <span className="font-mono text-emerald-300">{beads ?? "—"}</span>
-            </div>
-            <div className="rounded-full border border-emerald-400/20 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-bold text-emerald-200">
-              <Sparkles className="mr-1 inline h-3 w-3" /> 3.84×
-            </div>
-          </div>
-
-          <div className="mt-5 flex flex-col items-center">
-            <div className="flex h-36 w-36 items-center justify-center rounded-full border-4 border-amber-400/25 bg-gradient-to-b from-black/60 to-emerald-950/30 shadow-[0_0_40px_rgba(16,185,129,0.15)]">
-              {counting ? (
-                <span className="animate-pulse font-display text-2xl font-black text-amber-200">{beads}</span>
-              ) : remainder !== null ? (
-                <div className="text-center">
-                  <div className="font-display text-6xl font-black text-emerald-300">{remainder}</div>
-                  <div className="mt-1 text-[10px] uppercase tracking-widest text-white/45">{th ? `${beads} เม็ด · เศษ ${remainder}` : `${beads} beads · remainder ${remainder}`}</div>
-                </div>
-              ) : (
-                <span className="font-display text-3xl font-bold text-white/20">?</span>
-              )}
-            </div>
-
-            {/* bead pile preview — 4 per row */}
-            <div className="mt-4 grid grid-cols-4 gap-1.5">
-              {Array.from({ length: beads ?? 20 }).slice(0, 20).map((_, i) => (
-                <div key={i} className={`h-2.5 w-2.5 rounded-full border border-amber-300/20 ${beads !== null ? "bg-amber-400" : "bg-white/10"}`} style={{ opacity: beads ? 1 - i * 0.03 : 0.5 }} />
+      title={th ? "กำถั่ว (Fan Tan)" : "Fan Tan"}
+      subtitle={th ? "ทายเศษเม็ดถั่ว 1–4 เม็ดสุดท้าย (จ่าย 3.68×)" : "Pick the final remainder 1–4 (pays 3.68×)"}
+      icon={<Sparkles className="h-5 w-5 text-emerald-400" />}
+      demo={wallet.demo}
+      balance={<BalanceLine balance={wallet.balance} demo={wallet.demo} th={th} />}
+      history={<ArcadeHistory rows={history} th={th} />}
+      controls={
+        <Card className="space-y-4 p-4">
+          <StakeAmountInput value={pointsText} onChange={setPointsText} min={config.min_points} max={config.fantan_max_stake} balance={wallet.balance} disabled={playing} />
+          <div className="space-y-1.5">
+            <div className="text-xs font-medium text-white/60">{th ? "เลือกเลขเศษ (1–4)" : "Pick remainder (1–4)"}</div>
+            <div className="grid grid-cols-4 gap-2">
+              {[1, 2, 3, 4].map((n) => (
+                <button
+                  key={n}
+                  type="button"
+                  disabled={playing}
+                  onClick={() => setPick(n)}
+                  className={`rounded-xl border py-3 text-lg font-black transition ${
+                    pick === n ? "border-gold bg-gold/15 text-gold shadow-[0_0_16px_rgba(250,204,21,0.2)]" : "border-white/10 bg-white/5 text-white/75 hover:bg-white/10"
+                  }`}
+                >
+                  {n}
+                </button>
               ))}
             </div>
-            <div className="mt-1 text-[10px] text-white/30">{th ? "แบ่งทีละ 4 เม็ด นับเศษสุดท้าย" : "Grouped by 4 — the last group decides"}</div>
           </div>
-
-          <div className="mt-6 grid w-full grid-cols-4 gap-2">
-            {([1, 2, 3, 4] as const).map((n) => (
-              <button
-                key={n}
-                type="button"
-                disabled={busy}
-                onClick={() => { sfx.click(); setPick(n); }}
-                className={`relative h-14 rounded-xl border font-display text-xl font-black transition ${pick === n ? "border-emerald-400 bg-emerald-500/20 text-white shadow-[0_0_20px_rgba(16,185,129,0.25)]" : "border-white/10 bg-white/[0.04] text-white/60 hover:border-white/20 hover:bg-white/10 hover:text-white"} disabled:opacity-40`}
-              >
-                {n}
-                <span className="pointer-events-none absolute -top-1.5 -right-1.5 rounded-full bg-emerald-500 px-1 py-0.5 text-[9px] font-bold leading-none text-black">3.84×</span>
-              </button>
-            ))}
-          </div>
-
-          <div className="mt-4 grid grid-cols-3 gap-2 text-center">
-            {[
-              { k: th ? "โอกาสถูก" : "Hit chance", v: "25%" },
-              { k: th ? "จ่าย" : "Payout", v: "3.84×" },
-              { k: "RTP", v: "~96%" },
-            ].map((s) => (
-              <div key={s.k} className="rounded-xl border border-white/[0.06] bg-black/25 px-2 py-2">
-                <div className="text-[10px] uppercase tracking-wider text-white/35">{s.k}</div>
-                <div className="font-mono text-sm font-bold text-white">{s.v}</div>
-              </div>
-            ))}
-          </div>
-        </div>
+          <button
+            type="button"
+            disabled={playing}
+            onClick={play}
+            className="w-full rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 py-3 text-sm font-bold text-black shadow-lg transition hover:brightness-110 disabled:opacity-50"
+          >
+            {playing ? (th ? "กำลังเปิดถ้วย..." : "Opening...") : th ? "เปิดถ้วยกำถั่ว" : "Open Bowl"}
+          </button>
+          {banner && (
+            <ResultBanner won={banner.won}>
+              <ResultSummary won={banner.won} title={banner.text} />
+            </ResultBanner>
+          )}
+        </Card>
       }
-      panel={
-        <>
-          <Card className="flex flex-col gap-3 p-4">
-            <BalanceLine balance={wallet.effectiveBalance} demo={wallet.demo} th={th} />
-            <ResultSummary result={banner} className="lg:hidden" />
-            <StakeAmountInput value={pointsText} onChange={setPointsText} th={th} min={10} max={balance} disabled={busy} accent="#10b981" />
-            <button
-              type="button"
-              disabled={busy || stake < 10 || stake > balance}
-              onClick={play}
-              className="h-12 w-full rounded-xl bg-emerald-500 font-display text-base font-extrabold text-black transition hover:bg-emerald-400 disabled:opacity-40"
-            >
-              {busy ? (th ? "กำลังนับถั่ว..." : "Counting...") : th ? `แทงเบอร์ ${pick} · ลุ้น 3.84×` : `Bet #${pick} · 3.84×`}
-            </button>
-            <p className="text-center text-[11px] leading-snug text-white/30">
-              <Coins className="mr-1 inline h-3 w-3" /> {th ? "เลือก 1–4 แล้วเริ่มนับ เศษสุดท้ายตรงกับที่ทายชนะทันที" : "Pick 1–4 and count — the final remainder decides"}
-            </p>
-          </Card>
-          <ArcadeHistory rows={history} th={th} />
-          <Card className="p-4">
-            <div className="text-[11px] font-semibold uppercase tracking-[0.16em] text-white/40">{th ? "กติกา · อัตราจ่าย" : "Rules · Paytable"}</div>
-            <ul className="mt-2 list-disc space-y-1 pl-4 text-xs leading-5 text-white/60">
-              <li>{th ? "สุ่มถั่ว 20–47 เม็ด แล้วแบ่งกองละ 4 เม็ด เศษ 1–4 คือผล" : "20–47 beads are drawn, grouped by 4 — remainder 1–4 is the result."}</li>
-              <li>{th ? "ทายแม่น 1 ตัวจาก 4 รับ 3.84 เท่าของเดิมพัน" : "Correct pick pays 3.84× your stake."}</li>
-              <li>{th ? "คาดหวังระยะยาว ~96% คืนผู้เล่น" : "Long-run return ~96%."}</li>
-            </ul>
-          </Card>
-        </>
+      stage={
+        <Card className="overflow-hidden border-white/10 bg-black/50 p-3">
+          <canvas ref={canvasRef} width={580} height={280} className="w-full rounded-xl border border-white/10" />
+          {result && (
+            <div className="mt-2 flex items-center justify-between rounded-lg bg-white/5 px-3 py-1.5 text-xs text-white/70">
+              <span>{th ? `ถั่วทั้งหมด ${result.beads} เม็ด` : `Total beads: ${result.beads}`}</span>
+              <span className="font-mono text-gold">{th ? `เศษ ${result.rem}` : `Remainder ${result.rem}`}</span>
+            </div>
+          )}
+        </Card>
       }
     />
   );
