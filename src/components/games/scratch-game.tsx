@@ -2,12 +2,15 @@
 
 import { useState } from "react";
 import { Cherry, Clover, Coins, Crown, Gem, Sparkles } from "lucide-react";
-import { ArcadeHistory, ArcadeLayout, BalanceLine, ResultBanner, useArcadeWallet, type ArcadeHistoryRow } from "@/components/arcade-ui";
+import { ArcadeHistory, ArcadeLayout, BalanceLine, ResultBanner, arcadeError, newIdem, useArcadeWallet, type ArcadeHistoryRow } from "@/components/arcade-ui";
 import { ResultSummary } from "@/components/result-banner";
 import { Card } from "@/components/ui";
 import { StakeAmountInput } from "@/components/stake-amount-input";
+import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
 import { sfx } from "@/lib/sound";
+import { supabase } from "@/lib/supabase";
+import { useGameConfig, useRoundHistory } from "@/lib/use-game-config";
 import { fmt } from "@/lib/utils";
 
 const SYMBOLS = [
@@ -29,7 +32,10 @@ function ScratchIcon({ name }: { name: string }) {
 export function ScratchGame() {
   const { lang } = useI18n();
   const th = lang === "th";
-  const wallet = useArcadeWallet(null);
+  const { profile } = useAuth();
+  const wallet = useArcadeWallet(profile?.id ?? null);
+  const { config } = useGameConfig();
+  const { rows: dbHistory, reload: reloadHistory } = useRoundHistory("scratch", profile?.id ?? null);
   const [pointsText, setPointsText] = useState("100");
   const [grid, setGrid] = useState<string[]>(Array(9).fill(""));
   const [revealed, setRevealed] = useState<boolean[]>(Array(9).fill(false));
@@ -37,26 +43,59 @@ export function ScratchGame() {
   const [winMult, setWinMult] = useState(0);
   const [activeStake, setActiveStake] = useState(0);
   const [banner, setBanner] = useState<{ won: boolean; text: string; sub?: string } | null>(null);
-  const [history, setHistory] = useState<ArcadeHistoryRow[]>([]);
+  const [demoHistory, setDemoHistory] = useState<ArcadeHistoryRow[]>([]);
 
-  const stake = Math.max(10, Math.floor(Number(pointsText) || 0));
+  const history: ArcadeHistoryRow[] = wallet.demo
+    ? demoHistory
+    : dbHistory.map((r) => ({
+        id: r.id,
+        stake: r.stake_value,
+        payout: r.payout_value,
+        net: r.payout_value - r.stake_value,
+        label: r.detail?.multiplier !== undefined ? `${r.detail.multiplier}×` : "—",
+        createdAt: r.created_at,
+      }));
+
+  const stake = Math.max(config.min_points, Math.floor(Number(pointsText) || 0));
   const balance = wallet.effectiveBalance ?? 0;
 
-  function buyCard() {
-    if (playing || stake < 10 || stake > balance) return;
+  async function buyCard() {
+    if (playing || stake < config.min_points || stake > balance) return;
     sfx.click();
     setBanner(null);
-    if (wallet.demo) wallet.applyDemoDelta(-stake);
-    setActiveStake(stake);
 
-    const roll = Math.random();
     let mult = 0;
     let winSym = "";
-    if (roll < 0.02) { mult = 25; winSym = "gem"; }
-    else if (roll < 0.06) { mult = 10; winSym = "crown"; }
-    else if (roll < 0.14) { mult = 5; winSym = "clover"; }
-    else if (roll < 0.28) { mult = 2.5; winSym = "cherry"; }
-    else if (roll < 0.45) { mult = 1.5; winSym = "coin"; }
+
+    if (wallet.demo) {
+      wallet.applyDemoDelta(-stake);
+      const roll = Math.random();
+      if (roll < 0.02) { mult = 25; winSym = "gem"; }
+      else if (roll < 0.06) { mult = 10; winSym = "crown"; }
+      else if (roll < 0.14) { mult = 5; winSym = "clover"; }
+      else if (roll < 0.28) { mult = 2.5; winSym = "cherry"; }
+      else if (roll < 0.45) { mult = 1.5; winSym = "coin"; }
+    } else {
+      const { data, error } = await supabase.rpc("tcg_scratch_play", {
+        p_points: stake,
+        p_idem: newIdem(),
+        p_legal_confirmed: true,
+      });
+      if (error) {
+        setBanner({ won: false, text: arcadeError(error, th) });
+        return;
+      }
+      const res = data as { multiplier: number; balance: number };
+      mult = res.multiplier;
+      if (mult >= 25) winSym = "gem";
+      else if (mult >= 8) winSym = "crown";
+      else if (mult >= 3) winSym = "clover";
+      else if (mult >= 1.5) winSym = "coin";
+      wallet.setWallet(res.balance);
+      void reloadHistory();
+    }
+
+    setActiveStake(stake);
 
     const cells: string[] = [];
     if (mult > 0) {
@@ -96,7 +135,7 @@ export function ScratchGame() {
         sfx.lose();
         setBanner({ won: false, text: th ? `ไม่ถูกรางวัล` : `No match`, sub: `-${fmt(activeStake)} ${th ? "พอยต์" : "pts"}` });
       }
-      setHistory((h) => [{ id: String(Date.now()), stake: activeStake, payout, net, label: winMult > 0 ? `×${winMult}` : "0×", createdAt: new Date().toISOString() }, ...h].slice(0, 12));
+      if (wallet.demo) setDemoHistory((h) => [{ id: String(Date.now()), stake: activeStake, payout, net, label: winMult > 0 ? `×${winMult}` : "0×", createdAt: new Date().toISOString() }, ...h].slice(0, 12));
       setPlaying(false);
     }
   }

@@ -2,12 +2,15 @@
 
 import { useState } from "react";
 import { Flag, Trophy, Zap } from "lucide-react";
-import { ArcadeHistory, ArcadeLayout, BalanceLine, ResultBanner, useArcadeWallet, type ArcadeHistoryRow } from "@/components/arcade-ui";
+import { ArcadeHistory, ArcadeLayout, BalanceLine, ResultBanner, arcadeError, newIdem, useArcadeWallet, type ArcadeHistoryRow } from "@/components/arcade-ui";
 import { ResultSummary } from "@/components/result-banner";
 import { Card } from "@/components/ui";
 import { StakeAmountInput } from "@/components/stake-amount-input";
+import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
 import { sfx } from "@/lib/sound";
+import { supabase } from "@/lib/supabase";
+import { useGameConfig, useRoundHistory } from "@/lib/use-game-config";
 import { fmt } from "@/lib/utils";
 
 const HORSES = [
@@ -20,47 +23,94 @@ const HORSES = [
 export function HorseRacingGame() {
   const { lang } = useI18n();
   const th = lang === "th";
-  const wallet = useArcadeWallet(null);
+  const { profile } = useAuth();
+  const wallet = useArcadeWallet(profile?.id ?? null);
+  const { config } = useGameConfig();
+  const { rows: dbHistory, reload: reloadHistory } = useRoundHistory("horseracing", profile?.id ?? null);
   const [pointsText, setPointsText] = useState("100");
   const [pick, setPick] = useState(1);
   const [racing, setRacing] = useState(false);
   const [progress, setProgress] = useState([0, 0, 0, 0]);
   const [winner, setWinner] = useState<number | null>(null);
   const [banner, setBanner] = useState<{ won: boolean; text: string; sub?: string } | null>(null);
-  const [history, setHistory] = useState<ArcadeHistoryRow[]>([]);
+  const [demoHistory, setDemoHistory] = useState<ArcadeHistoryRow[]>([]);
 
-  const stake = Math.max(10, Math.floor(Number(pointsText) || 0));
+  const history: ArcadeHistoryRow[] = wallet.demo
+    ? demoHistory
+    : dbHistory.map((r) => ({
+        id: r.id,
+        stake: r.stake_value,
+        payout: r.payout_value,
+        net: r.payout_value - r.stake_value,
+        label: r.detail?.winner ? `#${r.detail.winner}` : "—",
+        createdAt: r.created_at,
+      }));
+
+  const stake = Math.max(config.min_points, Math.floor(Number(pointsText) || 0));
   const balance = wallet.effectiveBalance ?? 0;
 
   async function race() {
-    if (racing || stake < 10 || stake > balance) return;
+    if (racing || stake < config.min_points || stake > balance) return;
     setRacing(true);
     sfx.click();
     setBanner(null);
     setWinner(null);
     setProgress([0, 0, 0, 0]);
 
-    const winnerIdx = Math.floor(Math.random() * 4);
+    if (wallet.demo) {
+      const winnerIdx = Math.floor(Math.random() * 4);
+      for (let step = 1; step <= 10; step++) {
+        await new Promise((r) => setTimeout(r, 120));
+        setProgress((p) => p.map((_, i) => Math.min(100, step * 10 - (i === winnerIdx ? 0 : Math.floor(Math.random() * 14)))));
+      }
+      setWinner(winnerIdx);
+
+      const won = winnerIdx + 1 === pick;
+      const mult = HORSES[winnerIdx].mult;
+      const payout = won ? Math.floor(stake * mult) : 0;
+      const net = payout - stake;
+      wallet.applyDemoDelta(net);
+
+      if (won) {
+        sfx.win();
+        setBanner({ won: true, text: th ? `ม้า #${winnerIdx + 1} ชนะ! ×${mult}` : `Horse #${winnerIdx + 1} wins! ×${mult}`, sub: `+${fmt(payout)} ${th ? "พอยต์" : "pts"}` });
+      } else {
+        sfx.lose();
+        setBanner({ won: false, text: th ? `ม้า #${winnerIdx + 1} ชนะ` : `Horse #${winnerIdx + 1} wins`, sub: `-${fmt(stake)} ${th ? "พอยต์" : "pts"} · ${th ? `คุณแทง #${pick}` : `you picked #${pick}`}` });
+      }
+      setDemoHistory((h) => [{ id: String(Date.now()), stake, payout, net, label: `#${winnerIdx + 1}`, createdAt: new Date().toISOString() }, ...h].slice(0, 12));
+      setRacing(false);
+      return;
+    }
+
+    const { data, error } = await supabase.rpc("tcg_horseracing_play", {
+      p_points: stake,
+      p_pick: pick,
+      p_idem: newIdem(),
+      p_legal_confirmed: true,
+    });
+    if (error) {
+      setBanner({ won: false, text: arcadeError(error, th) });
+      setRacing(false);
+      return;
+    }
+    const res = data as { winner: number; won: boolean; multiplier: number; payout_points: number; balance: number };
+    const winnerIdx = Math.max(0, Math.min(3, res.winner - 1));
     for (let step = 1; step <= 10; step++) {
       await new Promise((r) => setTimeout(r, 120));
       setProgress((p) => p.map((_, i) => Math.min(100, step * 10 - (i === winnerIdx ? 0 : Math.floor(Math.random() * 14)))));
     }
     setWinner(winnerIdx);
+    wallet.setWallet(res.balance);
+    void reloadHistory();
 
-    const won = winnerIdx + 1 === pick;
-    const mult = HORSES[winnerIdx].mult;
-    const payout = won ? Math.floor(stake * mult) : 0;
-    const net = payout - stake;
-    if (wallet.demo) wallet.applyDemoDelta(net);
-
-    if (won) {
+    if (res.won) {
       sfx.win();
-      setBanner({ won: true, text: th ? `ม้า #${winnerIdx + 1} ชนะ! ×${mult}` : `Horse #${winnerIdx + 1} wins! ×${mult}`, sub: `+${fmt(payout)} ${th ? "พอยต์" : "pts"}` });
+      setBanner({ won: true, text: th ? `ม้า #${res.winner} ชนะ! ×${res.multiplier}` : `Horse #${res.winner} wins! ×${res.multiplier}`, sub: `+${fmt(res.payout_points)} ${th ? "พอยต์" : "pts"}` });
     } else {
       sfx.lose();
-      setBanner({ won: false, text: th ? `ม้า #${winnerIdx + 1} ชนะ` : `Horse #${winnerIdx + 1} wins`, sub: `-${fmt(stake)} ${th ? "พอยต์" : "pts"} · ${th ? `คุณแทง #${pick}` : `you picked #${pick}`}` });
+      setBanner({ won: false, text: th ? `ม้า #${res.winner} ชนะ` : `Horse #${res.winner} wins`, sub: `-${fmt(stake)} ${th ? "พอยต์" : "pts"} · ${th ? `คุณแทง #${pick}` : `you picked #${pick}`}` });
     }
-    setHistory((h) => [{ id: String(Date.now()), stake, payout, net, label: `#${winnerIdx + 1}`, createdAt: new Date().toISOString() }, ...h].slice(0, 12));
     setRacing(false);
   }
 

@@ -2,12 +2,15 @@
 
 import { useState } from "react";
 import { Crown, Star, Zap } from "lucide-react";
-import { ArcadeHistory, ArcadeLayout, BalanceLine, ResultBanner, useArcadeWallet, type ArcadeHistoryRow } from "@/components/arcade-ui";
+import { ArcadeHistory, ArcadeLayout, BalanceLine, ResultBanner, arcadeError, newIdem, useArcadeWallet, type ArcadeHistoryRow } from "@/components/arcade-ui";
 import { ResultSummary } from "@/components/result-banner";
 import { Card } from "@/components/ui";
 import { StakeAmountInput } from "@/components/stake-amount-input";
+import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
 import { sfx } from "@/lib/sound";
+import { supabase } from "@/lib/supabase";
+import { useGameConfig, useRoundHistory } from "@/lib/use-game-config";
 import { fmt } from "@/lib/utils";
 
 const SEGMENTS = [
@@ -24,46 +27,95 @@ const SEGMENTS = [
 export function MegaWheelGame() {
   const { lang } = useI18n();
   const th = lang === "th";
-  const wallet = useArcadeWallet(null);
+  const { profile } = useAuth();
+  const wallet = useArcadeWallet(profile?.id ?? null);
+  const { config } = useGameConfig();
+  const { rows: dbHistory, reload: reloadHistory } = useRoundHistory("megawheel", profile?.id ?? null);
   const [pointsText, setPointsText] = useState("100");
   const [spinning, setSpinning] = useState(false);
   const [rotation, setRotation] = useState(0);
   const [lastLabel, setLastLabel] = useState<string | null>(null);
   const [banner, setBanner] = useState<{ won: boolean; text: string; sub?: string } | null>(null);
-  const [history, setHistory] = useState<ArcadeHistoryRow[]>([]);
+  const [demoHistory, setDemoHistory] = useState<ArcadeHistoryRow[]>([]);
 
-  const stake = Math.max(10, Math.floor(Number(pointsText) || 0));
+  const history: ArcadeHistoryRow[] = wallet.demo
+    ? demoHistory
+    : dbHistory.map((r) => ({
+        id: r.id,
+        stake: r.stake_value,
+        payout: r.payout_value,
+        net: r.payout_value - r.stake_value,
+        label: r.detail?.multiplier !== undefined ? `${r.detail.multiplier}×` : "—",
+        createdAt: r.created_at,
+      }));
+
+  const stake = Math.max(config.min_points, Math.floor(Number(pointsText) || 0));
   const balance = wallet.effectiveBalance ?? 0;
 
   async function spin() {
-    if (spinning || stake < 10 || stake > balance) return;
+    if (spinning || stake < config.min_points || stake > balance) return;
     setSpinning(true);
     sfx.click();
     setBanner(null);
 
-    const idx = Math.floor(Math.random() * SEGMENTS.length);
-    const segAngle = 360 / SEGMENTS.length;
-    const targetRot = rotation + 1440 + (360 - idx * segAngle - segAngle / 2);
-    setRotation(targetRot);
+    if (wallet.demo) {
+      const idx = Math.floor(Math.random() * SEGMENTS.length);
+      const segAngle = 360 / SEGMENTS.length;
+      const targetRot = rotation + 1440 + (360 - idx * segAngle - segAngle / 2);
+      setRotation(targetRot);
 
+      await new Promise((r) => setTimeout(r, 2600));
+      const seg = SEGMENTS[idx];
+      setLastLabel(seg.label);
+      const payout = Math.floor(stake * seg.mult);
+      const net = payout - stake;
+      wallet.applyDemoDelta(net);
+
+      if (payout >= stake && seg.mult > 0) {
+        sfx.win();
+        setBanner({ won: true, text: th ? `ได้ ${seg.label}` : `Hit ${seg.label}`, sub: `+${fmt(payout)} ${th ? "พอยต์" : "pts"}` });
+      } else if (seg.mult === 0) {
+        sfx.lose();
+        setBanner({ won: false, text: th ? `พลาด ${seg.label}` : `Hit ${seg.label}`, sub: `-${fmt(stake)} ${th ? "พอยต์" : "pts"}` });
+      } else {
+        sfx.lose();
+        setBanner({ won: false, text: th ? `ได้ ${seg.label}` : `Hit ${seg.label}`, sub: `${th ? "คืน" : "Return"} ${fmt(payout)} ${th ? "พอยต์" : "pts"}` });
+      }
+      setDemoHistory((h) => [{ id: String(Date.now()), stake, payout, net, label: seg.label, createdAt: new Date().toISOString() }, ...h].slice(0, 12));
+      setSpinning(false);
+      return;
+    }
+
+    const { data, error } = await supabase.rpc("tcg_megawheel_play", {
+      p_points: stake,
+      p_idem: newIdem(),
+      p_legal_confirmed: true,
+    });
+    if (error) {
+      setBanner({ won: false, text: arcadeError(error, th) });
+      setSpinning(false);
+      return;
+    }
+    const res = data as { segment: number; multiplier: number; payout_points: number; balance: number };
+    const idx = Math.max(0, Math.min(SEGMENTS.length - 1, res.segment - 1));
+    const segAngle = 360 / SEGMENTS.length;
+    setRotation(rotation + 1440 + (360 - idx * segAngle - segAngle / 2));
     await new Promise((r) => setTimeout(r, 2600));
     const seg = SEGMENTS[idx];
     setLastLabel(seg.label);
-    const payout = Math.floor(stake * seg.mult);
-    const net = payout - stake;
-    if (wallet.demo) wallet.applyDemoDelta(net);
+    wallet.setWallet(res.balance);
+    void reloadHistory();
 
-    if (payout >= stake && seg.mult > 0) {
+    if (res.payout_points >= stake && res.multiplier > 0) {
       sfx.win();
-      setBanner({ won: true, text: th ? `ได้ ${seg.label}` : `Hit ${seg.label}`, sub: `+${fmt(payout)} ${th ? "พอยต์" : "pts"}` });
-    } else if (seg.mult === 0) {
+      setBanner({ won: true, text: th ? `ได้ ${seg.label}` : `Hit ${seg.label}`, sub: `+${fmt(res.payout_points)} ${th ? "พอยต์" : "pts"}` });
+    } else if (res.multiplier === 0) {
       sfx.lose();
       setBanner({ won: false, text: th ? `พลาด ${seg.label}` : `Hit ${seg.label}`, sub: `-${fmt(stake)} ${th ? "พอยต์" : "pts"}` });
     } else {
       sfx.lose();
-      setBanner({ won: false, text: th ? `ได้ ${seg.label}` : `Hit ${seg.label}`, sub: `${th ? "คืน" : "Return"} ${fmt(payout)} ${th ? "พอยต์" : "pts"}` });
+      setBanner({ won: false, text: th ? `ได้ ${seg.label}` : `Hit ${seg.label}`, sub: `${th ? "คืน" : "Return"} ${fmt(res.payout_points)} ${th ? "พอยต์" : "pts"}` });
     }
-    setHistory((h) => [{ id: String(Date.now()), stake, payout, net, label: seg.label, createdAt: new Date().toISOString() }, ...h].slice(0, 12));
     setSpinning(false);
   }
 

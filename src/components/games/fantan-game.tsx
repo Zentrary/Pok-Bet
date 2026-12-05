@@ -2,12 +2,15 @@
 
 import { useState } from "react";
 import { Coins, Dices, Sparkles } from "lucide-react";
-import { ArcadeHistory, ArcadeLayout, BalanceLine, ResultBanner, useArcadeWallet, type ArcadeHistoryRow } from "@/components/arcade-ui";
+import { ArcadeHistory, ArcadeLayout, BalanceLine, ResultBanner, arcadeError, newIdem, useArcadeWallet, type ArcadeHistoryRow } from "@/components/arcade-ui";
 import { ResultSummary } from "@/components/result-banner";
 import { Card } from "@/components/ui";
 import { StakeAmountInput } from "@/components/stake-amount-input";
+import { useAuth } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
 import { sfx } from "@/lib/sound";
+import { supabase } from "@/lib/supabase";
+import { useGameConfig, useRoundHistory } from "@/lib/use-game-config";
 import { fmt } from "@/lib/utils";
 
 const PAYOUT = 3.84;
@@ -15,7 +18,10 @@ const PAYOUT = 3.84;
 export function FanTanGame() {
   const { lang } = useI18n();
   const th = lang === "th";
-  const wallet = useArcadeWallet(null);
+  const { profile } = useAuth();
+  const wallet = useArcadeWallet(profile?.id ?? null);
+  const { config } = useGameConfig();
+  const { rows: dbHistory, reload: reloadHistory } = useRoundHistory("fantan", profile?.id ?? null);
   const [pointsText, setPointsText] = useState("100");
   const [pick, setPick] = useState<1 | 2 | 3 | 4>(1);
   const [busy, setBusy] = useState(false);
@@ -23,41 +29,83 @@ export function FanTanGame() {
   const [remainder, setRemainder] = useState<number | null>(null);
   const [counting, setCounting] = useState(false);
   const [banner, setBanner] = useState<{ won: boolean; text: string; sub?: string } | null>(null);
-  const [history, setHistory] = useState<ArcadeHistoryRow[]>([]);
+  const [demoHistory, setDemoHistory] = useState<ArcadeHistoryRow[]>([]);
 
-  const stake = Math.max(10, Math.floor(Number(pointsText) || 0));
+  const history: ArcadeHistoryRow[] = wallet.demo
+    ? demoHistory
+    : dbHistory.map((r) => ({
+        id: r.id,
+        stake: r.stake_value,
+        payout: r.payout_value,
+        net: r.payout_value - r.stake_value,
+        label: r.detail?.remainder ? `#${r.detail.remainder}` : "—",
+        createdAt: r.created_at,
+      }));
+
+  const stake = Math.max(config.min_points, Math.floor(Number(pointsText) || 0));
   const balance = wallet.effectiveBalance ?? 0;
 
   async function play() {
-    if (busy || stake < 10 || stake > balance) return;
+    if (busy || stake < config.min_points || stake > balance) return;
     setBusy(true);
     setCounting(true);
     sfx.click();
     setBanner(null);
     setRemainder(null);
 
-    const totalBeads = 20 + Math.floor(Math.random() * 28);
-    setBeads(totalBeads);
-    await new Promise((r) => setTimeout(r, 900));
-    const rem = ((totalBeads - 1) % 4) + 1;
-    setRemainder(rem);
-    setCounting(false);
+    if (wallet.demo) {
+      const totalBeads = 20 + Math.floor(Math.random() * 28);
+      setBeads(totalBeads);
+      await new Promise((r) => setTimeout(r, 900));
+      const rem = ((totalBeads - 1) % 4) + 1;
+      setRemainder(rem);
+      setCounting(false);
 
-    const won = rem === pick;
-    const payout = won ? Math.floor(stake * PAYOUT) : 0;
-    const net = payout - stake;
+      const won = rem === pick;
+      const payout = won ? Math.floor(stake * PAYOUT) : 0;
+      const net = payout - stake;
+      wallet.applyDemoDelta(net);
 
-    if (wallet.demo) wallet.applyDemoDelta(net);
+      if (won) {
+        sfx.win();
+        setBanner({ won: true, text: th ? `ออก ${rem} · แม่น!` : `Result ${rem} · Hit!`, sub: `+${fmt(payout)} ${th ? "พอยต์" : "pts"} · ×${PAYOUT}` });
+      } else {
+        sfx.lose();
+        setBanner({ won: false, text: th ? `ออก ${rem} · พลาด` : `Result ${rem} · Miss`, sub: `-${fmt(stake)} ${th ? "พอยต์" : "pts"}` });
+      }
 
-    if (won) {
-      sfx.win();
-      setBanner({ won: true, text: th ? `ออก ${rem} · แม่น!` : `Result ${rem} · Hit!`, sub: `+${fmt(payout)} ${th ? "พอยต์" : "pts"} · ×${PAYOUT}` });
-    } else {
-      sfx.lose();
-      setBanner({ won: false, text: th ? `ออก ${rem} · พลาด` : `Result ${rem} · Miss`, sub: `-${fmt(stake)} ${th ? "พอยต์" : "pts"}` });
+      setDemoHistory((h) => [{ id: String(Date.now()), stake, payout, net, label: `#${rem}`, createdAt: new Date().toISOString() }, ...h].slice(0, 12));
+      setBusy(false);
+      return;
     }
 
-    setHistory((h) => [{ id: String(Date.now()), stake, payout, net, label: `#${rem}`, createdAt: new Date().toISOString() }, ...h].slice(0, 12));
+    const { data, error } = await supabase.rpc("tcg_fantan_play", {
+      p_points: stake,
+      p_pick: pick,
+      p_idem: newIdem(),
+      p_legal_confirmed: true,
+    });
+    if (error) {
+      setCounting(false);
+      setBanner({ won: false, text: arcadeError(error, th) });
+      setBusy(false);
+      return;
+    }
+    const res = data as { beads: number; remainder: number; won: boolean; payout_points: number; balance: number };
+    setBeads(res.beads);
+    await new Promise((r) => setTimeout(r, 900));
+    setRemainder(res.remainder);
+    setCounting(false);
+    wallet.setWallet(res.balance);
+    void reloadHistory();
+
+    if (res.won) {
+      sfx.win();
+      setBanner({ won: true, text: th ? `ออก ${res.remainder} · แม่น!` : `Result ${res.remainder} · Hit!`, sub: `+${fmt(res.payout_points)} ${th ? "พอยต์" : "pts"} · ×${PAYOUT}` });
+    } else {
+      sfx.lose();
+      setBanner({ won: false, text: th ? `ออก ${res.remainder} · พลาด` : `Result ${res.remainder} · Miss`, sub: `-${fmt(stake)} ${th ? "พอยต์" : "pts"}` });
+    }
     setBusy(false);
   }
 
