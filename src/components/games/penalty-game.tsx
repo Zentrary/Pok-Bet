@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowDownLeft, ArrowDownRight, ArrowUp, ArrowUpLeft, ArrowUpRight, ShieldAlert } from "lucide-react";
-import { ArcadeHistory, ArcadeLayout, BalanceLine, useArcadeWallet, type ArcadeHistoryRow } from "@/components/arcade-ui";
+import { ArrowDownLeft, ArrowDownRight, ArrowUp, ArrowUpLeft, ArrowUpRight, ShieldAlert, Trophy } from "lucide-react";
+import { ArcadeHistory, ArcadeLayout, BalanceLine, ResultBanner, useArcadeWallet, type ArcadeHistoryRow } from "@/components/arcade-ui";
 import { ResultSummary } from "@/components/result-banner";
 import { Card } from "@/components/ui";
 import { StakeAmountInput } from "@/components/stake-amount-input";
@@ -10,11 +10,17 @@ import { useI18n } from "@/lib/i18n";
 import { sfx } from "@/lib/sound";
 import { fmt } from "@/lib/utils";
 
-const ZONES = [ArrowUpLeft, ArrowUp, ArrowUpRight, ArrowDownLeft, ArrowDownRight];
+const ZONES = [
+  { Icon: ArrowUpLeft, label: "ซ้ายบน" },
+  { Icon: ArrowUp, label: "กลางบน" },
+  { Icon: ArrowUpRight, label: "ขวาบน" },
+  { Icon: ArrowDownLeft, label: "ซ้ายล่าง" },
+  { Icon: ArrowDownRight, label: "ขวาล่าง" },
+];
 
 function resolvePenaltyShot(zone: number) {
   const saveZone = Math.floor(Math.random() * ZONES.length);
-  return { saveZone, saved: zone === saveZone || Math.random() < 0.25 };
+  return { saveZone, saved: zone === saveZone || Math.random() < 0.22 };
 }
 
 export function PenaltyGame() {
@@ -26,7 +32,7 @@ export function PenaltyGame() {
   const [streak, setStreak] = useState(0);
   const [activeStake, setActiveStake] = useState(0);
   const [keeper, setKeeper] = useState<number | null>(null);
-  const [banner, setBanner] = useState<{ won: boolean; text: string } | null>(null);
+  const [banner, setBanner] = useState<{ won: boolean; text: string; sub?: string } | null>(null);
   const [history, setHistory] = useState<ArcadeHistoryRow[]>([]);
 
   const stake = Math.max(10, Math.floor(Number(pointsText) || 0));
@@ -52,11 +58,13 @@ export function PenaltyGame() {
     if (result.saved) {
       setPlaying(false);
       sfx.lose();
-      setBanner({ won: false, text: th ? `ผู้รักษาประตูเซฟได้! -${fmt(activeStake)} พอยต์` : `Saved! -${fmt(activeStake)}` });
+      setBanner({ won: false, text: th ? `ผู้รักษาประตูเซฟ!` : `Saved!`, sub: `-${fmt(activeStake)} ${th ? "พอยต์" : "pts"} · ${streak} ${th ? "ประตูติด" : "goals"}` });
       setHistory((h) => [{ id: String(Date.now()), stake: activeStake, payout: 0, net: -activeStake, label: "SAVED", createdAt: new Date().toISOString() }, ...h].slice(0, 12));
+      setTimeout(() => setKeeper(null), 1200);
     } else {
       sfx.win();
       setStreak((s) => s + 1);
+      setKeeper(null);
     }
   }
 
@@ -67,33 +75,47 @@ export function PenaltyGame() {
     if (wallet.demo) wallet.applyDemoDelta(payout);
     setPlaying(false);
     sfx.win();
-    setBanner({ won: true, text: th ? `ถอน ×${mult} · +${fmt(payout)} พอยต์` : `Cashed ×${mult} · +${fmt(payout)}` });
+    setBanner({ won: true, text: th ? `ถอน ×${mult}` : `Cashed ×${mult}`, sub: `+${fmt(payout)} ${th ? "พอยต์" : "pts"} · ${streak} ${th ? "ประตู" : "goals"}` });
     setHistory((h) => [{ id: String(Date.now()), stake: activeStake, payout, net, label: `×${mult}`, createdAt: new Date().toISOString() }, ...h].slice(0, 12));
   }
 
   return (
     <ArcadeLayout
       title={th ? "ยิงจุดโทษ" : "Penalty Shootout"}
-      sub=""
+      sub={th ? "ยิง 5 ทิศ สะสม ×1.92 ต่อประตู — ถอนก่อนโดนเซฟ" : "5 directions, ×1.92 per goal — cash out before a save"}
       stage={
-        <div className="flex min-h-[340px] flex-col items-center justify-center rounded-2xl border border-white/10 bg-gradient-to-b from-green-950/40 to-black/60 p-6">
-          <div className="mb-4 text-sm font-bold text-emerald-300">
-            {playing ? (th ? `ตัวคูณปัจจุบัน: ×${mult}` : `Current: ×${mult}`) : (th ? "พร้อมยิงจุดโทษ" : "Ready")}
+        <div className="relative flex min-h-[24rem] flex-col overflow-hidden px-4 py-6 sm:px-6">
+          <div className="pointer-events-none absolute inset-0" style={{ background: "radial-gradient(circle at 50% 0%, #22c55e12, transparent 60%)" }} />
+          <ResultBanner mobileLast won={banner ? banner.won : null} text={banner?.text ?? ""} sub={banner?.sub} />
+
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-white/40">
+              <Trophy className="h-4 w-4 text-emerald-300" /> {th ? "สตรีค" : "Streak"} <span className="font-mono text-emerald-300">{streak}</span>
+            </div>
+            <div className="rounded-full bg-emerald-500/15 px-2.5 py-1 font-mono text-sm font-black text-emerald-300">×{mult.toFixed(2)}</div>
           </div>
-          <div className="grid w-full max-w-sm grid-cols-3 gap-2 rounded-xl border-2 border-white/25 bg-black/40 p-4">
-            {ZONES.map((Icon, i) => (
+
+          <div className="mt-6 grid w-full max-w-sm mx-auto grid-cols-3 gap-2 rounded-2xl border-2 border-white/15 bg-gradient-to-b from-green-900/30 to-black/40 p-4">
+            {/* goal net visualization */}
+            <div className="col-span-3 mb-1 h-1 rounded-full bg-white/15" />
+            {ZONES.map(({ Icon }, i) => (
               <button
                 key={i}
                 type="button"
                 disabled={!playing}
                 onClick={() => shoot(i)}
-                className={`flex h-16 items-center justify-center rounded-lg border text-white/80 transition ${
-                  keeper === i ? "border-red-400 bg-red-500/20 text-red-300" : "border-white/10 bg-white/5 hover:border-emerald-400/60 hover:bg-emerald-500/15"
-                } disabled:opacity-40`}
+                className={`flex h-[4.5rem] items-center justify-center rounded-xl border text-white/80 transition ${keeper === i ? "border-red-400 bg-red-500/20 text-red-300 animate-pulse" : playing ? "border-white/10 bg-white/5 hover:border-emerald-400/60 hover:bg-emerald-500/15 hover:text-white" : "border-white/5 bg-white/[0.02]"} disabled:opacity-40`}
               >
-                {keeper === i ? <ShieldAlert className="h-6 w-6" /> : <Icon className="h-6 w-6" />}
+                {keeper === i ? <ShieldAlert className="h-7 w-7" /> : <Icon className="h-6 w-6" />}
               </button>
             ))}
+            <div className="col-span-3 mt-1 text-center text-[10px] uppercase tracking-widest text-white/25">{th ? "เลือกทิศยิง" : "Pick a direction"}</div>
+          </div>
+
+          <div className="mt-4 grid grid-cols-3 gap-2 text-center">
+            <div className="rounded-xl border border-white/[0.06] bg-black/25 px-2 py-2"><div className="text-[10px] uppercase tracking-wider text-white/35">{th ? "ต่อประตู" : "Per goal"}</div><div className="font-mono text-sm font-bold text-white">×1.92</div></div>
+            <div className="rounded-xl border border-white/[0.06] bg-black/25 px-2 py-2"><div className="text-[10px] uppercase tracking-wider text-white/35">{th ? "ตอนนี้" : "Now"}</div><div className="font-mono text-sm font-bold text-emerald-300">×{mult.toFixed(2)}</div></div>
+            <div className="rounded-xl border border-white/[0.06] bg-black/25 px-2 py-2"><div className="text-[10px] uppercase tracking-wider text-white/35">{th ? "ถอนได้" : "Cash"}</div><div className="font-mono text-sm font-bold text-white">{streak ? fmt(Math.floor(activeStake * mult)) : "—"}</div></div>
           </div>
         </div>
       }
@@ -101,7 +123,7 @@ export function PenaltyGame() {
         <>
           <Card className="flex flex-col gap-3 p-4">
             <BalanceLine balance={wallet.effectiveBalance} demo={wallet.demo} th={th} />
-            <ResultSummary result={banner} />
+            <ResultSummary result={banner} className="lg:hidden" />
             <StakeAmountInput value={pointsText} onChange={setPointsText} th={th} min={10} max={balance} disabled={playing} accent="#22c55e" />
             {!playing ? (
               <button type="button" disabled={stake < 10 || stake > balance} onClick={start} className="h-12 w-full rounded-xl bg-green-500 font-display text-base font-extrabold text-black hover:bg-green-400 disabled:opacity-40">
@@ -109,9 +131,10 @@ export function PenaltyGame() {
               </button>
             ) : (
               <button type="button" disabled={streak === 0} onClick={cashOut} className="h-12 w-full rounded-xl bg-amber-400 font-display text-base font-extrabold text-black hover:bg-amber-300 disabled:opacity-40">
-                {th ? `ถอน ${fmt(Math.floor(activeStake * mult))}` : `Cash Out ${fmt(Math.floor(activeStake * mult))}`}
+                {th ? `ถอน ${fmt(Math.floor(activeStake * mult))} · ×${mult.toFixed(2)}` : `Cash Out ${fmt(Math.floor(activeStake * mult))} · ×${mult.toFixed(2)}`}
               </button>
             )}
+            <p className="text-center text-[11px] text-white/30">{th ? "ยิงเข้าเพิ่มตัวคูณทันที — โดนเซฟเสียทั้งก้อน" : "Each goal boosts the multiplier — a save loses the stake"}</p>
           </Card>
           <ArcadeHistory rows={history} th={th} />
         </>

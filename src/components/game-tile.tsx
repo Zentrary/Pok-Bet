@@ -1,10 +1,40 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowUpRight } from "lucide-react";
+import {
+  ArrowUpRight,
+  CircleDot,
+  Coins,
+  Crown,
+  Flag,
+  Flame,
+  Gift,
+  MapPinned,
+  Mountain,
+  Rocket,
+  Scissors,
+  Sparkles,
+  Target,
+} from "lucide-react";
 import { useI18n } from "@/lib/i18n";
 import type { GameEntry } from "@/lib/games";
 import { cn } from "@/lib/utils";
+
+const FALLBACK_ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
+  fantan: Sparkles,
+  scratch: Sparkles,
+  megawheel: Crown,
+  claw: Gift,
+  penalty: Target,
+  coinpusher: Coins,
+  pachinko: CircleDot,
+  goldminer: Mountain,
+  spacedodge: Rocket,
+  horseracing: Flag,
+  rps: Scissors,
+  balloon: Flame,
+  treasuremap: MapPinned,
+};
 
 /**
  * One game tile, sized like a lobby banner rather than a card: a wide image field with the title
@@ -256,6 +286,15 @@ export function GameTile({ game, className }: { game: GameEntry; className?: str
         )}
         style={game.image ? { backgroundImage: `url(${game.image})`, backgroundPosition: game.focus } : undefined}
       />
+      {!game.image &&
+        (() => {
+          const Icon = FALLBACK_ICONS[game.id];
+          return Icon ? (
+            <div className="absolute right-6 top-1/2 hidden -translate-y-1/2 opacity-[0.08] sm:block" aria-hidden>
+              <Icon className="h-28 w-28" />
+            </div>
+          ) : null;
+        })()}
       {/* two scrims: bottom-up for phones (text sits lower, art is tight) and left-to-right from
           `sm` up, where the cover already frames its subject on the right */}
       <div className="absolute inset-0 bg-gradient-to-t from-ink via-ink/50 to-ink/10" />

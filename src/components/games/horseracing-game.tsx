@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { ArcadeHistory, ArcadeLayout, BalanceLine, useArcadeWallet, type ArcadeHistoryRow } from "@/components/arcade-ui";
+import { Flag, Trophy, Zap } from "lucide-react";
+import { ArcadeHistory, ArcadeLayout, BalanceLine, ResultBanner, useArcadeWallet, type ArcadeHistoryRow } from "@/components/arcade-ui";
 import { ResultSummary } from "@/components/result-banner";
 import { Card } from "@/components/ui";
 import { StakeAmountInput } from "@/components/stake-amount-input";
@@ -10,10 +11,10 @@ import { sfx } from "@/lib/sound";
 import { fmt } from "@/lib/utils";
 
 const HORSES = [
-  { id: 1, name: "#1", mult: 2.5 },
-  { id: 2, name: "#2", mult: 3.5 },
-  { id: 3, name: "#3", mult: 5 },
-  { id: 4, name: "#4", mult: 8 },
+  { id: 1, name: "#1", mult: 2.5, color: "bg-sky-500", emoji: "🐎" },
+  { id: 2, name: "#2", mult: 3.5, color: "bg-emerald-500", emoji: "🐴" },
+  { id: 3, name: "#3", mult: 5, color: "bg-amber-500", emoji: "🦄" },
+  { id: 4, name: "#4", mult: 8, color: "bg-fuchsia-500", emoji: "🏇" },
 ];
 
 export function HorseRacingGame() {
@@ -24,7 +25,8 @@ export function HorseRacingGame() {
   const [pick, setPick] = useState(1);
   const [racing, setRacing] = useState(false);
   const [progress, setProgress] = useState([0, 0, 0, 0]);
-  const [banner, setBanner] = useState<{ won: boolean; text: string } | null>(null);
+  const [winner, setWinner] = useState<number | null>(null);
+  const [banner, setBanner] = useState<{ won: boolean; text: string; sub?: string } | null>(null);
   const [history, setHistory] = useState<ArcadeHistoryRow[]>([]);
 
   const stake = Math.max(10, Math.floor(Number(pointsText) || 0));
@@ -35,13 +37,15 @@ export function HorseRacingGame() {
     setRacing(true);
     sfx.click();
     setBanner(null);
+    setWinner(null);
     setProgress([0, 0, 0, 0]);
 
     const winnerIdx = Math.floor(Math.random() * 4);
     for (let step = 1; step <= 10; step++) {
       await new Promise((r) => setTimeout(r, 120));
-      setProgress((p) => p.map((_, i) => Math.min(100, step * 10 - (i === winnerIdx ? 0 : Math.floor(Math.random() * 12)))));
+      setProgress((p) => p.map((_, i) => Math.min(100, step * 10 - (i === winnerIdx ? 0 : Math.floor(Math.random() * 14)))));
     }
+    setWinner(winnerIdx);
 
     const won = winnerIdx + 1 === pick;
     const mult = HORSES[winnerIdx].mult;
@@ -51,10 +55,10 @@ export function HorseRacingGame() {
 
     if (won) {
       sfx.win();
-      setBanner({ won: true, text: th ? `ม้า #${winnerIdx + 1} เข้าเส้นชัย! +${fmt(payout)} พอยต์` : `Horse #${winnerIdx + 1} won! +${fmt(payout)}` });
+      setBanner({ won: true, text: th ? `ม้า #${winnerIdx + 1} ชนะ! ×${mult}` : `Horse #${winnerIdx + 1} wins! ×${mult}`, sub: `+${fmt(payout)} ${th ? "พอยต์" : "pts"}` });
     } else {
       sfx.lose();
-      setBanner({ won: false, text: th ? `ม้า #${winnerIdx + 1} ชนะ · แพ้ -${fmt(stake)} พอยต์` : `Horse #${winnerIdx + 1} won · -${fmt(stake)}` });
+      setBanner({ won: false, text: th ? `ม้า #${winnerIdx + 1} ชนะ` : `Horse #${winnerIdx + 1} wins`, sub: `-${fmt(stake)} ${th ? "พอยต์" : "pts"} · ${th ? `คุณแทง #${pick}` : `you picked #${pick}`}` });
     }
     setHistory((h) => [{ id: String(Date.now()), stake, payout, net, label: `#${winnerIdx + 1}`, createdAt: new Date().toISOString() }, ...h].slice(0, 12));
     setRacing(false);
@@ -63,39 +67,63 @@ export function HorseRacingGame() {
   return (
     <ArcadeLayout
       title={th ? "แข่งม้า" : "Horse Racing"}
-      sub=""
+      sub={th ? "เลือกม้า 1 ตัวจาก 4 · อัตราจ่าย 2.5×–8× · ม้าต่อจ่ายน้อย ม้ารองจ่ายหนัก" : "Pick 1 of 4 horses — payouts 2.5×–8×, favourites pay less"}
       stage={
-        <div className="flex min-h-[340px] flex-col justify-center gap-3 rounded-2xl border border-white/10 bg-gradient-to-b from-emerald-950/35 to-black/60 p-6">
-          {HORSES.map((h, i) => (
-            <button
-              key={h.id}
-              type="button"
-              disabled={racing}
-              onClick={() => setPick(h.id)}
-              className={`flex items-center gap-3 rounded-xl border p-3 transition ${
-                pick === h.id ? "border-emerald-400 bg-emerald-500/15" : "border-white/10 bg-white/5"
-              }`}
-            >
-              <span className="w-8 font-mono text-xs font-bold text-white">{h.name}</span>
-              <div className="relative h-4 flex-1 overflow-hidden rounded-full bg-black/50">
-                <div className="h-full bg-emerald-400 transition-all duration-150" style={{ width: `${progress[i]}%` }} />
-              </div>
-              <span className="w-10 text-right font-mono text-xs font-bold text-amber-300">{h.mult}×</span>
-            </button>
-          ))}
+        <div className="relative flex min-h-[24rem] flex-col overflow-hidden px-4 py-6 sm:px-6">
+          <div className="pointer-events-none absolute inset-0" style={{ background: "radial-gradient(circle at 50% 0%, #10b9810e, transparent 60%)" }} />
+          <ResultBanner mobileLast won={banner ? banner.won : null} text={banner?.text ?? ""} sub={banner?.sub} />
+
+          <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-[0.16em] text-white/40">
+            <span className="flex items-center gap-1.5"><Flag className="h-4 w-4 text-emerald-300" /> {th ? "สนาม" : "Track"}</span>
+            <span className="flex items-center gap-1"><Trophy className="h-3.5 w-3.5 text-amber-300" /> {winner !== null ? (th ? `ผู้ชนะ #${winner + 1}` : `Winner #${winner + 1}`) : th ? "รอแข่ง" : "Awaiting race"}</span>
+          </div>
+
+          <div className="mt-4 flex flex-col gap-3 rounded-2xl border border-white/10 bg-gradient-to-b from-emerald-950/20 to-black/50 p-4">
+            {HORSES.map((h, i) => (
+              <button
+                key={h.id}
+                type="button"
+                disabled={racing}
+                onClick={() => setPick(h.id)}
+                className={`flex items-center gap-3 rounded-xl border p-3 text-left transition ${pick === h.id ? "border-emerald-400 bg-emerald-500/15 shadow-[0_0_15px_rgba(16,185,129,0.15)]" : "border-white/10 bg-white/5 hover:border-white/20"} ${winner === i ? "ring-2 ring-amber-400/40" : ""}`}
+              >
+                <span className="flex h-8 w-8 items-center justify-center rounded-full bg-black/40 text-sm">{h.emoji}</span>
+                <span className="w-8 font-mono text-xs font-black text-white">{h.name}</span>
+                <div className="relative h-3 flex-1 overflow-hidden rounded-full bg-black/50">
+                  <div className={`h-full transition-all duration-150 ${h.color}`} style={{ width: `${progress[i]}%` }} />
+                  {winner === i && progress[i] >= 100 && <span className="absolute right-1 top-1/2 -translate-y-1/2 text-[10px]">🏁</span>}
+                </div>
+                <span className={`w-12 text-right font-mono text-xs font-black ${pick === h.id ? "text-emerald-300" : "text-amber-300"}`}>{h.mult}×</span>
+              </button>
+            ))}
+          </div>
+
+          <div className="mt-3 flex items-center justify-center gap-1.5 text-[11px] text-white/30">
+            <Zap className="h-3 w-3" /> {th ? "เลือกม้าก่อนเริ่มแข่ง — แตะการ์ดม้าเพื่อเปลี่ยนตัวเลือก" : "Pick your horse before the race — tap a horse card to switch"}
+          </div>
         </div>
       }
       panel={
         <>
           <Card className="flex flex-col gap-3 p-4">
             <BalanceLine balance={wallet.effectiveBalance} demo={wallet.demo} th={th} />
-            <ResultSummary result={banner} />
+            <ResultSummary result={banner} className="lg:hidden" />
             <StakeAmountInput value={pointsText} onChange={setPointsText} th={th} min={10} max={balance} disabled={racing} accent="#10b981" />
             <button type="button" disabled={racing || stake < 10 || stake > balance} onClick={race} className="h-12 w-full rounded-xl bg-emerald-500 font-display text-base font-extrabold text-black hover:bg-emerald-400 disabled:opacity-40">
-              {racing ? (th ? "กำลังแข่ง..." : "Racing...") : (th ? `แทงม้า #${pick}` : `Bet #${pick}`)}
+              {racing ? (th ? "กำลังแข่ง..." : "Racing...") : th ? `แทงม้า #${pick} · ×${HORSES.find((h) => h.id === pick)?.mult}` : `Bet #${pick} · ×${HORSES.find((h) => h.id === pick)?.mult}`}
             </button>
           </Card>
           <ArcadeHistory rows={history} th={th} />
+          <Card className="p-4">
+            <div className="text-[11px] font-semibold uppercase tracking-[0.16em] text-white/40">{th ? "อัตราจ่าย" : "Odds"}</div>
+            <div className="mt-2 grid grid-cols-2 gap-1.5 text-xs">
+              {HORSES.map((h) => (
+                <div key={h.id} className={`flex items-center justify-between rounded-lg border px-2.5 py-2 ${pick === h.id ? "border-emerald-400/30 bg-emerald-500/10" : "border-white/[0.06] bg-black/20"}`}>
+                  <span>{h.emoji} #{h.id}</span><span className="font-mono font-bold text-amber-300">×{h.mult}</span>
+                </div>
+              ))}
+            </div>
+          </Card>
         </>
       }
     />

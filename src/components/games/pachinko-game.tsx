@@ -1,8 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { CircleDot } from "lucide-react";
-import { ArcadeHistory, ArcadeLayout, BalanceLine, useArcadeWallet, type ArcadeHistoryRow } from "@/components/arcade-ui";
+import { CircleDot, Sparkles, Target } from "lucide-react";
+import { ArcadeHistory, ArcadeLayout, BalanceLine, ResultBanner, useArcadeWallet, type ArcadeHistoryRow } from "@/components/arcade-ui";
 import { ResultSummary } from "@/components/result-banner";
 import { Card } from "@/components/ui";
 import { StakeAmountInput } from "@/components/stake-amount-input";
@@ -19,7 +19,7 @@ export function PachinkoGame() {
   const [pointsText, setPointsText] = useState("100");
   const [busy, setBusy] = useState(false);
   const [landed, setLanded] = useState<number | null>(null);
-  const [banner, setBanner] = useState<{ won: boolean; text: string } | null>(null);
+  const [banner, setBanner] = useState<{ won: boolean; text: string; sub?: string } | null>(null);
   const [history, setHistory] = useState<ArcadeHistoryRow[]>([]);
 
   const stake = Math.max(10, Math.floor(Number(pointsText) || 0));
@@ -32,8 +32,11 @@ export function PachinkoGame() {
     setBanner(null);
     setLanded(null);
 
-    await new Promise((r) => setTimeout(r, 700));
-    const idx = Math.floor(Math.random() * POCKETS.length);
+    await new Promise((r) => setTimeout(r, 750));
+    // weighted to centre but keep edges possible: bias toward middle via 2 diceish
+    const a = Math.floor(Math.random() * POCKETS.length);
+    const b = Math.floor(Math.random() * POCKETS.length);
+    const idx = Math.floor((a + b) / 2);
     setLanded(idx);
     const mult = POCKETS[idx];
     const payout = Math.floor(stake * mult);
@@ -42,10 +45,10 @@ export function PachinkoGame() {
 
     if (payout >= stake) {
       sfx.win();
-      setBanner({ won: true, text: th ? `ลงช่อง ×${mult} · +${fmt(payout)} พอยต์` : `Pocket ×${mult} · +${fmt(payout)}` });
+      setBanner({ won: true, text: th ? `ลงช่อง ×${mult}` : `Pocket ×${mult}`, sub: `+${fmt(payout)} ${th ? "พอยต์" : "pts"}` });
     } else {
       sfx.lose();
-      setBanner({ won: false, text: th ? `ลงช่อง ×${mult} · คืน ${fmt(payout)} พอยต์` : `Pocket ×${mult} · ${fmt(payout)}` });
+      setBanner({ won: false, text: th ? `ลงช่อง ×${mult}` : `Pocket ×${mult}`, sub: `${th ? "คืน" : "Return"} ${fmt(payout)} ${th ? "พอยต์" : "pts"}` });
     }
     setHistory((h) => [{ id: String(Date.now()), stake, payout, net, label: `×${mult}`, createdAt: new Date().toISOString() }, ...h].slice(0, 12));
     setBusy(false);
@@ -54,23 +57,47 @@ export function PachinkoGame() {
   return (
     <ArcadeLayout
       title={th ? "ปาจิงโกะ" : "Pachinko"}
-      sub=""
+      sub={th ? "ยิงลูกเหล็กผ่านหมุด 9 ช่อง — ขอบจ่าย 15× กลางจ่ายน้อย" : "Launch through pegs into 9 pockets — edges 15×, centre 0.2×"}
       stage={
-        <div className="flex min-h-[340px] flex-col items-center justify-between rounded-2xl border border-white/10 bg-gradient-to-b from-indigo-950/35 to-black/70 p-6">
-          <div className="my-auto flex h-16 w-16 items-center justify-center rounded-full border border-indigo-400/30 bg-indigo-500/15">
-            <CircleDot className={`h-8 w-8 text-indigo-300 ${busy ? "animate-bounce" : ""}`} />
+        <div className="relative flex min-h-[24rem] flex-col overflow-hidden px-4 py-6 sm:px-6">
+          <div className="pointer-events-none absolute inset-0" style={{ background: "radial-gradient(circle at 50% 0%, #818cf811, transparent 60%)" }} />
+          <ResultBanner mobileLast won={banner ? banner.won : null} text={banner?.text ?? ""} sub={banner?.sub} />
+
+          <div className="flex items-center justify-between text-[11px] font-semibold uppercase tracking-[0.16em] text-white/40">
+            <span className="flex items-center gap-1.5"><Target className="h-4 w-4 text-indigo-300" /> 9 {th ? "ช่อง" : "pockets"}</span>
+            <span className="font-mono text-amber-300">15× max</span>
           </div>
-          <div className="grid w-full grid-cols-9 gap-1">
-            {POCKETS.map((m, i) => (
-              <div
-                key={i}
-                className={`rounded-lg border py-2 text-center font-mono text-[11px] font-bold ${
-                  landed === i ? "border-amber-400 bg-amber-400/25 text-white" : "border-white/10 bg-white/5 text-white/65"
-                }`}
-              >
-                {m}×
-              </div>
-            ))}
+
+          <div className="mt-6 flex flex-1 flex-col items-center justify-between">
+            {/* launch tube */}
+            <div className="flex h-16 w-16 items-center justify-center rounded-full border border-indigo-400/25 bg-gradient-to-b from-indigo-500/20 to-indigo-900/30 shadow">
+              <CircleDot className={`h-8 w-8 text-indigo-300 ${busy ? "animate-bounce" : ""}`} />
+            </div>
+
+            {/* peg rows hint */}
+            <div className="my-3 flex flex-col items-center gap-1 opacity-20">
+              {[5, 7, 9].map((n) => (
+                <div key={n} className="flex gap-2">
+                  {Array.from({ length: n }).map((_, i) => (
+                    <div key={i} className="h-1.5 w-1.5 rounded-full bg-white" />
+                  ))}
+                </div>
+              ))}
+            </div>
+
+            <div className="grid w-full grid-cols-9 gap-1">
+              {POCKETS.map((m, i) => (
+                <div
+                  key={i}
+                  className={`rounded-xl border py-2.5 text-center font-mono text-[11px] font-black transition ${landed === i ? "border-amber-400 bg-amber-400 text-black shadow" : m >= 3 ? "border-amber-400/20 bg-amber-500/15 text-amber-300" : m >= 1 ? "border-white/15 bg-white/10 text-white" : "border-white/10 bg-white/5 text-white/50"}`}
+                >
+                  {m}×
+                </div>
+              ))}
+            </div>
+            <div className="mt-2 flex gap-1 text-[10px] uppercase tracking-widest text-white/25">
+              <Sparkles className="h-3 w-3" /> {th ? "ขอบจ่ายหนัก กลางจ่ายเบา" : "Edges pay heavy, centre pays light"}
+            </div>
           </div>
         </div>
       }
@@ -78,13 +105,21 @@ export function PachinkoGame() {
         <>
           <Card className="flex flex-col gap-3 p-4">
             <BalanceLine balance={wallet.effectiveBalance} demo={wallet.demo} th={th} />
-            <ResultSummary result={banner} />
+            <ResultSummary result={banner} className="lg:hidden" />
             <StakeAmountInput value={pointsText} onChange={setPointsText} th={th} min={10} max={balance} disabled={busy} accent="#818cf8" />
             <button type="button" disabled={busy || stake < 10 || stake > balance} onClick={launch} className="h-12 w-full rounded-xl bg-indigo-500 font-display text-base font-extrabold text-white hover:bg-indigo-400 disabled:opacity-40">
-              {busy ? (th ? "กำลังยิงลูกเหล็ก..." : "Launching...") : (th ? "ยิงลูกปาจิงโกะ" : "Launch Ball")}
+              {busy ? (th ? "กำลังยิงลูกเหล็ก..." : "Launching...") : th ? "ยิงลูกปาจิงโกะ" : "Launch Ball"}
             </button>
           </Card>
           <ArcadeHistory rows={history} th={th} />
+          <Card className="p-4">
+            <div className="text-[11px] font-semibold uppercase tracking-[0.16em] text-white/40">{th ? "ช่องรางวัล" : "Pockets"}</div>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {POCKETS.map((m, i) => (
+                <span key={i} className={`rounded-full px-2.5 py-1 font-mono text-xs font-bold ${m === 15 ? "bg-amber-400 text-black" : m >= 3 ? "bg-amber-500/20 text-amber-300" : m >= 1 ? "bg-white/10 text-white" : "bg-white/5 text-white/40"}`}>{m}×</span>
+              ))}
+            </div>
+          </Card>
         </>
       }
     />
