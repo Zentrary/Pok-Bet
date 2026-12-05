@@ -6,7 +6,7 @@ import { ArcadeHistory, ArcadeLayout, BalanceLine, ResultBanner, arcadeError, ne
 import { ResultSummary } from "@/components/result-banner";
 import { Card } from "@/components/ui";
 import { StakeAmountInput } from "@/components/stake-amount-input";
-import { useAuth } from "@/lib/auth";
+import { useAuth } from "@/components/providers";
 import { useI18n } from "@/lib/i18n";
 import { sfx } from "@/lib/sound";
 import { supabase } from "@/lib/supabase";
