@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Coins, Gem, Hexagon, Mountain, Pickaxe } from "lucide-react";
-import { ArcadeHistory, ArcadeLayout, BalanceLine, useArcadeWallet, type ArcadeHistoryRow } from "@/components/arcade-ui";
+import { ArcadeHistory, ArcadeLayout, BalanceLine, useArcadeWallet } from "@/components/arcade-ui";
 import { ResultSummary } from "@/components/result-banner";
 import { Card } from "@/components/ui";
 import { StakeAmountInput } from "@/components/stake-amount-input";
@@ -28,14 +28,18 @@ export function GoldMinerGame() {
   const { lang } = useI18n();
   const th = lang === "th";
   const wallet = useArcadeWallet(null);
+  const [demoBal, setDemoBal] = useState(10000);
+  const effectiveBalance = wallet.wallet ?? demoBal;
+  const demo = wallet.wallet === null;
+  const applyDemoDelta = (d: number) => setDemoBal((b) => Math.max(0, b + d));
   const [pointsText, setPointsText] = useState("100");
   const [busy, setBusy] = useState(false);
   const [found, setFound] = useState<typeof ORES[number] | null>(null);
   const [banner, setBanner] = useState<{ won: boolean; text: string } | null>(null);
-  const [history, setHistory] = useState<ArcadeHistoryRow[]>([]);
+  const [history, setHistory] = useState<{ id: string; stake: number; payout: number; net: number; label: string; createdAt: string }[]>([]);
 
   const stake = Math.max(10, Math.floor(Number(pointsText) || 0));
-  const balance = wallet.effectiveBalance ?? 0;
+  const balance = effectiveBalance ?? 0;
 
   async function mine() {
     if (busy || stake < 10 || stake > balance) return;
@@ -51,7 +55,7 @@ export function GoldMinerGame() {
 
     const payout = Math.floor(stake * res.mult);
     const net = payout - stake;
-    if (wallet.demo) wallet.applyDemoDelta(net);
+    if (demo) applyDemoDelta(net);
 
     if (payout > 0) {
       sfx.win();
@@ -76,7 +80,7 @@ export function GoldMinerGame() {
       panel={
         <>
           <Card className="flex flex-col gap-3 p-4">
-            <BalanceLine balance={wallet.effectiveBalance} demo={wallet.demo} th={th} />
+            <BalanceLine balance={effectiveBalance} demo={demo} th={th} />
             <ResultSummary result={banner} />
             <StakeAmountInput value={pointsText} onChange={setPointsText} th={th} min={10} max={balance} disabled={busy} accent="#f59e0b" />
             <button type="button" disabled={busy || stake < 10 || stake > balance} onClick={mine} className="h-12 w-full rounded-xl bg-amber-500 font-display text-base font-extrabold text-black hover:bg-amber-400 disabled:opacity-40">
