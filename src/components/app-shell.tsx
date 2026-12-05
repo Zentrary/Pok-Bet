@@ -281,11 +281,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   <ChevronRight className="h-4 w-4 text-white/25" />
                 </Link>
               ))}
-              {isStaff && (
-                <Link href="/admin" className="flex items-center gap-2 rounded-lg px-3 py-2.5 text-sm text-gold">
-                  <LayoutDashboard className="h-4 w-4" /> {t("nav.admin")}
-                </Link>
-              )}
+              {/* CHANGED: Moved "หลังบ้าน" (/admin) from top nav into the profile grid below. */}
             </nav>
 
             {/* account section — same destinations as the desktop dropdown, sized for thumbs */}
@@ -323,6 +319,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                     { href: "/account/withdraw", label: t("wallet.withdraw"), icon: Banknote },
                     { href: "/account/vault", label: t("nav.vault"), icon: Layers },
                     { href: "/account/history", label: t("wallet.historyAll"), icon: History },
+                    ...(isStaff ? [{ href: "/admin", label: t("nav.admin"), icon: LayoutDashboard }] : []),
                   ].map((m) => {
                     const active = m.href === "/account" ? pathname === m.href : pathname.startsWith(m.href);
                     return (
