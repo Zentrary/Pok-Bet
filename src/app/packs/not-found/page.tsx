@@ -5,7 +5,7 @@ import { ArrowLeft } from "lucide-react";
 export const metadata: Metadata = { title: "ไม่พบซองนี้", robots: { index: false } };
 export const dynamic = "force-static";
 
-/** Rendered (with a real 404 status) by middleware when a pack slug does not exist. */
+/** Rendered (with a real 404 status) by the proxy when a pack slug does not exist. */
 export default function PackNotFound() {
   return (
     <div className="mx-auto flex min-h-[60dvh] max-w-md flex-col items-center justify-center px-4 text-center">

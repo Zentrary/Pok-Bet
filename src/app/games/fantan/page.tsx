@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { FanTanGame } from "@/components/fantan-game";
+import { FanTanGame } from "@/components/games/fantan-game";
 
 export const metadata: Metadata = { title: "Fan Tan" };
 

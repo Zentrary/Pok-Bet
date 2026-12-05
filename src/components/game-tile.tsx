@@ -154,6 +154,71 @@ export function GameTile({ game, className }: { game: GameEntry; className?: str
       title: th ? "ไก่ข้ามถนน" : "Chicken road",
       blurb: th ? "พาไก่ข้ามทีละก้าว หลบเลนอันตราย ถอนก่อนพลาด" : "Walk the chicken step by step — cash out before the bad lane.",
     },
+    fantan: {
+      tag: th ? "พอยต์ · กำถั่ว" : "POINTS · FAN TAN",
+      title: th ? "กำถั่ว" : "Fan Tan",
+      blurb: th ? "ทายเศษถั่ว 1–4 ให้ถูก รับรางวัล 3.84×" : "Pick the final remainder from 1 to 4; a correct call pays 3.84×.",
+    },
+    scratch: {
+      tag: th ? "พอยต์ · ขูดบัตร" : "POINTS · SCRATCH CARD",
+      title: th ? "ขูดบัตรลุ้นโชค" : "Scratch Card",
+      blurb: th ? "ขูดเปิดทั้ง 9 ช่อง ลุ้นสัญลักษณ์ที่ตรงกัน" : "Reveal all nine spots and match symbols to win.",
+    },
+    megawheel: {
+      tag: th ? "พอยต์ · วงล้อรางวัล" : "POINTS · PRIZE WHEEL",
+      title: th ? "วงล้อเมกะ" : "Mega Wheel",
+      blurb: th ? "หมุนวงล้อ ลุ้นตัวคูณและรางวัลพอยต์" : "Spin the wheel for a multiplier and point prize.",
+    },
+    claw: {
+      tag: th ? "พอยต์ · ตู้คีบ" : "POINTS · GACHA CLAW",
+      title: th ? "ตู้คีบกาชา" : "Gacha Claw",
+      blurb: th ? "เล็งตำแหน่งแล้วปล่อยกรงเล็บคีบแคปซูล" : "Line up the claw and try to grab a high-value capsule.",
+    },
+    penalty: {
+      tag: th ? "พอยต์ · ยิงจุดโทษ" : "POINTS · PENALTY SHOOTOUT",
+      title: th ? "ยิงจุดโทษ" : "Penalty Shootout",
+      blurb: th ? "ยิงต่อเนื่องเพิ่มตัวคูณ ถอนก่อนผู้รักษาประตูเซฟ" : "Build a streak and cash out before the keeper makes a save.",
+    },
+    coinpusher: {
+      tag: th ? "พอยต์ · ตู้ดันเหรียญ" : "POINTS · COIN PUSHER",
+      title: th ? "ตู้ดันเหรียญ" : "Coin Pusher",
+      blurb: th ? "หยอดเหรียญ ลุ้นรางวัลตกจากถาด" : "Drop a coin and see what falls from the prize tray.",
+    },
+    pachinko: {
+      tag: th ? "พอยต์ · ปาจิงโกะ" : "POINTS · PACHINKO",
+      title: th ? "ปาจิงโกะ" : "Pachinko",
+      blurb: th ? "ปล่อยลูกบอล ลุ้นลงช่องตัวคูณ" : "Launch a ball and try to land in a multiplier slot.",
+    },
+    goldminer: {
+      tag: th ? "พอยต์ · ขุดแร่" : "POINTS · GOLD MINER",
+      title: th ? "นักขุดทอง" : "Gold Miner",
+      blurb: th ? "ปล่อยตะขอลงเหมือง ลุ้นขุดแร่ตัวคูณสูง" : "Drop the hook into the mine and dig up an ore multiplier.",
+    },
+    spacedodge: {
+      tag: th ? "พอยต์ · หลบอุกกาบาต" : "POINTS · SPACE DODGE",
+      title: th ? "หลบอุกกาบาต" : "Space Dodge",
+      blurb: th ? "หลบสิ่งกีดขวาง เพิ่มตัวคูณ แล้วถอนให้ทัน" : "Dodge asteroids to grow your multiplier, then cash out.",
+    },
+    horseracing: {
+      tag: th ? "พอยต์ · แข่งม้า" : "POINTS · HORSE RACING",
+      title: th ? "แข่งม้า" : "Horse Racing",
+      blurb: th ? "เลือกม้าตัวโปรด แล้วลุ้นผลการแข่งขัน" : "Pick a horse and race for its displayed multiplier.",
+    },
+    rps: {
+      tag: th ? "พอยต์ · เป่ายิ้งฉุบ" : "POINTS · ROCK PAPER SCISSORS",
+      title: th ? "เป่ายิ้งฉุบ" : "Rock Paper Scissors",
+      blurb: th ? "เลือกค้อน กรรไกร หรือกระดาษ แข่งกับดีลเลอร์" : "Choose rock, paper or scissors and play against the dealer.",
+    },
+    balloon: {
+      tag: th ? "พอยต์ · เป่าลูกโป่ง" : "POINTS · BALLOON POP",
+      title: th ? "เป่าลูกโป่ง" : "Balloon Pop",
+      blurb: th ? "สูบลมเพิ่มตัวคูณ ถอนก่อนลูกโป่งแตก" : "Pump up the multiplier and cash out before the balloon pops.",
+    },
+    treasuremap: {
+      tag: th ? "พอยต์ · ล่าสมบัติ" : "POINTS · TREASURE MAP",
+      title: th ? "แผนที่ล่าสมบัติ" : "Treasure Map",
+      blurb: th ? "เดินสำรวจทีละช่อง ถอนก่อนเจอกับดัก" : "Explore one step at a time and cash out before a trap.",
+    },
   };
   const label = labels[game.id] ?? {
     tag: th ? "เกม" : "GAME",
@@ -180,8 +245,16 @@ export function GameTile({ game, className }: { game: GameEntry; className?: str
     >
       {/* the artwork does the talking — one shade deeper on the left so the title always clears */}
       <div
-        className="absolute inset-0 bg-cover transition-transform duration-700 ease-out group-hover:scale-[1.04]"
-        style={{ backgroundImage: `url(${game.image})`, backgroundPosition: game.focus }}
+        className={cn(
+          "absolute inset-0 transition-transform duration-700 ease-out group-hover:scale-[1.04]",
+          game.image ? "bg-cover" : `bg-gradient-to-br ${{
+            violet: "from-violet/25 via-surface to-surface",
+            gold: "from-gold/20 via-surface to-surface",
+            cyan: "from-cyan-400/20 via-surface to-surface",
+            pink: "from-pink-400/20 via-surface to-surface",
+          }[game.accent]}`,
+        )}
+        style={game.image ? { backgroundImage: `url(${game.image})`, backgroundPosition: game.focus } : undefined}
       />
       {/* two scrims: bottom-up for phones (text sits lower, art is tight) and left-to-right from
           `sm` up, where the cover already frames its subject on the right */}

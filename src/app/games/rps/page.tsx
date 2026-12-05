@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { RpsGame } from "@/components/rps-game";
+import { RpsGame } from "@/components/games/rps-game";
 
 export const metadata: Metadata = { title: "Rock Paper Scissors" };
 

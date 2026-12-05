@@ -34,7 +34,7 @@ async function knownSlugs(): Promise<Set<string> | null> {
   }
 }
 
-export async function middleware(request: NextRequest) {
+export async function proxy(request: NextRequest) {
   const match = /^\/packs\/([^/]+)\/?$/.exec(request.nextUrl.pathname);
   if (!match) return NextResponse.next();
 

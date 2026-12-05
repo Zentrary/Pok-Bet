@@ -17,6 +17,10 @@ const CHOICES: { id: Choice; th: string; en: string }[] = [
   { id: "scissors", th: "กรรไกร", en: "Scissors" },
 ];
 
+function chooseBotChoice(): Choice {
+  return CHOICES[Math.floor(Math.random() * CHOICES.length)].id;
+}
+
 function RpsIcon({ id, className = "h-8 w-8" }: { id: Choice; className?: string }) {
   if (id === "rock") return <Shield className={className} />;
   if (id === "paper") return <Hand className={className} />;
@@ -43,7 +47,7 @@ export function RpsGame() {
     setBanner(null);
 
     await new Promise((r) => setTimeout(r, 350));
-    const bot = CHOICES[Math.floor(Math.random() * 3)].id;
+    const bot = chooseBotChoice();
     setBotChoice(bot);
 
     const win =

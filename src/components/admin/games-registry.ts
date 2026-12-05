@@ -3,7 +3,7 @@
 import { ArrowUpDown, Bird, Bomb, Castle, CircleDot, Club, Coins, Dices, Disc3, Fish, Gamepad2, Gauge, Gem, Hash, Layers, Repeat, Spade, Ticket, TrendingUp, Zap } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { FISH_SPECIES } from "@/lib/fishing";
-import type { SettingField } from "@/components/settings-form";
+import type { SettingField } from "@/components/admin/settings-form";
 
 /**
  * The admin games registry (Round 50: split out of the games page).

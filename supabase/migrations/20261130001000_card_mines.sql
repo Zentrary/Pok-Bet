@@ -1,4 +1,4 @@
--- 2026-11-30 · Round 46 · New game: Card Mines (กับระเบิดการ์ด) — design: docs/DESIGN-CARD-MINES.md
+-- 2026-11-30 · New game: Card Mines (กับระเบิดการ์ด).
 --
 -- Points-only. A 20-tile board hides M mines (1–15, chosen per round); positions are drawn
 -- with crypto randomness at start and committed server-side. Each safe pick raises the
@@ -10,7 +10,7 @@
 -- column the player role cannot read — table grants are revoked and only safe columns are
 -- re-granted — because RLS alone does not hide columns. Positions are revealed only inside
 -- RPC responses after the round has settled. The game starts DISABLED (mines_enabled = 0);
--- the owner flips it on after reviewing the playtest + RTP simulation in REPORT-ROUND-46.
+-- an administrator should enable it only after verifying the configuration and RTP.
 
 insert into public.tcg_settings (key, value) values
   ('mines_enabled', '"0"'::jsonb),

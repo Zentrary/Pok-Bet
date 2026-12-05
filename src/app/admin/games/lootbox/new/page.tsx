@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { LootboxCreate } from "@/components/lootbox-admin-editor";
+import { LootboxCreate } from "@/components/admin/lootbox-editor";
 
 export const metadata: Metadata = { title: "สร้างกล่องใหม่", robots: { index: false } };
 

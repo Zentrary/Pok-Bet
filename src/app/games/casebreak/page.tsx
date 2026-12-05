@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { CaseBreakGame } from "@/components/casebreak-game";
+import { CaseBreakGame } from "@/components/games/casebreak-game";
 
 export const metadata: Metadata = {
   title: "ทุบกองการ์ด · Case break",

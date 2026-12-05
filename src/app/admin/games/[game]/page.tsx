@@ -4,10 +4,10 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { ArrowLeft, ArrowRight, ExternalLink, Gem } from "lucide-react";
 import { useI18n } from "@/lib/i18n";
-import { SettingsForm, type SettingSection } from "@/components/settings-form";
+import { SettingsForm, type SettingSection } from "@/components/admin/settings-form";
 import { usePageTitle } from "@/components/page-title";
 import { Card } from "@/components/ui";
-import { GAMES } from "@/components/admin-games-registry";
+import { GAMES } from "@/components/admin/games-registry";
 
 /**
  * Admin → one game's settings (Round 50: split from the single long games page).
