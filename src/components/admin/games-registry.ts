@@ -1255,7 +1255,7 @@ export const GAMES: GameEntry[] = [
         {
           key: `${id}_max_stake`,
           label: ["เดิมพันสูงสุด (พอยต์)", "Max stake (points)"],
-          default: "20000",
+          default: 20000,
           min: 100,
           max: 10000000,
           step: 100,
