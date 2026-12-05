@@ -125,7 +125,7 @@ test("Thai Blackjack result stays visible after standing on a short landscape ph
   try {
     const page = await context.newPage();
     await page.goto(`${baseURL}/games/blackjack`, { waitUntil: "domcontentloaded" });
-    await button(page, "100").click();
+    await page.locator('input[inputmode="numeric"]').first().fill("100");
     await waitForDemoAction(page, "แจกไพ่", "th");
     await page.evaluate(() => {
       let seed = 17;
@@ -148,7 +148,7 @@ test("Mines loss is visible beside a low board row on a short phone", { timeout:
   try {
     const page = await context.newPage();
     await page.goto(`${baseURL}/games/mines`, { waitUntil: "domcontentloaded" });
-    await button(page, "100").click();
+    await page.locator('input[inputmode="numeric"]').first().fill("100");
     await waitForDemoAction(page, "Start round");
     await page.evaluate(() => {
       let seed = 1;
